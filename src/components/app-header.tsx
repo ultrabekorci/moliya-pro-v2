@@ -1,5 +1,6 @@
 'use client';
 
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useApp, useTheme } from './providers';
@@ -21,13 +22,89 @@ const NAV: NavItem[] = [
   {
     href: '/sozlamalar',
     label: 'Sozlamalar',
-    visible: (allowed) =>
-      allowed('catalog', 'view') || allowed('users', 'view') || allowed('config', 'view') || allowed('audit', 'view'),
+    // Sozlamalar sahifasi har doim ochiq: unda shaxsiy profil bo'limi ham bor.
+    visible: () => true,
   },
 ];
 
+/**
+ * Tashkilot almashtirgichi.
+ *
+ * Almashtirish serverdagi sessiyani o'zgartiradi va sahifa qaytadan
+ * yuklanadi — bir tashkilot ma'lumoti ikkinchisining ekranida qolib
+ * ketmasligi uchun ataylab shunday.
+ */
+function OrganizationSwitcher() {
+  const { organization, memberships, switchOrganization } = useApp();
+  const [open, setOpen] = useState(false);
+  const host = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (event: MouseEvent): void => {
+      if (host.current && !host.current.contains(event.target as Node)) setOpen(false);
+    };
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+
+  const others = memberships.filter((item) => item.organization.id !== organization.id);
+
+  return (
+    <div className="org-switcher" ref={host}>
+      <button
+        className="org-switcher__trigger"
+        type="button"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setOpen((current) => !current)}
+      >
+        <span className="header__title">{organization.name}</span>
+        <span className="org-switcher__caret" aria-hidden="true">
+          ▾
+        </span>
+      </button>
+
+      {open ? (
+        <div className="org-switcher__menu" role="menu">
+          {others.length > 0 ? (
+            <>
+              <p className="org-switcher__label">Tashkilotlar</p>
+              {others.map((item) => (
+                <button
+                  key={item.organization.id}
+                  className="org-switcher__item"
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setOpen(false);
+                    void switchOrganization(item.organization.id);
+                  }}
+                >
+                  {item.organization.name}
+                </button>
+              ))}
+              <div className="org-switcher__sep" />
+            </>
+          ) : null}
+          <Link className="org-switcher__item" href="/tashkilot/yangi" role="menuitem" onClick={() => setOpen(false)}>
+            + Yangi tashkilot
+          </Link>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 export function AppHeader() {
-  const { user, allowed, config, logout } = useApp();
+  const { user, allowed, logout } = useApp();
   const { toggle } = useTheme();
   const pathname = usePathname();
 
@@ -37,7 +114,7 @@ export function AppHeader() {
         <span className="header__logo" aria-hidden="true">
           ₴
         </span>
-        <span className="header__title">{config.organizationName}</span>
+        <OrganizationSwitcher />
       </div>
 
       <nav className="nav">

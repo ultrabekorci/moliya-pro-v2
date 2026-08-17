@@ -31,7 +31,7 @@ export const RESOURCES = [
   'transfer',
   'dashboard',
   'catalog',
-  'users',
+  'members',
   'config',
   'audit',
 ] as const;
@@ -46,7 +46,7 @@ export type Permissions = {
   [R in Resource]?: Partial<Record<Action, boolean>>;
 };
 
-export const ROLES = ['admin', 'manager', 'operator', 'viewer'] as const;
+export const ROLES = ['owner', 'admin', 'manager', 'operator', 'viewer'] as const;
 
 export type Role = (typeof ROLES)[number];
 
@@ -124,16 +124,63 @@ export interface Catalog {
 export const USER_STATUSES = ['active', 'blocked'] as const;
 export type UserStatus = (typeof USER_STATUSES)[number];
 
-/** Klientga yuboriladigan foydalanuvchi — parol maydonlari YO'Q. */
+/** Kirish usullari. */
+export const AUTH_PROVIDERS = ['password', 'google', 'telegram'] as const;
+export type AuthProvider = (typeof AUTH_PROVIDERS)[number];
+
+/**
+ * Hisob (shaxs). Tashkilotdan MUSTAQIL: bitta odam bir nechta tashkilotga
+ * a'zo bo'lishi mumkin, huquqlari esa har bir tashkilotda alohida.
+ */
 export interface PublicUser {
   id: string;
-  login: string;
+  email: string | null;
+  /** Eski (email'siz) hisoblar uchun foydalanuvchi nomi. */
+  login: string | null;
   displayName: string;
+  avatarUrl: string | null;
+  emailVerified: boolean;
+  /** Parol o'rnatilganmi — faqat Google/Telegram bilan kirgan hisobda `false`. */
+  hasPassword: boolean;
+  /** Ulangan kirish usullari. */
+  providers: AuthProvider[];
+  createdAt: IsoTimestamp;
+  lastLoginAt: IsoTimestamp | null;
+}
+
+/** Tashkilot (workspace) — barcha moliyaviy ma'lumot shunga tegishli. */
+export interface Organization {
+  id: string;
+  name: string;
+  slug: string;
+  createdAt: IsoTimestamp;
+}
+
+/** Foydalanuvchining MA'LUM BIR tashkilotdagi a'zoligi. */
+export interface Membership {
+  organization: Organization;
   role: Role;
   status: UserStatus;
   permissions: Permissions;
-  createdAt: IsoTimestamp;
+  joinedAt: IsoTimestamp;
+}
+
+/** Tashkilot a'zosi — "Xodimlar" ro'yxati uchun. */
+export interface OrganizationMember {
+  userId: string;
+  email: string | null;
+  login: string | null;
+  displayName: string;
+  avatarUrl: string | null;
+  role: Role;
+  status: UserStatus;
+  permissions: Permissions;
+  joinedAt: IsoTimestamp;
   lastLoginAt: IsoTimestamp | null;
+  /** `true` — bu yozuv hali qabul qilinmagan taklif. */
+  pending: boolean;
+  /** Taklif yozuvining identifikatori (faqat `pending` bo'lganda). */
+  inviteId: string | null;
 }
 
 // ---------------------------------------------------------------------------

@@ -1,0 +1,302 @@
+/**
+ * Hisoblar (shaxslar) — tashkilotdan mustaqil.
+ *
+ * Uch xil kirish usuli bitta hisobga bog'lanadi:
+ *  - email + parol,
+ *  - Google (OpenID Connect),
+ *  - Telegram (Login Widget).
+ *
+ * Bir odam Google bilan kirsa-yu, keyin o'sha email bilan parol o'rnatsa —
+ * bu bitta hisob bo'lib qoladi (email bo'yicha bog'lanadi). Telegram email
+ * bermaydi, shuning uchun u alohida hisob ochadi va keyin sozlamalardan
+ * email/parol qo'shishi mumkin.
+ */
+
+import { and, eq, sql } from 'drizzle-orm';
+import { db } from '@/db';
+import { identities, users } from '@/db/schema';
+import type { IdentityRow, UserRow } from '@/db/schema';
+import { AppError, validationError } from '@/shared/api';
+import type { AuthProvider, PublicUser } from '@/shared/types';
+import { requirePassword, requireString } from '@/shared/validation';
+import { hashPassword, verifyPassword } from '../password';
+import { destroyAllSessionsFor } from '../session';
+import type { ExternalProfile } from '../auth/oauth';
+import { consumeToken, issueToken } from '../auth/tokens';
+import { emailEnabled, sendPasswordResetEmail, sendVerificationEmail } from '../auth/mailer';
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+export function normalizeEmail(value: unknown): string {
+  const email = requireString(value, 'email', { min: 5, max: 160 }).toLowerCase();
+  if (!EMAIL_RE.test(email)) throw validationError('Email manzil noto‘g‘ri', 'email');
+  return email;
+}
+
+export async function toPublicUser(row: UserRow, identityRows?: IdentityRow[]): Promise<PublicUser> {
+  const list = identityRows ?? (await db.select().from(identities).where(eq(identities.userId, row.id)));
+  const providers: AuthProvider[] = list.map((item) => item.provider as AuthProvider);
+  if (row.passwordHash) providers.unshift('password');
+
+  return {
+    id: row.id,
+    email: row.email,
+    login: row.login,
+    displayName: row.displayName || row.email || row.login || 'Foydalanuvchi',
+    avatarUrl: row.avatarUrl,
+    emailVerified: row.emailVerifiedAt !== null,
+    hasPassword: row.passwordHash !== null,
+    providers,
+    createdAt: row.createdAt.toISOString(),
+    lastLoginAt: row.lastLoginAt ? row.lastLoginAt.toISOString() : null,
+  };
+}
+
+export async function findById(userId: string): Promise<UserRow | null> {
+  const rows = await db.select().from(users).where(eq(users.id, userId)).limit(1);
+  return rows[0] ?? null;
+}
+
+export async function findByEmail(email: string): Promise<UserRow | null> {
+  const rows = await db
+    .select()
+    .from(users)
+    .where(sql`lower(${users.email}) = lower(${email})`)
+    .limit(1);
+  return rows[0] ?? null;
+}
+
+/** Email yoki eski uslubdagi login bo'yicha topadi. */
+export async function findByIdentifier(identifier: string): Promise<UserRow | null> {
+  const value = identifier.trim().toLowerCase();
+  if (value === '') return null;
+  const rows = await db
+    .select()
+    .from(users)
+    .where(sql`lower(${users.email}) = ${value} or lower(${users.login}) = ${value}`)
+    .limit(1);
+  return rows[0] ?? null;
+}
+
+export async function countUsers(): Promise<number> {
+  const rows = await db.select({ total: sql<number>`count(*)::int` }).from(users);
+  return rows[0]?.total ?? 0;
+}
+
+// ---------------------------------------------------------------------------
+// Email + parol
+// ---------------------------------------------------------------------------
+
+export interface CreateAccountInput {
+  email: string;
+  password: string;
+  displayName?: string;
+  /** Taklif orqali kelgan bo'lsa email allaqachon tasdiqlangan hisoblanadi. */
+  emailVerified?: boolean;
+}
+
+export async function createWithPassword(input: CreateAccountInput): Promise<UserRow> {
+  const email = normalizeEmail(input.email);
+  const password = requirePassword(input.password);
+  const displayName =
+    input.displayName && String(input.displayName).trim() !== ''
+      ? requireString(input.displayName, 'ism', { min: 1, max: 60 })
+      : (email.split('@')[0] ?? 'Foydalanuvchi');
+
+  if (await findByEmail(email)) {
+    throw validationError('Bu email bilan hisob allaqachon mavjud. Kiring yoki parolni tiklang.', 'email');
+  }
+
+  const rows = await db
+    .insert(users)
+    .values({
+      email,
+      displayName,
+      passwordHash: await hashPassword(password),
+      emailVerifiedAt: input.emailVerified ? new Date() : null,
+    })
+    .returning();
+
+  const user = rows[0]!;
+  if (!input.emailVerified) await requestEmailVerification(user);
+  return user;
+}
+
+export async function verifyCredentials(identifier: string, password: string): Promise<UserRow | null> {
+  const user = await findByIdentifier(identifier);
+  // Foydalanuvchi topilmasa ham parol tekshiruviga teng vaqt sarflanadi.
+  const hash = user?.passwordHash ?? DUMMY_HASH;
+  const ok = await verifyPassword(String(password ?? ''), hash);
+  return user && ok ? user : null;
+}
+
+const DUMMY_HASH = 'scrypt$32768$8$1$AAAAAAAAAAAAAAAAAAAAAA==$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=';
+
+export async function changePassword(user: UserRow, currentPassword: string, newPassword: string): Promise<void> {
+  if (user.passwordHash) {
+    const ok = await verifyPassword(String(currentPassword ?? ''), user.passwordHash);
+    if (!ok) throw validationError('Joriy parol noto‘g‘ri', 'currentPassword');
+  }
+
+  const next = requirePassword(newPassword, 'newPassword');
+  if (user.passwordHash && (await verifyPassword(next, user.passwordHash))) {
+    throw validationError('Yangi parol eskisidan farq qilsin', 'newPassword');
+  }
+
+  await db
+    .update(users)
+    .set({ passwordHash: await hashPassword(next), updatedAt: new Date() })
+    .where(eq(users.id, user.id));
+  await destroyAllSessionsFor(user.id);
+}
+
+/** Google/Telegram bilan kirgan hisobga birinchi marta parol qo'yish. */
+export async function setInitialPassword(user: UserRow, password: string): Promise<void> {
+  if (user.passwordHash) {
+    throw validationError('Parol allaqachon o‘rnatilgan — uni o‘zgartirish bo‘limidan yangilang', 'password');
+  }
+  if (!user.email) {
+    throw validationError('Avval hisobingizga email manzil qo‘shing', 'password');
+  }
+  const next = requirePassword(password, 'password');
+  await db
+    .update(users)
+    .set({ passwordHash: await hashPassword(next), updatedAt: new Date() })
+    .where(eq(users.id, user.id));
+}
+
+// ---------------------------------------------------------------------------
+// Email tasdiqlash va parolni tiklash
+// ---------------------------------------------------------------------------
+
+export async function requestEmailVerification(user: UserRow): Promise<void> {
+  if (!user.email || user.emailVerifiedAt) return;
+  const token = await issueToken(user.id, 'verify_email');
+  await sendVerificationEmail(user.email, token);
+}
+
+export async function verifyEmail(token: string): Promise<void> {
+  const userId = await consumeToken(token, 'verify_email');
+  if (!userId) throw new AppError('VALIDATION', 'Havola yaroqsiz yoki muddati o‘tgan');
+  await db.update(users).set({ emailVerifiedAt: new Date(), updatedAt: new Date() }).where(eq(users.id, userId));
+}
+
+/**
+ * Parolni tiklash so'rovi. Hisob topilmasa ham MUVAFFAQIYAT qaytariladi —
+ * aks holda qaysi email ro'yxatdan o'tganini aniqlab olish mumkin bo'lardi.
+ */
+export async function requestPasswordReset(email: string): Promise<void> {
+  if (!emailEnabled()) {
+    throw new AppError('VALIDATION', 'Email yuborish sozlanmagan. Administratordan parolni tiklashni so‘rang.');
+  }
+  const user = await findByEmail(normalizeEmail(email));
+  if (!user || !user.email) return;
+
+  const token = await issueToken(user.id, 'reset_password');
+  await sendPasswordResetEmail(user.email, token);
+}
+
+export async function resetPassword(token: string, password: string): Promise<void> {
+  const userId = await consumeToken(token, 'reset_password');
+  if (!userId) throw new AppError('VALIDATION', 'Havola yaroqsiz yoki muddati o‘tgan');
+
+  const next = requirePassword(password, 'password');
+  await db
+    .update(users)
+    .set({
+      passwordHash: await hashPassword(next),
+      // Havola emailga borgani uchun email tasdiqlangan hisoblanadi.
+      emailVerifiedAt: sql`coalesce(${users.emailVerifiedAt}, now())`,
+      updatedAt: new Date(),
+    })
+    .where(eq(users.id, userId));
+
+  await destroyAllSessionsFor(userId);
+}
+
+// ---------------------------------------------------------------------------
+// Tashqi provayderlar
+// ---------------------------------------------------------------------------
+
+/**
+ * Google/Telegram profilidan hisob topadi yoki yaratadi.
+ *
+ * Tartib:
+ *  1. Shu provayder bilan avval bog'langan hisob bormi.
+ *  2. Yo'q bo'lsa — TASDIQLANGAN email bo'yicha mavjud hisobga bog'laymiz.
+ *  3. U ham bo'lmasa — yangi hisob.
+ */
+export async function findOrCreateFromProfile(profile: ExternalProfile): Promise<UserRow> {
+  const linked = await db
+    .select({ user: users })
+    .from(identities)
+    .innerJoin(users, eq(users.id, identities.userId))
+    .where(
+      and(eq(identities.provider, profile.provider), eq(identities.providerAccountId, profile.providerAccountId)),
+    )
+    .limit(1);
+
+  if (linked[0]) {
+    const user = linked[0].user;
+    // Avatar/ism o'zgargan bo'lishi mumkin — yangilab qo'yamiz.
+    if (profile.avatarUrl && profile.avatarUrl !== user.avatarUrl) {
+      await db.update(users).set({ avatarUrl: profile.avatarUrl }).where(eq(users.id, user.id));
+    }
+    return user;
+  }
+
+  if (profile.email && profile.emailVerified) {
+    const existing = await findByEmail(profile.email);
+    if (existing) {
+      await db.insert(identities).values({
+        userId: existing.id,
+        provider: profile.provider,
+        providerAccountId: profile.providerAccountId,
+        email: profile.email,
+      });
+      if (!existing.emailVerifiedAt) {
+        await db.update(users).set({ emailVerifiedAt: new Date() }).where(eq(users.id, existing.id));
+      }
+      return existing;
+    }
+  }
+
+  const created = await db
+    .insert(users)
+    .values({
+      email: profile.email,
+      emailVerifiedAt: profile.email && profile.emailVerified ? new Date() : null,
+      displayName: profile.displayName,
+      avatarUrl: profile.avatarUrl,
+      passwordHash: null,
+    })
+    .returning();
+
+  const user = created[0]!;
+  await db.insert(identities).values({
+    userId: user.id,
+    provider: profile.provider,
+    providerAccountId: profile.providerAccountId,
+    email: profile.email,
+  });
+  return user;
+}
+
+/** Kirish usulini uzish. Oxirgi usulni uzib bo'lmaydi. */
+export async function unlinkProvider(user: UserRow, provider: AuthProvider): Promise<void> {
+  if (provider === 'password') {
+    throw validationError('Parolni uzib bo‘lmaydi — uni faqat o‘zgartirish mumkin', 'provider');
+  }
+
+  const list = await db.select().from(identities).where(eq(identities.userId, user.id));
+  const methods = list.length + (user.passwordHash ? 1 : 0);
+  if (methods <= 1) {
+    throw new AppError('CONFLICT', 'Bu yagona kirish usulingiz — uzib bo‘lmaydi. Avval parol o‘rnating.');
+  }
+
+  await db.delete(identities).where(and(eq(identities.userId, user.id), eq(identities.provider, provider)));
+}
+
+export async function touchLastLogin(userId: string): Promise<void> {
+  await db.update(users).set({ lastLoginAt: new Date() }).where(eq(users.id, userId));
+}

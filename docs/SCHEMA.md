@@ -9,12 +9,73 @@ tekshirilgan narsalarning bir qismini endi baza o'zi kafolatlaydi.
 
 ---
 
+## Ko'p-tashkilotlilik
+
+Sxema ikki qatlamdan iborat:
+
+- **Hisob qatlami** (`users`, `identities`, `auth_tokens`, `sessions`) —
+  tashkilotdan mustaqil. Odam bitta hisob bilan bir nechta tashkilotga kiradi.
+- **Tashkilot qatlami** (`organizations`, `organization_members`,
+  `organization_invites`) va unga tegishli **barcha** moliyaviy jadvallar.
+
+Har bir moliyaviy jadvalda `organization_id` bor — **NOT NULL**, tashkilot
+o'chirilsa `ON DELETE CASCADE`. Nomlarning yagonaligi ham tashkilot ichida:
+`unique (organization_id, lower(name))`. `fx_rates` yagona istisno — valyuta
+kursi ochiq ma'lumot va barcha tashkilotlar uchun umumiy.
+
+```
+users ──< identities            (google, telegram)
+  │  ──< auth_tokens            (email tasdiqlash, parol tiklash)
+  │  ──< sessions ──> organizations   (active_organization_id)
+  └──< organization_members >── organizations
+                                    └──< firms · accounts · points ·
+                                         categories · transactions ·
+                                         app_config · audit_log
+```
+
+---
+
+## `organizations` — tashkilotlar
+
+| Ustun | Tur | Izoh |
+|---|---|---|
+| `id` | uuid | |
+| `name` | text | Ko'rsatiladigan nom |
+| `slug` | text | Takrorlanmas, nomdan avtomatik yasaladi (`greenpen-holding`) |
+| `created_by` | uuid → `users` | `ON DELETE SET NULL` |
+
+## `organization_members` — a'zolik
+
+| Ustun | Tur | Izoh |
+|---|---|---|
+| `organization_id` + `user_id` | | Birgalikda takrorlanmas |
+| `role` | text | `owner` \| `admin` \| `manager` \| `operator` \| `viewer` |
+| `status` | text | `active` \| `blocked` |
+| `permissions` | jsonb | Shu tashkilotdagi to'liq huquqlar to'plami |
+
+> Rol va huquqlar **a'zolikda**, hisobda emas. Bitta odam bir tashkilotda
+> egasi, boshqasida oddiy operator bo'lishi mumkin.
+
+## `organization_invites` — takliflar
+
+| Ustun | Tur | Izoh |
+|---|---|---|
+| `organization_id` | uuid | |
+| `email` | text | Kimga yuborilgan |
+| `role`, `permissions` | | Qabul qilinganda beriladigan huquqlar |
+| `token_hash` | text | Havolaning SHA-256 xeshi (havolaning o'zi saqlanmaydi) |
+| `expires_at` | timestamptz | 7 kun |
+| `accepted_at` | timestamptz | To'ldirilgach havola qayta ishlamaydi |
+
+---
+
 ## `firms` — firmalar
 
 | Ustun | Tur | Izoh |
 |---|---|---|
 | `id` | uuid | |
-| `name` | text | Takrorlanmas (registrga sezgir emas) |
+| `organization_id` | uuid → `organizations` | `ON DELETE CASCADE` |
+| `name` | text | Tashkilot ichida takrorlanmas (registrga sezgir emas) |
 | `active` | boolean | Nofaol firma yangi yozuvlarda tanlanmaydi |
 | `expense_allocation` | text | `direct` \| `proRataIncome` \| `equal` |
 | `sort_order` | int | Ko'rsatish tartibi |
@@ -24,6 +85,7 @@ tekshirilgan narsalarning bir qismini endi baza o'zi kafolatlaydi.
 | Ustun | Tur | Izoh |
 |---|---|---|
 | `id` | uuid | |
+| `organization_id` | uuid | |
 | `name` | text | Naqd, Uzcard, Bank hisobi, Dollar kassa… (takrorlanmas) |
 | `currency` | text | ISO 4217: `UZS`, `USD`, `EUR`… |
 | `active` | boolean | |
@@ -38,6 +100,7 @@ tekshirilgan narsalarning bir qismini endi baza o'zi kafolatlaydi.
 | Ustun | Tur | Izoh |
 |---|---|---|
 | `id` | uuid | |
+| `organization_id` | uuid | |
 | `name` | text | Takrorlanmas |
 | `firm_id` | uuid → `firms` | `ON DELETE RESTRICT` |
 | `active` | boolean | |
@@ -49,6 +112,7 @@ tekshirilgan narsalarning bir qismini endi baza o'zi kafolatlaydi.
 | Ustun | Tur | Izoh |
 |---|---|---|
 | `id` | uuid | |
+| `organization_id` | uuid | |
 | `name` | text | Takrorlanmas |
 | `kind` | text | `income` \| `expense` \| `both` |
 | `active` | boolean | |
@@ -56,23 +120,46 @@ tekshirilgan narsalarning bir qismini endi baza o'zi kafolatlaydi.
 
 ---
 
-## `users`
+## `users` — hisoblar
 
 | Ustun | Tur | Izoh |
 |---|---|---|
 | `id` | uuid | |
-| `login` | text | Takrorlanmas, registrga sezgir emas |
+| `email` | text \| null | Takrorlanmas, registrga sezgir emas |
+| `email_verified_at` | timestamptz | |
+| `login` | text \| null | Eski (email'siz) hisoblar uchun |
 | `display_name` | text | |
-| `password_hash` | text | `scrypt$N$r$p$salt$hash` |
-| `role` | text | `admin` \| `manager` \| `operator` \| `viewer` |
-| `status` | text | `active` \| `blocked` |
-| `permissions` | jsonb | Foydalanuvchining to'liq huquqlar to'plami |
+| `avatar_url` | text \| null | Google/Telegram'dan |
+| `password_hash` | text \| null | `scrypt$N$r$p$salt$hash`. `null` — faqat Google/Telegram |
 | `last_login_at` | timestamptz | |
 
 > **Parol hech qachon ochiq matnda saqlanmaydi** va hech qachon klientga yuborilmaydi.
 >
-> `permissions` bo'sh bo'lsa rol standarti ishlaydi; to'ldirilgan bo'lsa u
-> to'liq to'plam sifatida qabul qilinadi (rol standarti ustiga qo'shilmaydi).
+> Rol va huquqlar bu yerda **yo'q** — ular `organization_members` da, chunki
+> ular tashkilotga bog'liq.
+
+## `identities` — tashqi kirish usullari
+
+| Ustun | Tur | Izoh |
+|---|---|---|
+| `user_id` | uuid → `users` | `ON DELETE CASCADE` |
+| `provider` | text | `google` \| `telegram` |
+| `provider_account_id` | text | Provayderdagi barqaror id (`provider` bilan birga takrorlanmas) |
+| `email` | text \| null | Provayder bergan email |
+
+## `auth_tokens` — bir martalik havolalar
+
+| Ustun | Tur | Izoh |
+|---|---|---|
+| `user_id` | uuid → `users` | |
+| `kind` | text | `verify_email` (3 kun) \| `reset_password` (1 soat) |
+| `token_hash` | text | Takrorlanmas. Havolaning o'zi saqlanmaydi |
+| `used_at` | timestamptz | To'ldirilgach token ishlamaydi |
+
+## `auth_states` — OAuth oqimining vaqtinchalik holati
+
+`state` (PK), `code_verifier` (PKCE), `invite_token`, `redirect_to`,
+`expires_at` (10 daqiqa). Yozuv o'qilgan zahoti **o'chiriladi** — bir marta.
 
 ## `sessions`
 
@@ -80,6 +167,7 @@ tekshirilgan narsalarning bir qismini endi baza o'zi kafolatlaydi.
 |---|---|---|
 | `token_hash` | text (PK) | Tokenning SHA-256 xeshi — token o'zi saqlanmaydi |
 | `user_id` | uuid → `users` | `ON DELETE CASCADE` |
+| `active_organization_id` | uuid → `organizations` | Hozir ochiq tashkilot, `ON DELETE SET NULL` |
 | `expires_at` | timestamptz | |
 | `user_agent` | text | |
 
@@ -87,9 +175,9 @@ tekshirilgan narsalarning bir qismini endi baza o'zi kafolatlaydi.
 
 | Ustun | Tur | Izoh |
 |---|---|---|
-| `login` | text (PK) | |
+| `identifier` | text (PK) | Email yoki login (kichik harflarda) |
 | `attempts` | int | Ketma-ket muvaffaqiyatsiz urinishlar |
-| `locked_until` | timestamptz | Shu vaqtgacha login bloklangan |
+| `locked_until` | timestamptz | Shu vaqtgacha kirish bloklangan |
 
 ---
 
@@ -98,6 +186,7 @@ tekshirilgan narsalarning bir qismini endi baza o'zi kafolatlaydi.
 | Ustun | Tur | Izoh |
 |---|---|---|
 | `id` | uuid | Bitta qator |
+| `organization_id` | uuid | Barcha so'rovlar shu ustun bo'yicha cheklanadi |
 | `batch_id` | uuid | Bir amalda kiritilgan qatorlarni bog'laydi |
 | `date` | date | |
 | `kind` | text | `income` \| `expense` \| `transfer` |
@@ -116,7 +205,8 @@ tekshirilgan narsalarning bir qismini endi baza o'zi kafolatlaydi.
 | `created_at/by`, `updated_at/by` | | |
 | `deleted_at/by` | | Yumshoq o'chirish |
 
-Indekslar: `date`, `batch_id`, `(kind, date)`, `account_id`, `deleted_at`.
+Indekslar: `(organization_id, date)`, `batch_id`, `(organization_id, kind, date)`,
+`account_id`, `deleted_at`.
 
 ### Balans qoidasi
 
@@ -163,15 +253,17 @@ kursni Sozlamalar → Valyuta kursi bo'limidan qo'lda kiritish mumkin.
 
 ## `app_config`
 
-Kalit/qiymat juftliklari: `baseCurrency`, `organizationName`, `sessionTtlMinutes`,
-`maxLoginAttempts`, `loginLockoutMinutes`, `maxTransactionAmount`, `maxNoteLength`,
-`sharedExpenseAllocation`, `fxProvider`.
+Birlamchi kalit — `(organization_id, key)`, ya'ni **har bir tashkilotning
+sozlamalari alohida**. Kalitlar: `baseCurrency`, `organizationName`,
+`sessionTtlMinutes`, `maxLoginAttempts`, `loginLockoutMinutes`,
+`maxTransactionAmount`, `maxNoteLength`, `sharedExpenseAllocation`, `fxProvider`.
 
 ## `audit_log`
 
 | Ustun | Izoh |
 |---|---|
+| `organization_id` | Qaysi tashkilotda |
 | `at`, `user_id`, `user_login` | Kim, qachon |
-| `action` | `transaction.create`, `user.delete`, `config.save`… |
+| `action` | `transaction.create`, `org.invite`, `config.save`… |
 | `entity`, `entity_id` | Nimaga tegdi |
 | `details` | JSON qisqartma (900 belgidan oshmaydi) |

@@ -31,10 +31,11 @@ const ALL_ACTIONS: readonly Action[] = ACTIONS;
 
 /** Rol bo'yicha standart ruxsatlar. Foydalanuvchi darajasidagi sozlamalar shu ustiga qo'yiladi. */
 export const ROLE_DEFAULTS: Readonly<Record<Role, Permissions>> = {
+  owner: grant(RESOURCES, ALL_ACTIONS),
   admin: grant(RESOURCES, ALL_ACTIONS),
   manager: {
     ...grant(['income', 'expense', 'transfer'], ALL_ACTIONS),
-    ...grant(['dashboard', 'catalog', 'audit'], ['view']),
+    ...grant(['dashboard', 'audit'], ['view']),
     ...grant(['catalog'], ['view', 'create', 'edit']),
   },
   operator: {
@@ -79,7 +80,8 @@ export function isEmptyPermissions(permissions: Permissions | null | undefined):
  * `admin` roli har doim to'liq huquqqa ega (o'zini qulflab qo'yishning oldi olinadi).
  */
 export function effectivePermissions(role: Role, overrides: Permissions | null | undefined): Permissions {
-  if (role === 'admin') return ROLE_DEFAULTS.admin;
+  // Egasi va administrator har doim to'liq huquqqa ega.
+  if (role === 'owner' || role === 'admin') return ROLE_DEFAULTS.admin;
   if (isEmptyPermissions(overrides)) return ROLE_DEFAULTS[role] ?? {};
   return sanitizePermissions(overrides);
 }
@@ -131,7 +133,7 @@ export const RESOURCE_LABELS: Readonly<Record<Resource, string>> = {
   transfer: "O'tkazma",
   dashboard: 'Dashboard',
   catalog: 'Ma’lumotnomalar',
-  users: 'Xodimlar',
+  members: 'Xodimlar',
   config: 'Sozlamalar',
   audit: 'Amallar tarixi',
 };
@@ -143,7 +145,13 @@ export const ACTION_LABELS: Readonly<Record<Action, string>> = {
   delete: "O'chirish",
 };
 
+/** Tashkilotdan chiqarib bo'lmaydigan va roli o'zgartirilmaydigan rol. */
+export function isOwner(role: Role): boolean {
+  return role === 'owner';
+}
+
 export const ROLE_LABELS: Readonly<Record<Role, string>> = {
+  owner: 'Egasi',
   admin: 'Administrator',
   manager: 'Menejer',
   operator: 'Operator',

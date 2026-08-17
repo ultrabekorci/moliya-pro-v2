@@ -1,12 +1,12 @@
 /**
  * Ma'lumotnomalar: firmalar, hisoblar, savdo nuqtalari, kategoriyalar.
  *
- * Hech qanday biznes nomi kodda yozilmagan — hammasi shu jadvallardan keladi.
- * Nomlarning takrorlanmasligini baza indeksi kafolatlaydi, ishlatilayotgan
- * yozuvni o'chirishga esa tashqi kalit cheklovi yo'l qo'ymaydi.
+ * HAR BIR amal `organizationId` bilan cheklangan — bir tashkilot boshqasining
+ * ma'lumotini ko'ra ham, o'zgartira ham olmaydi. Nomlarning takrorlanmasligi
+ * ham tashkilot doirasida: ikki xil tashkilotda bir xil "Naqd" bo'lishi mumkin.
  */
 
-import { and, eq, ne, sql } from 'drizzle-orm';
+import { and, eq, ne, or, sql } from 'drizzle-orm';
 import { db } from '@/db';
 import { accounts, categories, firms, points, transactions } from '@/db/schema';
 import type { AccountRow, CategoryRow, FirmRow, PointRow } from '@/db/schema';
@@ -69,12 +69,20 @@ function toCategory(row: CategoryRow): Category {
   };
 }
 
-export async function getCatalog(): Promise<Catalog> {
+export async function getCatalog(organizationId: string): Promise<Catalog> {
   const [firmRows, accountRows, pointRows, categoryRows] = await Promise.all([
-    db.select().from(firms).orderBy(firms.sortOrder, firms.name),
-    db.select().from(accounts).orderBy(accounts.sortOrder, accounts.name),
-    db.select().from(points).orderBy(points.sortOrder, points.name),
-    db.select().from(categories).orderBy(categories.sortOrder, categories.name),
+    db.select().from(firms).where(eq(firms.organizationId, organizationId)).orderBy(firms.sortOrder, firms.name),
+    db
+      .select()
+      .from(accounts)
+      .where(eq(accounts.organizationId, organizationId))
+      .orderBy(accounts.sortOrder, accounts.name),
+    db.select().from(points).where(eq(points.organizationId, organizationId)).orderBy(points.sortOrder, points.name),
+    db
+      .select()
+      .from(categories)
+      .where(eq(categories.organizationId, organizationId))
+      .orderBy(categories.sortOrder, categories.name),
   ]);
 
   return {
@@ -91,22 +99,53 @@ export async function getCatalog(): Promise<Catalog> {
 
 type NamedTable = typeof firms | typeof accounts | typeof points | typeof categories;
 
-async function nextSortOrder(table: NamedTable): Promise<number> {
-  const rows = await db.select({ max: sql<number>`coalesce(max(sort_order), 0)::int` }).from(table);
+async function nextSortOrder(table: NamedTable, organizationId: string): Promise<number> {
+  const rows = await db
+    .select({ max: sql<number>`coalesce(max(${table.sortOrder}), 0)::int` })
+    .from(table)
+    .where(eq(table.organizationId, organizationId));
   return (rows[0]?.max ?? 0) + 10;
 }
 
-async function assertNameFree(table: NamedTable, name: string, currentId: string | null, label: string): Promise<void> {
-  const clash = await db
+async function assertNameFree(
+  table: NamedTable,
+  organizationId: string,
+  name: string,
+  currentId: string | null,
+  label: string,
+): Promise<void> {
+  const sameName = and(
+    eq(table.organizationId, organizationId),
+    sql`lower(${table.name}) = lower(${name})`,
+  );
+  const rows = await db
     .select({ id: table.id })
     .from(table)
-    .where(
-      currentId
-        ? and(sql`lower(${table.name}) = lower(${name})`, ne(table.id, currentId))
-        : sql`lower(${table.name}) = lower(${name})`,
-    )
+    .where(currentId ? and(sameName, ne(table.id, currentId)) : sameName)
     .limit(1);
-  if (clash.length > 0) throw validationError(`Bunday ${label} allaqachon mavjud: «${name}»`, 'name');
+  if (rows.length > 0) throw validationError(`Bunday ${label} allaqachon mavjud: «${name}»`, 'name');
+}
+
+/**
+ * Yozuv shu tashkilotga tegishli ekanini tekshiradi.
+ *
+ * Boshqa tashkilotning `id` si yuborilsa NOT_FOUND qaytadi — ya'ni yozuv
+ * borligini ham bilib bo'lmaydi.
+ */
+async function requireOwned<T extends NamedTable>(
+  table: T,
+  organizationId: string,
+  id: string,
+  label: string,
+): Promise<T['$inferSelect']> {
+  const rows = await db
+    .select()
+    .from(table)
+    .where(and(eq(table.id, id), eq(table.organizationId, organizationId)))
+    .limit(1);
+  const row = rows[0];
+  if (!row) throw new AppError('NOT_FOUND', `${label} topilmadi`);
+  return row as T['$inferSelect'];
 }
 
 function usageError(label: string): AppError {
@@ -117,8 +156,12 @@ function usageError(label: string): AppError {
   );
 }
 
-async function isUsed(where: ReturnType<typeof eq>): Promise<boolean> {
-  const rows = await db.select({ id: transactions.id }).from(transactions).where(where).limit(1);
+async function isUsed(organizationId: string, condition: ReturnType<typeof eq>): Promise<boolean> {
+  const rows = await db
+    .select({ id: transactions.id })
+    .from(transactions)
+    .where(and(eq(transactions.organizationId, organizationId), condition))
+    .limit(1);
   return rows.length > 0;
 }
 
@@ -126,17 +169,18 @@ async function isUsed(where: ReturnType<typeof eq>): Promise<boolean> {
 // Firmalar
 // ---------------------------------------------------------------------------
 
-export async function saveFirm(input: FirmInput): Promise<{ id: string }> {
+export async function saveFirm(organizationId: string, input: FirmInput): Promise<{ id: string }> {
   const name = requireString(input.name, 'nom', { min: LIMITS.nameMin, max: LIMITS.nameMax });
   const expenseAllocation = input.expenseAllocation
     ? requireEnum(input.expenseAllocation, EXPENSE_ALLOCATIONS, 'expenseAllocation')
     : 'proRataIncome';
   const id = input.id ? requireId(input.id, 'id') : null;
 
-  await assertNameFree(firms, name, id, 'firma');
+  await assertNameFree(firms, organizationId, name, id, 'firma');
 
   if (id) {
-    const rows = await db
+    await requireOwned(firms, organizationId, id, 'Firma');
+    await db
       .update(firms)
       .set({
         name,
@@ -145,59 +189,63 @@ export async function saveFirm(input: FirmInput): Promise<{ id: string }> {
         ...(typeof input.sortOrder === 'number' ? { sortOrder: input.sortOrder } : {}),
         updatedAt: new Date(),
       })
-      .where(eq(firms.id, id))
-      .returning({ id: firms.id });
-    if (rows.length === 0) throw new AppError('NOT_FOUND', 'Firma topilmadi');
+      .where(and(eq(firms.id, id), eq(firms.organizationId, organizationId)));
     return { id };
   }
 
   const rows = await db
     .insert(firms)
     .values({
+      organizationId,
       name,
       expenseAllocation,
       active: requireBoolean(input.active, true),
-      sortOrder: typeof input.sortOrder === 'number' ? input.sortOrder : await nextSortOrder(firms),
+      sortOrder: typeof input.sortOrder === 'number' ? input.sortOrder : await nextSortOrder(firms, organizationId),
     })
     .returning({ id: firms.id });
   return { id: rows[0]!.id };
 }
 
-export async function deleteFirm(id: string): Promise<void> {
-  const usedByPoint = await db.select({ id: points.id }).from(points).where(eq(points.firmId, id)).limit(1);
+export async function deleteFirm(organizationId: string, id: string): Promise<void> {
+  await requireOwned(firms, organizationId, id, 'Firma');
+
+  const usedByPoint = await db
+    .select({ id: points.id })
+    .from(points)
+    .where(and(eq(points.organizationId, organizationId), eq(points.firmId, id)))
+    .limit(1);
   if (usedByPoint.length > 0) {
     throw new AppError(
       'CONFLICT',
       'Avval bu firmaga tegishli savdo nuqtalarini o‘chiring yoki boshqa firmaga o‘tkazing',
     );
   }
-  if (await isUsed(eq(transactions.firmId, id))) throw usageError('firma');
+  if (await isUsed(organizationId, eq(transactions.firmId, id))) throw usageError('firma');
 
-  const rows = await db.delete(firms).where(eq(firms.id, id)).returning({ id: firms.id });
-  if (rows.length === 0) throw new AppError('NOT_FOUND', 'Firma topilmadi');
+  await db.delete(firms).where(and(eq(firms.id, id), eq(firms.organizationId, organizationId)));
 }
 
 // ---------------------------------------------------------------------------
 // Hisoblar
 // ---------------------------------------------------------------------------
 
-export async function saveAccount(input: AccountInput): Promise<{ id: string }> {
+export async function saveAccount(organizationId: string, input: AccountInput): Promise<{ id: string }> {
   const name = requireString(input.name, 'nom', { min: LIMITS.nameMin, max: LIMITS.nameMax });
   const currency = requireCurrency(input.currency);
   const id = input.id ? requireId(input.id, 'id') : null;
 
-  await assertNameFree(accounts, name, id, 'hisob');
+  await assertNameFree(accounts, organizationId, name, id, 'hisob');
 
   if (id) {
-    const existing = await db.select().from(accounts).where(eq(accounts.id, id)).limit(1);
-    const current = existing[0];
-    if (!current) throw new AppError('NOT_FOUND', 'Hisob topilmadi');
+    const current = await requireOwned(accounts, organizationId, id, 'Hisob');
 
     // Valyutani o'zgartirish mavjud qoldiqni ma'nosiz qilib qo'yadi.
     if (current.currency !== currency) {
-      const used = await isUsed(eq(transactions.accountId, id));
-      const usedAsCounter = await isUsed(eq(transactions.counterAccountId, id));
-      if (used || usedAsCounter) {
+      const used = await isUsed(
+        organizationId,
+        or(eq(transactions.accountId, id), eq(transactions.counterAccountId, id))!,
+      );
+      if (used) {
         throw validationError(
           'Bu hisobda yozuvlar bor — valyutasini o‘zgartirib bo‘lmaydi. Yangi hisob oching.',
           'currency',
@@ -215,47 +263,55 @@ export async function saveAccount(input: AccountInput): Promise<{ id: string }> 
         ...(typeof input.sortOrder === 'number' ? { sortOrder: input.sortOrder } : {}),
         updatedAt: new Date(),
       })
-      .where(eq(accounts.id, id));
+      .where(and(eq(accounts.id, id), eq(accounts.organizationId, organizationId)));
     return { id };
   }
 
   const rows = await db
     .insert(accounts)
     .values({
+      organizationId,
       name,
       currency,
       active: requireBoolean(input.active, true),
       showInBalance: requireBoolean(input.showInBalance, true),
-      sortOrder: typeof input.sortOrder === 'number' ? input.sortOrder : await nextSortOrder(accounts),
+      sortOrder: typeof input.sortOrder === 'number' ? input.sortOrder : await nextSortOrder(accounts, organizationId),
     })
     .returning({ id: accounts.id });
   return { id: rows[0]!.id };
 }
 
-export async function deleteAccount(id: string): Promise<void> {
-  if ((await isUsed(eq(transactions.accountId, id))) || (await isUsed(eq(transactions.counterAccountId, id)))) {
-    throw usageError('hisob');
-  }
-  const rows = await db.delete(accounts).where(eq(accounts.id, id)).returning({ id: accounts.id });
-  if (rows.length === 0) throw new AppError('NOT_FOUND', 'Hisob topilmadi');
+export async function deleteAccount(organizationId: string, id: string): Promise<void> {
+  await requireOwned(accounts, organizationId, id, 'Hisob');
+  const used = await isUsed(
+    organizationId,
+    or(eq(transactions.accountId, id), eq(transactions.counterAccountId, id))!,
+  );
+  if (used) throw usageError('hisob');
+  await db.delete(accounts).where(and(eq(accounts.id, id), eq(accounts.organizationId, organizationId)));
 }
 
 // ---------------------------------------------------------------------------
 // Savdo nuqtalari
 // ---------------------------------------------------------------------------
 
-export async function savePoint(input: PointInput): Promise<{ id: string }> {
+export async function savePoint(organizationId: string, input: PointInput): Promise<{ id: string }> {
   const name = requireString(input.name, 'nom', { min: LIMITS.nameMin, max: LIMITS.nameMax });
   const firmId = requireId(input.firmId, 'firma');
   const id = input.id ? requireId(input.id, 'id') : null;
 
-  const firm = await db.select({ id: firms.id }).from(firms).where(eq(firms.id, firmId)).limit(1);
+  const firm = await db
+    .select({ id: firms.id })
+    .from(firms)
+    .where(and(eq(firms.id, firmId), eq(firms.organizationId, organizationId)))
+    .limit(1);
   if (firm.length === 0) throw validationError('Bunday firma yo‘q', 'firmId');
 
-  await assertNameFree(points, name, id, 'savdo nuqtasi');
+  await assertNameFree(points, organizationId, name, id, 'savdo nuqtasi');
 
   if (id) {
-    const rows = await db
+    await requireOwned(points, organizationId, id, 'Savdo nuqtasi');
+    await db
       .update(points)
       .set({
         name,
@@ -265,44 +321,44 @@ export async function savePoint(input: PointInput): Promise<{ id: string }> {
         ...(typeof input.sortOrder === 'number' ? { sortOrder: input.sortOrder } : {}),
         updatedAt: new Date(),
       })
-      .where(eq(points.id, id))
-      .returning({ id: points.id });
-    if (rows.length === 0) throw new AppError('NOT_FOUND', 'Savdo nuqtasi topilmadi');
+      .where(and(eq(points.id, id), eq(points.organizationId, organizationId)));
     return { id };
   }
 
   const rows = await db
     .insert(points)
     .values({
+      organizationId,
       name,
       firmId,
       active: requireBoolean(input.active, true),
       excludeFromRevenue: requireBoolean(input.excludeFromRevenue, false),
-      sortOrder: typeof input.sortOrder === 'number' ? input.sortOrder : await nextSortOrder(points),
+      sortOrder: typeof input.sortOrder === 'number' ? input.sortOrder : await nextSortOrder(points, organizationId),
     })
     .returning({ id: points.id });
   return { id: rows[0]!.id };
 }
 
-export async function deletePoint(id: string): Promise<void> {
-  if (await isUsed(eq(transactions.pointId, id))) throw usageError('savdo nuqtasi');
-  const rows = await db.delete(points).where(eq(points.id, id)).returning({ id: points.id });
-  if (rows.length === 0) throw new AppError('NOT_FOUND', 'Savdo nuqtasi topilmadi');
+export async function deletePoint(organizationId: string, id: string): Promise<void> {
+  await requireOwned(points, organizationId, id, 'Savdo nuqtasi');
+  if (await isUsed(organizationId, eq(transactions.pointId, id))) throw usageError('savdo nuqtasi');
+  await db.delete(points).where(and(eq(points.id, id), eq(points.organizationId, organizationId)));
 }
 
 // ---------------------------------------------------------------------------
 // Kategoriyalar
 // ---------------------------------------------------------------------------
 
-export async function saveCategory(input: CategoryInput): Promise<{ id: string }> {
+export async function saveCategory(organizationId: string, input: CategoryInput): Promise<{ id: string }> {
   const name = requireString(input.name, 'nom', { min: LIMITS.nameMin, max: LIMITS.nameMax });
   const kind = requireEnum(input.kind, CATEGORY_KINDS, 'kind');
   const id = input.id ? requireId(input.id, 'id') : null;
 
-  await assertNameFree(categories, name, id, 'kategoriya');
+  await assertNameFree(categories, organizationId, name, id, 'kategoriya');
 
   if (id) {
-    const rows = await db
+    await requireOwned(categories, organizationId, id, 'Kategoriya');
+    await db
       .update(categories)
       .set({
         name,
@@ -311,61 +367,65 @@ export async function saveCategory(input: CategoryInput): Promise<{ id: string }
         ...(typeof input.sortOrder === 'number' ? { sortOrder: input.sortOrder } : {}),
         updatedAt: new Date(),
       })
-      .where(eq(categories.id, id))
-      .returning({ id: categories.id });
-    if (rows.length === 0) throw new AppError('NOT_FOUND', 'Kategoriya topilmadi');
+      .where(and(eq(categories.id, id), eq(categories.organizationId, organizationId)));
     return { id };
   }
 
   const rows = await db
     .insert(categories)
     .values({
+      organizationId,
       name,
       kind,
       active: requireBoolean(input.active, true),
-      sortOrder: typeof input.sortOrder === 'number' ? input.sortOrder : await nextSortOrder(categories),
+      sortOrder:
+        typeof input.sortOrder === 'number' ? input.sortOrder : await nextSortOrder(categories, organizationId),
     })
     .returning({ id: categories.id });
   return { id: rows[0]!.id };
 }
 
-export async function deleteCategory(id: string): Promise<void> {
-  if (await isUsed(eq(transactions.categoryId, id))) throw usageError('kategoriya');
-  const rows = await db.delete(categories).where(eq(categories.id, id)).returning({ id: categories.id });
-  if (rows.length === 0) throw new AppError('NOT_FOUND', 'Kategoriya topilmadi');
+export async function deleteCategory(organizationId: string, id: string): Promise<void> {
+  await requireOwned(categories, organizationId, id, 'Kategoriya');
+  if (await isUsed(organizationId, eq(transactions.categoryId, id))) throw usageError('kategoriya');
+  await db.delete(categories).where(and(eq(categories.id, id), eq(categories.organizationId, organizationId)));
 }
 
 // ---------------------------------------------------------------------------
-// Birinchi ishga tushirish
+// Yangi tashkilot uchun boshlang'ich to'plam
 // ---------------------------------------------------------------------------
 
-/** Bo'sh bazani ishlashga yaroqli minimal katalog bilan to'ldiradi. */
-export async function seedDefaults(baseCurrency: string): Promise<void> {
-  const existing = await db.select({ id: firms.id }).from(firms).limit(1);
+/** Yangi tashkilotni ishlashga yaroqli minimal katalog bilan to'ldiradi. */
+export async function seedDefaults(organizationId: string, baseCurrency: string): Promise<void> {
+  const existing = await db
+    .select({ id: firms.id })
+    .from(firms)
+    .where(eq(firms.organizationId, organizationId))
+    .limit(1);
   if (existing.length > 0) return;
 
   const [firm] = await db
     .insert(firms)
-    .values({ name: 'Asosiy firma', expenseAllocation: 'proRataIncome', sortOrder: 10 })
+    .values({ organizationId, name: 'Asosiy firma', expenseAllocation: 'proRataIncome', sortOrder: 10 })
     .returning({ id: firms.id });
 
   await db.insert(accounts).values([
-    { name: 'Naqd', currency: baseCurrency, sortOrder: 10 },
-    { name: 'Plastik', currency: baseCurrency, sortOrder: 20 },
-    { name: 'Bank hisobi', currency: baseCurrency, sortOrder: 30 },
-    { name: 'Dollar kassa', currency: 'USD', sortOrder: 40 },
+    { organizationId, name: 'Naqd', currency: baseCurrency, sortOrder: 10 },
+    { organizationId, name: 'Plastik', currency: baseCurrency, sortOrder: 20 },
+    { organizationId, name: 'Bank hisobi', currency: baseCurrency, sortOrder: 30 },
+    { organizationId, name: 'Dollar kassa', currency: 'USD', sortOrder: 40 },
   ]);
 
   await db.insert(categories).values([
-    { name: 'Savdo tushumi', kind: 'income', sortOrder: 10 },
-    { name: 'Ish haqi', kind: 'expense', sortOrder: 20 },
-    { name: 'Ijara', kind: 'expense', sortOrder: 30 },
-    { name: 'Tovar xaridi', kind: 'expense', sortOrder: 40 },
-    { name: 'Kommunal', kind: 'expense', sortOrder: 50 },
-    { name: 'Boshqa', kind: 'both', sortOrder: 60 },
+    { organizationId, name: 'Savdo tushumi', kind: 'income', sortOrder: 10 },
+    { organizationId, name: 'Ish haqi', kind: 'expense', sortOrder: 20 },
+    { organizationId, name: 'Ijara', kind: 'expense', sortOrder: 30 },
+    { organizationId, name: 'Tovar xaridi', kind: 'expense', sortOrder: 40 },
+    { organizationId, name: 'Kommunal', kind: 'expense', sortOrder: 50 },
+    { organizationId, name: 'Boshqa', kind: 'both', sortOrder: 60 },
   ]);
 
   if (firm) {
-    await db.insert(points).values({ name: 'Asosiy do‘kon', firmId: firm.id, sortOrder: 10 });
+    await db.insert(points).values({ organizationId, name: 'Asosiy do‘kon', firmId: firm.id, sortOrder: 10 });
   }
 }

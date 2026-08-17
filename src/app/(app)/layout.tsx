@@ -4,7 +4,8 @@ import { dispatch } from '@/server/rpc';
 import { AppProvider } from '@/components/providers';
 import { AppHeader } from '@/components/app-header';
 import { effectivePermissions } from '@/shared/permissions';
-import { toPublicUser } from '@/server/services/users';
+import { toPublicUser } from '@/server/services/accounts';
+import { listMemberships, toOrganization } from '@/server/services/organizations';
 import type { Bootstrap } from '@/shared/api';
 import type { Role } from '@/shared/types';
 
@@ -14,16 +15,32 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const session = await readSession();
   if (!session) redirect('/login');
 
+  // Hisob bor, lekin hali hech qanday tashkilotga a'zo emas — avval tashkilot.
+  if (!session.organization || !session.membership) redirect('/tashkilot/yangi');
+
   // Boshlang'ich ma'lumot serverda tayyorlanadi — sahifa bo'sh holatda chaqnamaydi.
   const response = await dispatch({ method: 'app.bootstrap', params: {} });
   if (!response.ok) redirect('/login');
 
+  const [user, memberships] = await Promise.all([
+    toPublicUser(session.user),
+    listMemberships(session.user.id),
+  ]);
+  const role = session.membership.role as Role;
+
   return (
     <AppProvider
+      // Tashkilot almashganda provayder butunlay qayta yaratilishi SHART:
+      // aks holda React eski holatni saqlab qoladi va ekranda oldingi
+      // tashkilotning nomi/katalogi qolib ketadi.
+      key={session.organization.id}
       session={{
         expiresAt: session.expiresAt.toISOString(),
-        user: toPublicUser(session.user),
-        permissions: effectivePermissions(session.user.role as Role, session.user.permissions),
+        user,
+        organization: toOrganization(session.organization),
+        role,
+        permissions: effectivePermissions(role, session.membership.permissions),
+        memberships,
       }}
       bootstrap={response.data as Bootstrap}
     >

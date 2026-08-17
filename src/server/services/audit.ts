@@ -2,7 +2,7 @@
  * Amallar tarixi: kim, qachon, nimani o'zgartirdi.
  */
 
-import { desc, sql } from 'drizzle-orm';
+import { desc, eq, sql } from 'drizzle-orm';
 import { db } from '@/db';
 import type { Tx } from '@/db';
 import { auditLog } from '@/db/schema';
@@ -14,6 +14,7 @@ const MAX_DETAILS_LENGTH = 900;
 export interface Actor {
   id: string;
   login: string;
+  organizationId: string;
 }
 
 function stringify(details: unknown): string {
@@ -36,6 +37,7 @@ export async function record(
 ): Promise<void> {
   const executor = tx ?? db;
   await executor.insert(auditLog).values({
+    organizationId: actor.organizationId,
     userId: actor.id,
     userLogin: actor.login,
     action,
@@ -45,12 +47,23 @@ export async function record(
   });
 }
 
-export async function list(offset: unknown, limit: unknown): Promise<Page<AuditEntry>> {
+export async function list(
+  organizationId: string,
+  offset: unknown,
+  limit: unknown,
+): Promise<Page<AuditEntry>> {
   const paging = normalizePaging(offset, limit);
+  const scope = eq(auditLog.organizationId, organizationId);
 
   const [rows, counted] = await Promise.all([
-    db.select().from(auditLog).orderBy(desc(auditLog.at)).limit(paging.limit).offset(paging.offset),
-    db.select({ total: sql<number>`count(*)::int` }).from(auditLog),
+    db
+      .select()
+      .from(auditLog)
+      .where(scope)
+      .orderBy(desc(auditLog.at))
+      .limit(paging.limit)
+      .offset(paging.offset),
+    db.select({ total: sql<number>`count(*)::int` }).from(auditLog).where(scope),
   ]);
 
   return {

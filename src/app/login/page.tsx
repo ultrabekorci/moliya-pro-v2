@@ -1,21 +1,31 @@
 import { redirect } from 'next/navigation';
 import { readSession } from '@/server/session';
-import { getConfig } from '@/server/services/config';
-import { countUsers } from '@/server/services/users';
-import { LoginForm } from './login-form';
+import { authPageData } from '@/lib/auth-page';
+import { AuthForm } from '@/components/auth-form';
 
 export const dynamic = 'force-dynamic';
 
-export default async function LoginPage() {
+export default async function LoginPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const session = await readSession();
   if (session) redirect('/yozuvlar');
 
-  const [config, total] = await Promise.all([getConfig(), countUsers()]);
+  const [{ status, options }, params] = await Promise.all([authPageData(), searchParams]);
+  const error = typeof params.error === 'string' ? params.error : null;
 
   return (
     <div className="auth">
       <div className="auth__card">
-        <LoginForm organizationName={config.organizationName} configured={total > 0} />
+        <AuthForm
+          mode="signin"
+          appName={status.appName}
+          options={options}
+          signUpEnabled={status.signUpEnabled}
+          externalError={error}
+        />
       </div>
     </div>
   );

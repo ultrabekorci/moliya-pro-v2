@@ -20,9 +20,12 @@ import type {
   Catalog,
   Category,
   Firm,
+  Membership,
+  Organization,
   Permissions,
   Point,
   PublicUser,
+  Role,
 } from '@/shared/types';
 import type { Bootstrap, SessionInfo } from '@/shared/api';
 
@@ -86,6 +89,12 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 interface AppContextValue {
   user: PublicUser;
   permissions: Permissions;
+  /** Hozir ochilgan tashkilot. */
+  organization: Organization;
+  /** Shu tashkilotdagi rol. */
+  role: Role;
+  /** Foydalanuvchi a'zo bo'lgan barcha tashkilotlar — almashtirgich uchun. */
+  memberships: Membership[];
   config: AppConfig;
   catalog: Catalog;
   balances: AccountBalance[];
@@ -96,6 +105,8 @@ interface AppContextValue {
   refreshBalances(asOf?: string | null): Promise<void>;
   refreshCatalog(): Promise<void>;
   reloadAll(): Promise<void>;
+  refreshSession(): Promise<void>;
+  switchOrganization(organizationId: string): Promise<void>;
   logout(): Promise<void>;
   accountById(id: string | null | undefined): Account | null;
   pointById(id: string | null | undefined): Point | null;
@@ -126,6 +137,10 @@ export function AppProvider({
   const [state, setState] = useState({
     user: session.user,
     permissions: session.permissions,
+    // Layout tashkilotsiz holatda bu komponentni umuman chizmaydi.
+    organization: session.organization ?? bootstrap.organization,
+    role: (session.role ?? 'viewer') as Role,
+    memberships: session.memberships,
     config: bootstrap.config,
     catalog: bootstrap.catalog,
     balances: bootstrap.balances,
@@ -161,6 +176,7 @@ export function AppProvider({
     const next = await call('app.bootstrap', {});
     setState((current) => ({
       ...current,
+      organization: next.organization,
       config: next.config,
       catalog: next.catalog,
       balances: next.balances,
@@ -168,6 +184,37 @@ export function AppProvider({
       today: next.today,
     }));
   }, []);
+
+  /** Rol/huquq yoki tashkilotlar ro'yxati o'zgargach chaqiriladi. */
+  const refreshSession = useCallback(async () => {
+    const next = await call('auth.session', {});
+    setState((current) => ({
+      ...current,
+      user: next.user,
+      permissions: next.permissions,
+      role: (next.role ?? current.role) as Role,
+      memberships: next.memberships,
+      ...(next.organization ? { organization: next.organization } : {}),
+    }));
+  }, []);
+
+  /**
+   * Tashkilotni almashtirish. Server sessiyadagi ochiq tashkilotni
+   * o'zgartiradi, so'ng sahifa qaytadan yuklanadi — barcha ma'lumot yangi
+   * tashkilotniki bo'ladi va eskisidan hech narsa qolmaydi.
+   */
+  const switchOrganization = useCallback(
+    async (organizationId: string) => {
+      try {
+        await call('org.switch', { organizationId });
+        router.replace('/yozuvlar');
+        router.refresh();
+      } catch (error) {
+        toast(errorMessage(error), 'error');
+      }
+    },
+    [router, toast],
+  );
 
   const logout = useCallback(async () => {
     try {
@@ -190,13 +237,15 @@ export function AppProvider({
       refreshBalances,
       refreshCatalog,
       reloadAll,
+      refreshSession,
+      switchOrganization,
       logout,
       accountById: (id) => findIn(state.catalog.accounts, id),
       pointById: (id) => findIn(state.catalog.points, id),
       categoryById: (id) => findIn(state.catalog.categories, id),
       firmById: (id) => findIn(state.catalog.firms, id),
     };
-  }, [state, refreshBalances, refreshCatalog, reloadAll, logout]);
+  }, [state, refreshBalances, refreshCatalog, reloadAll, refreshSession, switchOrganization, logout]);
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
 }

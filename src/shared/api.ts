@@ -12,12 +12,16 @@ import type {
   AccountBalance,
   AppConfig,
   AuditEntry,
+  AuthProvider,
   Catalog,
   CurrencyCode,
   DashboardStats,
   DateRange,
   IsoDate,
+  Membership,
   MinorUnits,
+  Organization,
+  OrganizationMember,
   Page,
   Permissions,
   PublicUser,
@@ -33,11 +37,68 @@ export interface SessionInfo {
   /** Sessiya tugash vaqti (ISO 8601). Tokenning o'zi httpOnly cookie'da. */
   expiresAt: string;
   user: PublicUser;
+  /** Hozir ochilgan tashkilot. `null` — foydalanuvchi hali hech qayerga a'zo emas. */
+  organization: Organization | null;
+  /** Shu tashkilotdagi roli va huquqlari. */
+  role: Role | null;
   permissions: Permissions;
+  /** Foydalanuvchi a'zo bo'lgan barcha tashkilotlar (almashtirgich uchun). */
+  memberships: Membership[];
+}
+
+/** Kirish sahifasida qaysi tugmalarni ko'rsatish kerakligi. */
+export interface AuthOptions {
+  password: boolean;
+  google: boolean;
+  telegram: boolean;
+  /** Telegram Login Widget uchun bot nomi. */
+  telegramBotUsername: string | null;
+  /** Email yuborish sozlanganmi — parolni tiklash mavjudmi. */
+  emailEnabled: boolean;
+}
+
+export interface SignUpInput {
+  email: string;
+  password: string;
+  displayName?: string;
+  /** Taklif havolasi orqali kelgan bo'lsa. */
+  inviteToken?: string | null;
+}
+
+export interface SignInInput {
+  /** Email yoki eski uslubdagi login. */
+  identifier: string;
+  password: string;
+}
+
+export interface CreateOrganizationInput {
+  name: string;
+}
+
+export interface InviteMemberInput {
+  email: string;
+  role: Role;
+  permissions?: Permissions;
+}
+
+export interface UpdateMemberInput {
+  userId: string;
+  role: Role;
+  status?: UserStatus;
+  permissions?: Permissions;
+}
+
+export interface InvitePreview {
+  organizationName: string;
+  email: string;
+  role: Role;
+  /** Shu email bilan hisob allaqachon bormi. */
+  accountExists: boolean;
 }
 
 /** Ilova ishga tushganda kerak bo'ladigan hamma narsa — bitta so'rovda. */
 export interface Bootstrap {
+  organization: Organization;
   config: AppConfig;
   catalog: Catalog;
   balances: AccountBalance[];
@@ -96,17 +157,6 @@ export interface CategoryInput extends CatalogItemInput {
   kind: 'income' | 'expense' | 'both';
 }
 
-export interface UserInput {
-  id?: string | null;
-  login: string;
-  displayName?: string;
-  /** Bo'sh qoldirilsa mavjud parol o'zgarmaydi (v1 da bu mumkin emas edi). */
-  password?: string | null;
-  role: Role;
-  status?: UserStatus;
-  permissions?: Permissions;
-}
-
 export interface DashboardQuery {
   range: DateRange;
   previousRange: DateRange;
@@ -153,21 +203,40 @@ export interface ChangePasswordInput {
   newPassword: string;
 }
 
-/** Metod nomi → (parametr, natija) juftligi. */
-/** Login ekranida kerak bo'ladigan, maxfiy bo'lmagan holat. */
+/** Kirish ekranida kerak bo'ladigan, maxfiy bo'lmagan holat. */
 export interface AppStatus {
-  /** `false` — hali birorta foydalanuvchi yo'q, birinchi administrator yaratiladi. */
-  configured: boolean;
-  organizationName: string;
+  /** Ochiq ro'yxatdan o'tish yoqilganmi. */
+  signUpEnabled: boolean;
+  appName: string;
 }
 
+/** Metod nomi → (parametr, natija) juftligi. */
 export interface ApiContract {
   'app.status': { params: Record<string, never>; result: AppStatus };
-  'auth.setup': { params: { login: string; password: string }; result: SessionInfo };
-  'auth.login': { params: { login: string; password: string }; result: SessionInfo };
+  'auth.options': { params: Record<string, never>; result: AuthOptions };
+  'auth.signUp': { params: SignUpInput; result: SessionInfo };
+  'auth.signIn': { params: SignInInput; result: SessionInfo };
   'auth.logout': { params: Record<string, never>; result: { ok: true } };
   'auth.session': { params: Record<string, never>; result: SessionInfo };
   'auth.changePassword': { params: ChangePasswordInput; result: { ok: true } };
+  'auth.setPassword': { params: { password: string }; result: { ok: true } };
+  'auth.requestPasswordReset': { params: { email: string }; result: { ok: true } };
+  'auth.resetPassword': { params: { token: string; password: string }; result: { ok: true } };
+  'auth.verifyEmail': { params: { token: string }; result: { ok: true } };
+  'auth.resendVerification': { params: Record<string, never>; result: { ok: true } };
+  'auth.unlinkProvider': { params: { provider: AuthProvider }; result: { ok: true } };
+
+  'org.create': { params: CreateOrganizationInput; result: { id: string } };
+  'org.switch': { params: { organizationId: string }; result: SessionInfo };
+  'org.rename': { params: { name: string }; result: Organization };
+  'org.leave': { params: Record<string, never>; result: { ok: true } };
+  'org.members': { params: Record<string, never>; result: OrganizationMember[] };
+  'org.invite': { params: InviteMemberInput; result: { id: string; inviteUrl: string | null } };
+  'org.cancelInvite': { params: DeleteInput; result: { ok: true } };
+  'org.updateMember': { params: UpdateMemberInput; result: { ok: true } };
+  'org.removeMember': { params: { userId: string }; result: { ok: true } };
+  'org.invitePreview': { params: { token: string }; result: InvitePreview };
+  'org.acceptInvite': { params: { token: string }; result: SessionInfo };
 
   'app.bootstrap': { params: Record<string, never>; result: Bootstrap };
 
@@ -187,10 +256,6 @@ export interface ApiContract {
   'catalog.deleteAccount': { params: DeleteInput; result: { ok: true } };
   'catalog.deletePoint': { params: DeleteInput; result: { ok: true } };
   'catalog.deleteCategory': { params: DeleteInput; result: { ok: true } };
-
-  'users.list': { params: Record<string, never>; result: PublicUser[] };
-  'users.save': { params: UserInput; result: { id: string } };
-  'users.delete': { params: DeleteInput; result: { ok: true } };
 
   'config.get': { params: Record<string, never>; result: AppConfig };
   'config.save': { params: Partial<AppConfig>; result: AppConfig };

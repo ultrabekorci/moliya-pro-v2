@@ -9,6 +9,7 @@
  */
 
 import { useCallback, useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { call, errorMessage } from '@/lib/api';
 import { useApp, useToast } from '@/components/providers';
 import {
@@ -27,30 +28,33 @@ import {
   Spinner,
   useFormSubmit,
 } from '@/components/ui';
-import { ACTION_LABELS, RESOURCE_LABELS, ROLE_DEFAULTS, ROLE_LABELS } from '@/shared/permissions';
+import { ACTION_LABELS, isOwner, RESOURCE_LABELS, ROLE_DEFAULTS, ROLE_LABELS } from '@/shared/permissions';
 import { ACTIONS, EXPENSE_ALLOCATIONS, RESOURCES, ROLES } from '@/shared/types';
 import type {
   Account,
   Action,
   AppConfig,
   AuditEntry,
+  AuthProvider,
   Category,
   ExpenseAllocation,
   Firm,
+  OrganizationMember,
   Permissions,
   Point,
-  PublicUser,
   Resource,
   Role,
+  UserStatus,
 } from '@/shared/types';
 import { checkPasswordStrength } from '@/shared/validation';
 
-type Tab = 'catalog' | 'users' | 'general' | 'audit';
+type Tab = 'catalog' | 'members' | 'general' | 'account' | 'audit';
 
 const TAB_LABELS: Record<Tab, string> = {
   catalog: 'Ma’lumotnomalar',
-  users: 'Xodimlar',
+  members: 'Xodimlar',
   general: 'Umumiy',
+  account: 'Hisobim',
   audit: 'Amallar tarixi',
 };
 
@@ -65,15 +69,13 @@ export default function SettingsPage() {
 
   const tabs: Tab[] = [];
   if (app.allowed('catalog', 'view')) tabs.push('catalog');
-  if (app.allowed('users', 'view')) tabs.push('users');
+  if (app.allowed('members', 'view')) tabs.push('members');
   if (app.allowed('config', 'view')) tabs.push('general');
+  // Shaxsiy hisob bo'limi har doim ochiq — u tashkilot huquqlariga bog'liq emas.
+  tabs.push('account');
   if (app.allowed('audit', 'view')) tabs.push('audit');
 
-  const [tab, setTab] = useState<Tab>(tabs[0] ?? 'catalog');
-
-  if (tabs.length === 0) {
-    return <EmptyState title="Ruxsat yo‘q" hint="Sozlamalarni ko‘rish huquqi berilmagan." />;
-  }
+  const [tab, setTab] = useState<Tab>(tabs[0] ?? 'account');
 
   return (
     <>
@@ -94,8 +96,9 @@ export default function SettingsPage() {
 
       <div className="settings__body">
         {tab === 'catalog' ? <CatalogTab /> : null}
-        {tab === 'users' ? <UsersTab /> : null}
+        {tab === 'members' ? <MembersTab /> : null}
         {tab === 'general' ? <GeneralTab /> : null}
+        {tab === 'account' ? <AccountTab /> : null}
         {tab === 'audit' ? <AuditTab /> : null}
       </div>
     </>
@@ -421,20 +424,20 @@ function CatalogEditor({ state, onClose }: { state: EditorState; onClose: () => 
 // Xodimlar
 // ---------------------------------------------------------------------------
 
-function UsersTab() {
+function MembersTab() {
   const app = useApp();
   const { toast } = useToast();
-  const [users, setUsers] = useState<PublicUser[] | null>(null);
-  const [editing, setEditing] = useState<PublicUser | null>(null);
-  const [creating, setCreating] = useState(false);
-  const [removing, setRemoving] = useState<PublicUser | null>(null);
+  const [members, setMembers] = useState<OrganizationMember[] | null>(null);
+  const [editing, setEditing] = useState<OrganizationMember | null>(null);
+  const [inviting, setInviting] = useState(false);
+  const [removing, setRemoving] = useState<OrganizationMember | null>(null);
 
   const load = useCallback(async () => {
     try {
-      setUsers(await call('users.list', {}));
+      setMembers(await call('org.members', {}));
     } catch (error) {
       toast(errorMessage(error), 'error');
-      setUsers([]);
+      setMembers([]);
     }
   }, [toast]);
 
@@ -442,50 +445,71 @@ function UsersTab() {
     void load();
   }, [load]);
 
-  if (users === null) return <Spinner />;
+  if (members === null) return <Spinner />;
 
-  const canEdit = app.allowed('users', 'edit');
-  const canDelete = app.allowed('users', 'delete');
+  const canEdit = app.allowed('members', 'edit');
+  const canInvite = app.allowed('members', 'create');
+  const canDelete = app.allowed('members', 'delete');
 
   return (
     <>
       <Card
-        title="Xodimlar"
+        title={`«${app.organization.name}» xodimlari`}
         actions={
-          canEdit ? (
-            <Button size="small" variant="primary" onClick={() => setCreating(true)}>
-              + Xodim
+          canInvite ? (
+            <Button size="small" variant="primary" onClick={() => setInviting(true)}>
+              + Taklif qilish
             </Button>
           ) : null
         }
       >
-        <DataTable<PublicUser>
-          rows={users}
-          rowKey={(user) => user.id}
+        <DataTable<OrganizationMember>
+          rows={members}
+          rowKey={(member) => member.inviteId ?? member.userId}
           empty={<EmptyState title="Xodimlar yo‘q" />}
           columns={[
-            { header: 'Login', render: (user) => user.login },
-            { header: 'Ism', render: (user) => user.displayName },
-            { header: 'Rol', render: (user) => ROLE_LABELS[user.role] },
+            {
+              header: 'Xodim',
+              render: (member) => (
+                <div className="member-cell">
+                  <span>{member.displayName}</span>
+                  <span className="member-cell__sub">{member.email ?? member.login ?? '—'}</span>
+                </div>
+              ),
+            },
+            { header: 'Rol', render: (member) => ROLE_LABELS[member.role] },
             {
               header: 'Holat',
-              render: (user) => (
-                <Badge ok={user.status === 'active'}>{user.status === 'active' ? 'Faol' : 'Bloklangan'}</Badge>
-              ),
+              render: (member) =>
+                member.pending ? (
+                  <Badge ok={false}>Taklif yuborilgan</Badge>
+                ) : (
+                  <Badge ok={member.status === 'active'}>
+                    {member.status === 'active' ? 'Faol' : 'Bloklangan'}
+                  </Badge>
+                ),
             },
             {
               header: 'Oxirgi kirish',
-              render: (user) => (user.lastLoginAt ? new Date(user.lastLoginAt).toLocaleString('uz-UZ') : '—'),
+              render: (member) =>
+                member.lastLoginAt ? new Date(member.lastLoginAt).toLocaleString('uz-UZ') : '—',
             },
             {
               header: '',
               align: 'right',
               width: '90px',
-              render: (user) => (
+              render: (member) => (
                 <div className="row-actions">
-                  {canEdit ? <IconButton label="Tahrirlash" icon="✎" onClick={() => setEditing(user)} /> : null}
-                  {canDelete && user.id !== app.user.id ? (
-                    <IconButton label="O'chirish" icon="🗑" danger onClick={() => setRemoving(user)} />
+                  {canEdit && !member.pending && !isOwner(member.role) ? (
+                    <IconButton label="Tahrirlash" icon="✎" onClick={() => setEditing(member)} />
+                  ) : null}
+                  {canDelete && member.userId !== app.user.id && !isOwner(member.role) ? (
+                    <IconButton
+                      label={member.pending ? 'Taklifni bekor qilish' : "Chiqarish"}
+                      icon="🗑"
+                      danger
+                      onClick={() => setRemoving(member)}
+                    />
                   ) : null}
                 </div>
               ),
@@ -494,15 +518,21 @@ function UsersTab() {
         />
       </Card>
 
-      {creating || editing ? (
-        <UserEditor
-          user={editing}
-          onClose={() => {
-            setCreating(false);
-            setEditing(null);
-          }}
+      {inviting ? (
+        <InviteModal
+          onClose={() => setInviting(false)}
           onSaved={async () => {
-            setCreating(false);
+            setInviting(false);
+            await load();
+          }}
+        />
+      ) : null}
+
+      {editing ? (
+        <MemberEditor
+          member={editing}
+          onClose={() => setEditing(null)}
+          onSaved={async () => {
             setEditing(null);
             await load();
           }}
@@ -511,9 +541,13 @@ function UsersTab() {
 
       {removing ? (
         <ConfirmDialog
-          title="Xodimni o‘chirish"
-          message={`«${removing.login}» o‘chirilsinmi?`}
-          confirmText="O'chirish"
+          title={removing.pending ? 'Taklifni bekor qilish' : 'Xodimni chiqarish'}
+          message={
+            removing.pending
+              ? `${removing.email} uchun taklif bekor qilinsinmi?`
+              : `«${removing.displayName}» tashkilotdan chiqarilsinmi? Uning kiritgan yozuvlari saqlanib qoladi.`
+          }
+          confirmText={removing.pending ? 'Bekor qilish' : 'Chiqarish'}
           danger
           onCancel={() => setRemoving(null)}
           onConfirm={() => {
@@ -521,8 +555,12 @@ function UsersTab() {
             setRemoving(null);
             void (async () => {
               try {
-                await call('users.delete', { id: target.id });
-                toast('O‘chirildi', 'success');
+                if (target.pending && target.inviteId) {
+                  await call('org.cancelInvite', { id: target.inviteId });
+                } else {
+                  await call('org.removeMember', { userId: target.userId });
+                }
+                toast('Bajarildi', 'success');
                 await load();
               } catch (error) {
                 toast(errorMessage(error), 'error');
@@ -535,23 +573,70 @@ function UsersTab() {
   );
 }
 
-function UserEditor({
-  user,
-  onClose,
-  onSaved,
+/** Rol va huquqlar jadvali — taklif va tahrirlash oynalarida bir xil. */
+function PermissionMatrix({
+  role,
+  permissions,
+  onToggle,
 }: {
-  user: PublicUser | null;
-  onClose: () => void;
-  onSaved: () => Promise<void>;
+  role: Role;
+  permissions: Permissions;
+  onToggle: (resource: Resource, action: Action, checked: boolean) => void;
 }) {
-  const { toast } = useToast();
-  const [login, setLogin] = useState(user?.login ?? '');
-  const [displayName, setDisplayName] = useState(user?.displayName ?? '');
-  const [password, setPassword] = useState('');
-  const [role, setRole] = useState<Role>(user?.role ?? 'operator');
-  const [status, setStatus] = useState(user?.status ?? 'active');
+  const locked = role === 'owner' || role === 'admin';
+
+  return (
+    <div className="field">
+      <span className="field__label">Huquqlar</span>
+      {locked ? (
+        <p className="field__hint">Egasi va administrator barcha huquqlarga avtomatik ega.</p>
+      ) : (
+        <p className="field__hint">
+          Bu jadval — xodimning to‘liq huquqlari. Rolni o‘zgartirsangiz standart to‘plam yuklanadi, so‘ng uni
+          xohlagancha tahrirlashingiz mumkin.
+        </p>
+      )}
+      <div className="table-wrap">
+        <table className="table table--compact perm-table">
+          <thead>
+            <tr>
+              <th>Bo‘lim</th>
+              {ACTIONS.map((action) => (
+                <th key={action} className="align-center">
+                  {ACTION_LABELS[action]}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {RESOURCES.map((resource) => (
+              <tr key={resource}>
+                <td>{RESOURCE_LABELS[resource]}</td>
+                {ACTIONS.map((action) => (
+                  <td key={action} className="align-center">
+                    <input
+                      type="checkbox"
+                      disabled={locked}
+                      checked={locked || permissions[resource]?.[action] === true}
+                      onChange={(event) => onToggle(resource, action, event.target.checked)}
+                    />
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+function useRolePermissions(initialRole: Role, initialPermissions: Permissions) {
+  const [role, setRole] = useState<Role>(initialRole);
   const [permissions, setPermissions] = useState<Permissions>(
-    user?.permissions ?? structuredClone(ROLE_DEFAULTS.operator),
+    Object.keys(initialPermissions).length > 0
+      ? structuredClone(initialPermissions)
+      : structuredClone(ROLE_DEFAULTS[initialRole] ?? {}),
   );
 
   /**
@@ -560,7 +645,7 @@ function UserEditor({
    */
   const changeRole = (next: Role): void => {
     setRole(next);
-    setPermissions(next === 'admin' ? {} : structuredClone(ROLE_DEFAULTS[next] ?? {}));
+    setPermissions(next === 'admin' || next === 'owner' ? {} : structuredClone(ROLE_DEFAULTS[next] ?? {}));
   };
 
   const toggle = (resource: Resource, action: Action, checked: boolean): void => {
@@ -575,79 +660,74 @@ function UserEditor({
     });
   };
 
-  const form = useFormSubmit(async () => {
-    if (!user && password.trim() === '') throw new Error('Parolni kiriting');
-    if (password.trim() !== '') {
-      const strength = checkPasswordStrength(password);
-      if (!strength.ok) throw new Error(strength.message ?? 'Parol talabga javob bermaydi');
-    }
+  return { role, permissions, changeRole, toggle };
+}
 
-    await call('users.save', {
-      id: user?.id ?? null,
-      login,
-      displayName,
-      password: password.trim() === '' ? null : password,
-      role,
-      status,
-      permissions,
-    });
-    toast('Saqlandi', 'success');
-    await onSaved();
+/** Egasi rolini faqat egasining o'zi bera oladi. */
+function assignableRoles(actorRole: Role): Role[] {
+  return ROLES.filter((role) => role !== 'owner' || isOwner(actorRole));
+}
+
+function InviteModal({ onClose, onSaved }: { onClose: () => void; onSaved: () => Promise<void> }) {
+  const app = useApp();
+  const { toast } = useToast();
+  const [email, setEmail] = useState('');
+  const [link, setLink] = useState<string | null>(null);
+  const { role, permissions, changeRole, toggle } = useRolePermissions('operator', {});
+
+  const form = useFormSubmit(async () => {
+    const result = await call('org.invite', { email, role, permissions });
+    if (result.inviteUrl) {
+      // Email sozlanmagan — havolani administratorning o'zi uzatadi.
+      setLink(result.inviteUrl);
+      toast('Taklif yaratildi — havolani xodimga yuboring', 'info');
+    } else {
+      toast('Taklif emailga yuborildi', 'success');
+      await onSaved();
+    }
   });
+
+  if (link) {
+    return (
+      <Modal
+        title="Taklif havolasi"
+        onClose={() => void onSaved()}
+        footer={<Button variant="primary" onClick={() => void onSaved()}>Yopish</Button>}
+      >
+        <p className="modal__message">
+          Email yuborish sozlanmagan, shuning uchun havolani o‘zingiz uzating. Havola 7 kun amal qiladi.
+        </p>
+        <input className="input" readOnly value={link} onFocus={(event) => event.target.select()} />
+      </Modal>
+    );
+  }
 
   return (
     <Modal
-      title={user ? 'Xodimni tahrirlash' : 'Yangi xodim'}
+      title="Xodimni taklif qilish"
       onClose={onClose}
       wide
       footer={
         <>
           <Button onClick={onClose}>Bekor qilish</Button>
-          <Button variant="primary" type="submit" form="user-form" busy={form.busy}>
-            Saqlash
+          <Button variant="primary" type="submit" form="invite-form" busy={form.busy}>
+            Taklif yuborish
           </Button>
         </>
       }
     >
-      <form className="form" id="user-form" onSubmit={form.submit}>
-        <Field label="Login">
+      <form className="form" id="invite-form" onSubmit={form.submit}>
+        <Field label="Email" hint="Shu manzilga qo‘shilish havolasi yuboriladi">
           {(id) => (
             <input
               id={id}
               className="input"
-              value={login}
-              maxLength={32}
+              type="email"
+              value={email}
+              maxLength={160}
               autoComplete="off"
-              onChange={(event) => setLogin(event.target.value)}
+              onChange={(event) => setEmail(event.target.value)}
               required
-            />
-          )}
-        </Field>
-
-        <Field label="Ism">
-          {(id) => (
-            <input
-              id={id}
-              className="input"
-              value={displayName}
-              maxLength={60}
-              onChange={(event) => setDisplayName(event.target.value)}
-            />
-          )}
-        </Field>
-
-        <Field
-          label="Parol"
-          hint={user ? 'Bo‘sh qoldirilsa eski parol saqlanadi' : 'Kamida 8 ta belgi, harf va raqam'}
-        >
-          {(id) => (
-            <input
-              id={id}
-              className="input"
-              type="password"
-              autoComplete="new-password"
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
             />
           )}
         </Field>
@@ -658,17 +738,72 @@ function UserEditor({
               id={id}
               value={role}
               onChange={(value) => changeRole(value as Role)}
-              options={ROLES.map((value) => ({ value, label: ROLE_LABELS[value] }))}
+              options={assignableRoles(app.role).map((value) => ({ value, label: ROLE_LABELS[value] }))}
             />
           )}
         </Field>
 
-        <Field label="Holat">
+        <PermissionMatrix role={role} permissions={permissions} onToggle={toggle} />
+        <FormError message={form.error} />
+      </form>
+    </Modal>
+  );
+}
+
+function MemberEditor({
+  member,
+  onClose,
+  onSaved,
+}: {
+  member: OrganizationMember;
+  onClose: () => void;
+  onSaved: () => Promise<void>;
+}) {
+  const app = useApp();
+  const { toast } = useToast();
+  const [status, setStatus] = useState<UserStatus>(member.status);
+  const { role, permissions, changeRole, toggle } = useRolePermissions(member.role, member.permissions);
+
+  const form = useFormSubmit(async () => {
+    await call('org.updateMember', { userId: member.userId, role, status, permissions });
+    toast('Saqlandi', 'success');
+    // O'z huquqlarini o'zgartirgan bo'lishi mumkin — sessiyani yangilaymiz.
+    if (member.userId === app.user.id) await app.refreshSession();
+    await onSaved();
+  });
+
+  return (
+    <Modal
+      title={member.displayName}
+      onClose={onClose}
+      wide
+      footer={
+        <>
+          <Button onClick={onClose}>Bekor qilish</Button>
+          <Button variant="primary" type="submit" form="member-form" busy={form.busy}>
+            Saqlash
+          </Button>
+        </>
+      }
+    >
+      <form className="form" id="member-form" onSubmit={form.submit}>
+        <Field label="Rol">
+          {(id) => (
+            <Select
+              id={id}
+              value={role}
+              onChange={(value) => changeRole(value as Role)}
+              options={assignableRoles(app.role).map((value) => ({ value, label: ROLE_LABELS[value] }))}
+            />
+          )}
+        </Field>
+
+        <Field label="Holat" hint="Bloklangan xodim tizimga kira olmaydi">
           {(id) => (
             <Select
               id={id}
               value={status}
-              onChange={(value) => setStatus(value as PublicUser['status'])}
+              onChange={(value) => setStatus(value as UserStatus)}
               options={[
                 { value: 'active', label: 'Faol' },
                 { value: 'blocked', label: 'Bloklangan' },
@@ -677,49 +812,7 @@ function UserEditor({
           )}
         </Field>
 
-        <div className="field">
-          <span className="field__label">Qo‘shimcha huquqlar</span>
-          {role === 'admin' ? (
-            <p className="field__hint">Administrator barcha huquqlarga avtomatik ega.</p>
-          ) : (
-            <p className="field__hint">
-              Bu jadval — foydalanuvchining to‘liq huquqlari. Rolni o‘zgartirsangiz standart to‘plam yuklanadi,
-              so‘ng uni xohlagancha tahrirlashingiz mumkin.
-            </p>
-          )}
-          <div className="table-wrap">
-            <table className="table table--compact perm-table">
-              <thead>
-                <tr>
-                  <th>Bo‘lim</th>
-                  {ACTIONS.map((action) => (
-                    <th key={action} className="align-center">
-                      {ACTION_LABELS[action]}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {RESOURCES.map((resource) => (
-                  <tr key={resource}>
-                    <td>{RESOURCE_LABELS[resource]}</td>
-                    {ACTIONS.map((action) => (
-                      <td key={action} className="align-center">
-                        <input
-                          type="checkbox"
-                          disabled={role === 'admin'}
-                          checked={permissions[resource]?.[action] === true}
-                          onChange={(event) => toggle(resource, action, event.target.checked)}
-                        />
-                      </td>
-                    ))}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-
+        <PermissionMatrix role={role} permissions={permissions} onToggle={toggle} />
         <FormError message={form.error} />
       </form>
     </Modal>
@@ -854,7 +947,6 @@ function GeneralTab() {
       </Card>
 
       <FxCard canEdit={canEdit} />
-      <PasswordCard />
     </>
   );
 }
@@ -952,37 +1044,166 @@ function FxCard({ canEdit }: { canEdit: boolean }) {
   );
 }
 
-function PasswordCard() {
+// ---------------------------------------------------------------------------
+// Shaxsiy hisob
+// ---------------------------------------------------------------------------
+
+const PROVIDER_LABELS: Record<AuthProvider, string> = {
+  password: 'Email va parol',
+  google: 'Google',
+  telegram: 'Telegram',
+};
+
+function AccountTab() {
+  const app = useApp();
+
+  return (
+    <>
+      <Card title="Hisobim">
+        <dl className="detail-list">
+          <div>
+            <dt>Ism</dt>
+            <dd>{app.user.displayName}</dd>
+          </div>
+          <div>
+            <dt>Email</dt>
+            <dd>
+              {app.user.email ?? '—'}{' '}
+              {app.user.email ? (
+                <Badge ok={app.user.emailVerified}>
+                  {app.user.emailVerified ? 'Tasdiqlangan' : 'Tasdiqlanmagan'}
+                </Badge>
+              ) : null}
+            </dd>
+          </div>
+          <div>
+            <dt>Tashkilotdagi rolim</dt>
+            <dd>{ROLE_LABELS[app.role]}</dd>
+          </div>
+        </dl>
+        {app.user.email && !app.user.emailVerified ? <ResendVerification /> : null}
+      </Card>
+
+      <ProvidersCard />
+      <PasswordCard />
+      <LeaveOrganizationCard />
+    </>
+  );
+}
+
+function ResendVerification() {
   const { toast } = useToast();
+  const [busy, setBusy] = useState(false);
+
+  return (
+    <Button
+      busy={busy}
+      onClick={() => {
+        void (async () => {
+          setBusy(true);
+          try {
+            await call('auth.resendVerification', {});
+            toast('Tasdiqlash havolasi yuborildi', 'success');
+          } catch (error) {
+            toast(errorMessage(error), 'error');
+          } finally {
+            setBusy(false);
+          }
+        })();
+      }}
+    >
+      Tasdiqlash havolasini qayta yuborish
+    </Button>
+  );
+}
+
+/** Ulangan kirish usullari. Oxirgi usulni uzib bo'lmaydi — server ham tekshiradi. */
+function ProvidersCard() {
+  const app = useApp();
+  const { toast } = useToast();
+  const providers = app.user.providers;
+
+  return (
+    <Card title="Kirish usullari">
+      <ul className="detail-list">
+        {providers.map((provider) => (
+          <li key={provider} className="provider-row">
+            <span>{PROVIDER_LABELS[provider]}</span>
+            {provider !== 'password' && providers.length > 1 ? (
+              <Button
+                size="small"
+                onClick={() => {
+                  void (async () => {
+                    try {
+                      await call('auth.unlinkProvider', { provider });
+                      toast('Uzildi', 'success');
+                      await app.refreshSession();
+                    } catch (error) {
+                      toast(errorMessage(error), 'error');
+                    }
+                  })();
+                }}
+              >
+                Uzish
+              </Button>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+      {providers.length === 1 ? (
+        <p className="field__hint">
+          Bu yagona kirish usulingiz. Uni uzish uchun avval boshqa usul qo‘shing.
+        </p>
+      ) : null}
+    </Card>
+  );
+}
+
+function PasswordCard() {
+  const app = useApp();
+  const { toast } = useToast();
+  const hasPassword = app.user.hasPassword;
   const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');
   const [repeat, setRepeat] = useState('');
 
   const form = useFormSubmit(async () => {
     if (next !== repeat) throw new Error('Parollar mos kelmadi');
-    await call('auth.changePassword', { currentPassword: current, newPassword: next });
-    toast('Parol o‘zgartirildi. Qaytadan kiring.', 'success');
+    const strength = checkPasswordStrength(next);
+    if (!strength.ok) throw new Error(strength.message ?? 'Parol talabga javob bermaydi');
+
+    if (hasPassword) {
+      await call('auth.changePassword', { currentPassword: current, newPassword: next });
+      toast('Parol o‘zgartirildi. Qaytadan kiring.', 'success');
+    } else {
+      // Google/Telegram bilan kirgan hisob birinchi marta parol o'rnatmoqda.
+      await call('auth.setPassword', { password: next });
+      toast('Parol o‘rnatildi', 'success');
+      await app.refreshSession();
+    }
     setCurrent('');
     setNext('');
     setRepeat('');
   });
 
   return (
-    <Card title="Parolni o‘zgartirish">
+    <Card title={hasPassword ? 'Parolni o‘zgartirish' : 'Parol o‘rnatish'}>
       <form className="form form--grid" onSubmit={form.submit}>
-        <Field label="Joriy parol">
-          {(id) => (
-            <input
-              id={id}
-              className="input"
-              type="password"
-              autoComplete="current-password"
-              value={current}
-              onChange={(event) => setCurrent(event.target.value)}
-            />
-          )}
-        </Field>
-        <Field label="Yangi parol">
+        {hasPassword ? (
+          <Field label="Joriy parol">
+            {(id) => (
+              <input
+                id={id}
+                className="input"
+                type="password"
+                autoComplete="current-password"
+                value={current}
+                onChange={(event) => setCurrent(event.target.value)}
+              />
+            )}
+          </Field>
+        ) : null}
+        <Field label="Yangi parol" hint="Kamida 8 ta belgi, harf va raqam">
           {(id) => (
             <input
               id={id}
@@ -1008,9 +1229,50 @@ function PasswordCard() {
         </Field>
         <FormError message={form.error} />
         <Button variant="primary" type="submit" busy={form.busy}>
-          Parolni o‘zgartirish
+          {hasPassword ? 'Parolni o‘zgartirish' : 'Parolni o‘rnatish'}
         </Button>
       </form>
+    </Card>
+  );
+}
+
+function LeaveOrganizationCard() {
+  const app = useApp();
+  const { toast } = useToast();
+  const router = useRouter();
+  const [confirming, setConfirming] = useState(false);
+
+  return (
+    <Card title="Tashkilotni tark etish">
+      <p className="field__hint">
+        «{app.organization.name}» tashkilotidan chiqasiz. Kiritgan yozuvlaringiz tashkilotda qoladi. Tashkilotning
+        yagona egasi chiqib keta olmaydi — avval boshqa xodimga egalik huquqini bering.
+      </p>
+      <Button variant="danger" onClick={() => setConfirming(true)}>
+        Tashkilotni tark etish
+      </Button>
+
+      {confirming ? (
+        <ConfirmDialog
+          title="Tashkilotni tark etish"
+          message={`«${app.organization.name}» tashkilotidan chiqasizmi?`}
+          confirmText="Chiqish"
+          danger
+          onCancel={() => setConfirming(false)}
+          onConfirm={() => {
+            setConfirming(false);
+            void (async () => {
+              try {
+                await call('org.leave', {});
+                router.replace('/yozuvlar');
+                router.refresh();
+              } catch (error) {
+                toast(errorMessage(error), 'error');
+              }
+            })();
+          }}
+        />
+      ) : null}
     </Card>
   );
 }

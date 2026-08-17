@@ -21,7 +21,14 @@ Google Sheets'da har bir varaqni alohida yuklab oling:
 | `Data` | `data.csv` | Yo'q, lekin tavsiya etiladi |
 | `Users` | `users.csv` | Yo'q |
 
-### 2. Sinov rejimida ishga tushiring
+### 2. Tashkilot oching
+
+Ma'lumot aniq bir tashkilotga tushadi. Ilovani oching, ro'yxatdan o'ting —
+sizga tegishli tashkilot avtomatik ochiladi. Bazada bir nechta tashkilot bo'lsa,
+qaysi biriga import qilishni `--org <slug>` bilan ko'rsating (slug'ni
+Sozlamalar → Umumiy bo'limidagi nomdan yasaladi, masalan `greenpen-holding`).
+
+### 3. Sinov rejimida ishga tushiring
 
 ```bash
 npm run import:v1 -- --data data.csv --transactions kirim-chiqim.csv --dry-run
@@ -43,21 +50,27 @@ Hech narsa yozilmaydi, faqat hisobot qaytariladi:
 }
 ```
 
-### 3. `skipped` ro'yxatini ko'rib chiqing
+### 4. `skipped` ro'yxatini ko'rib chiqing
 
 Agar biror narsa noto'g'ri ko'chayotgan bo'lsa, avval CSV'ni tuzating va
 `--dry-run` ni qayta ishga tushiring.
 
-### 4. Haqiqiy import
+### 5. Haqiqiy import
 
 ```bash
-npm run import:v1 -- --data data.csv --transactions kirim-chiqim.csv --users users.csv
+npm run import:v1 -- --data data.csv --transactions kirim-chiqim.csv \
+  --users users.csv --org greenpen-holding
 ```
 
-> `transactions` jadvali bo'sh bo'lmasa skript ishlamaydi — takroriy import
+> Tanlangan tashkilotda yozuv bo'lsa skript ishlamaydi — takroriy import
 > natijasida yozuvlar ikkilanib ketmaydi.
+>
+> Eski `users.csv` dagi xodimlar `login` + parol bilan yaratiladi va shu
+> tashkilotga a'zo qilinadi. Ularda email bo'lmagani uchun parolni tiklash
+> ishlamaydi — kirgach Sozlamalar → Hisobim bo'limidan email qo'shishlari
+> kerak.
 
-### 5. Solishtiring
+### 6. Solishtiring
 
 Ilovani oching va balanslarni eski tizim ko'rsatgan qiymatlar bilan
 solishtiring. Farq bo'lsa, sababi odatda `skipped` ro'yxatida ko'rinadi.

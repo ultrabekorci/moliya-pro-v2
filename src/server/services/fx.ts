@@ -89,8 +89,13 @@ async function nearestEarlierRate(date: IsoDate, currency: CurrencyCode): Promis
   return row ? { currency, rate: row.rate, effectiveDate: row.date, source: row.source } : null;
 }
 
-export async function getRate(date: IsoDate, currency: CurrencyCode): Promise<FxRateResult> {
-  const config = await getConfig();
+export async function getRate(
+  organizationId: string,
+  date: IsoDate,
+  currency: CurrencyCode,
+): Promise<FxRateResult> {
+  // Hisobot valyutasi va kurs manbasi har bir tashkilotda o'zi sozlanadi.
+  const config = await getConfig(organizationId);
   const upper = currency.toUpperCase();
 
   if (upper === config.baseCurrency.toUpperCase()) {
@@ -134,10 +139,11 @@ export async function setManualRate(date: IsoDate, currency: CurrencyCode, rate:
  * Kursi topilmagan valyuta ro'yxatga kirmaydi — balans o'z valyutasida ko'rsatiladi.
  */
 export async function currentRates(
+  organizationId: string,
   currencies: readonly CurrencyCode[],
   today: IsoDate,
 ): Promise<Record<string, number>> {
-  const config = await getConfig();
+  const config = await getConfig(organizationId);
   const base = config.baseCurrency.toUpperCase();
   const rates: Record<string, number> = { [base]: 1 };
 
@@ -148,7 +154,7 @@ export async function currentRates(
   await Promise.all(
     unique.map(async (currency) => {
       try {
-        rates[currency] = (await getRate(today, currency)).rate;
+        rates[currency] = (await getRate(organizationId, today, currency)).rate;
       } catch {
         const fallback = await nearestEarlierRate(today, currency);
         if (fallback) rates[currency] = fallback.rate;

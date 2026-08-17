@@ -78,16 +78,25 @@ function toDomain(row: TransactionRow): Transaction {
 // Saqlash
 // ---------------------------------------------------------------------------
 
-async function requireAccount(accountId: unknown, field: string) {
+async function requireAccount(organizationId: string, accountId: unknown, field: string) {
   const id = optionalId(accountId, field);
   if (!id) throw validationError('Hisobni tanlang', field);
-  const rows = await db.select().from(accounts).where(eq(accounts.id, id)).limit(1);
+  const rows = await db
+    .select()
+    .from(accounts)
+    .where(and(eq(accounts.id, id), eq(accounts.organizationId, organizationId)))
+    .limit(1);
   const account = rows[0];
   if (!account) throw validationError('Bunday hisob yo‘q', field);
   return account;
 }
 
-async function parsePositiveAmount(raw: unknown, currency: string, field: string): Promise<number> {
+async function parsePositiveAmount(
+  organizationId: string,
+  raw: unknown,
+  currency: string,
+  field: string,
+): Promise<number> {
   let minor: number;
   try {
     minor = parseAmountToMinor(typeof raw === 'number' ? raw : String(raw ?? ''), currency);
@@ -96,7 +105,7 @@ async function parsePositiveAmount(raw: unknown, currency: string, field: string
   }
   if (minor <= 0) throw validationError('Summa noldan katta bo‘lishi kerak', field);
 
-  const config = await getConfig();
+  const config = await getConfig(organizationId);
   const maxMinor = parseAmountToMinor(config.maxTransactionAmount, currency);
   if (minor > maxMinor) {
     throw validationError(
@@ -107,12 +116,12 @@ async function parsePositiveAmount(raw: unknown, currency: string, field: string
   return minor;
 }
 
-async function toBase(amountMinor: number, currency: string, date: string) {
-  const config = await getConfig();
+async function toBase(organizationId: string, amountMinor: number, currency: string, date: string) {
+  const config = await getConfig(organizationId);
   if (currency.toUpperCase() === config.baseCurrency.toUpperCase()) {
     return { rate: 1, baseMinor: amountMinor };
   }
-  const { rate } = await getRate(date, currency);
+  const { rate } = await getRate(organizationId, date, currency);
   return { rate, baseMinor: convertMinor(amountMinor, currency, config.baseCurrency, rate) };
 }
 
@@ -128,6 +137,7 @@ interface PreparedRow {
 }
 
 async function prepareRows(
+  organizationId: string,
   input: SaveTransactionInput,
   kind: TransactionKind,
   date: string,
@@ -141,14 +151,14 @@ async function prepareRows(
       const raw = String(entry?.amount ?? '').trim();
       if (raw === '' || raw === '0') continue;
 
-      const account = await requireAccount(entry?.accountId, 'accountId');
+      const account = await requireAccount(organizationId, entry?.accountId, 'accountId');
       if (seen.has(account.id)) {
         throw validationError(`«${account.name}» hisobi ikki marta ko‘rsatilgan`, 'entries');
       }
       seen.add(account.id);
 
-      const amountMinor = await parsePositiveAmount(raw, account.currency, 'entries');
-      const { rate, baseMinor } = await toBase(amountMinor, account.currency, date);
+      const amountMinor = await parsePositiveAmount(organizationId, raw, account.currency, 'entries');
+      const { rate, baseMinor } = await toBase(organizationId, amountMinor, account.currency, date);
       rows.push({
         accountId: account.id,
         amountMinor,
@@ -165,11 +175,11 @@ async function prepareRows(
     return rows;
   }
 
-  const account = await requireAccount(input.accountId, 'accountId');
-  const amountMinor = await parsePositiveAmount(input.amount, account.currency, 'amount');
+  const account = await requireAccount(organizationId, input.accountId, 'accountId');
+  const amountMinor = await parsePositiveAmount(organizationId, input.amount, account.currency, 'amount');
 
   if (kind === 'expense') {
-    const { rate, baseMinor } = await toBase(amountMinor, account.currency, date);
+    const { rate, baseMinor } = await toBase(organizationId, amountMinor, account.currency, date);
     return [
       {
         accountId: account.id,
@@ -184,7 +194,7 @@ async function prepareRows(
     ];
   }
 
-  const counter = await requireAccount(input.counterAccountId, 'counterAccountId');
+  const counter = await requireAccount(organizationId, input.counterAccountId, 'counterAccountId');
   const shapeError = validateTransferShape({
     kind: 'transfer',
     accountId: account.id,
@@ -203,9 +213,11 @@ async function prepareRows(
   }
 
   const counterAmountMinor =
-    rawCounter === null ? amountMinor : await parsePositiveAmount(rawCounter, counter.currency, 'counterAmount');
+    rawCounter === null
+      ? amountMinor
+      : await parsePositiveAmount(organizationId, rawCounter, counter.currency, 'counterAmount');
 
-  const { rate, baseMinor } = await toBase(amountMinor, account.currency, date);
+  const { rate, baseMinor } = await toBase(organizationId, amountMinor, account.currency, date);
   return [
     {
       accountId: account.id,
@@ -221,7 +233,8 @@ async function prepareRows(
 }
 
 export async function save(input: SaveTransactionInput, actor: Actor): Promise<{ batchId: string }> {
-  const config = await getConfig();
+  const organizationId = actor.organizationId;
+  const config = await getConfig(organizationId);
   const kind = requireTransactionKind(input.kind);
   const date = requireIsoDate(input.date, 'sana');
 
@@ -234,7 +247,11 @@ export async function save(input: SaveTransactionInput, actor: Actor): Promise<{
   let firmId = optionalId(input.firmId, 'firmId');
 
   if (pointId) {
-    const rows = await db.select().from(points).where(eq(points.id, pointId)).limit(1);
+    const rows = await db
+      .select()
+      .from(points)
+      .where(and(eq(points.id, pointId), eq(points.organizationId, organizationId)))
+      .limit(1);
     const point = rows[0];
     if (!point) throw validationError('Bunday savdo nuqtasi yo‘q', 'pointId');
     // Firma nuqta orqali aniqlanadi — nomdan taxmin qilinmaydi.
@@ -243,12 +260,16 @@ export async function save(input: SaveTransactionInput, actor: Actor): Promise<{
 
   const categoryId = optionalId(input.categoryId, 'categoryId');
   if (categoryId) {
-    const rows = await db.select({ id: categories.id }).from(categories).where(eq(categories.id, categoryId)).limit(1);
+    const rows = await db
+      .select({ id: categories.id })
+      .from(categories)
+      .where(and(eq(categories.id, categoryId), eq(categories.organizationId, organizationId)))
+      .limit(1);
     if (rows.length === 0) throw validationError('Bunday kategoriya yo‘q', 'categoryId');
   }
   if (kind === 'expense' && !categoryId) throw validationError('Kategoriyani tanlang', 'categoryId');
 
-  const rows = await prepareRows(input, kind, date);
+  const rows = await prepareRows(organizationId, input, kind, date);
   const existingBatchId = optionalId(input.batchId, 'batchId');
 
   return transactional(async (tx) => {
@@ -258,7 +279,13 @@ export async function save(input: SaveTransactionInput, actor: Actor): Promise<{
       const existing = await tx
         .select()
         .from(transactions)
-        .where(and(eq(transactions.batchId, existingBatchId), isNull(transactions.deletedAt)))
+        .where(
+          and(
+            eq(transactions.organizationId, organizationId),
+            eq(transactions.batchId, existingBatchId),
+            isNull(transactions.deletedAt),
+          ),
+        )
         .for('update');
 
       if (existing.length === 0) throw new AppError('NOT_FOUND', 'Tahrirlanayotgan yozuv topilmadi');
@@ -267,7 +294,13 @@ export async function save(input: SaveTransactionInput, actor: Actor): Promise<{
       await tx
         .update(transactions)
         .set({ deletedAt: new Date(), deletedBy: actor.id })
-        .where(and(eq(transactions.batchId, existingBatchId), isNull(transactions.deletedAt)));
+        .where(
+          and(
+            eq(transactions.organizationId, organizationId),
+            eq(transactions.batchId, existingBatchId),
+            isNull(transactions.deletedAt),
+          ),
+        );
 
       await audit.record(
         actor,
@@ -284,6 +317,7 @@ export async function save(input: SaveTransactionInput, actor: Actor): Promise<{
     const finalBatchId = batchId ?? crypto.randomUUID();
     await tx.insert(transactions).values(
       rows.map((row) => ({
+        organizationId,
         batchId: finalBatchId,
         date,
         kind,
@@ -318,11 +352,17 @@ export async function save(input: SaveTransactionInput, actor: Actor): Promise<{
   });
 }
 
-export async function batchKind(batchId: string): Promise<TransactionKind | null> {
+export async function batchKind(organizationId: string, batchId: string): Promise<TransactionKind | null> {
   const rows = await db
     .select({ kind: transactions.kind })
     .from(transactions)
-    .where(and(eq(transactions.batchId, batchId), isNull(transactions.deletedAt)))
+    .where(
+      and(
+        eq(transactions.organizationId, organizationId),
+        eq(transactions.batchId, batchId),
+        isNull(transactions.deletedAt),
+      ),
+    )
     .limit(1);
   return (rows[0]?.kind as TransactionKind | undefined) ?? null;
 }
@@ -332,7 +372,13 @@ export async function remove(batchId: string, actor: Actor): Promise<void> {
     const updated = await tx
       .update(transactions)
       .set({ deletedAt: new Date(), deletedBy: actor.id })
-      .where(and(eq(transactions.batchId, batchId), isNull(transactions.deletedAt)))
+      .where(
+        and(
+          eq(transactions.organizationId, actor.organizationId),
+          eq(transactions.batchId, batchId),
+          isNull(transactions.deletedAt),
+        ),
+      )
       .returning({ id: transactions.id });
 
     if (updated.length === 0) throw new AppError('NOT_FOUND', 'Yozuv topilmadi');
@@ -344,9 +390,10 @@ export async function remove(batchId: string, actor: Actor): Promise<void> {
 // Ro'yxat
 // ---------------------------------------------------------------------------
 
-async function buildConditions(query: ListTransactionsQuery): Promise<SQL[]> {
+async function buildConditions(organizationId: string, query: ListTransactionsQuery): Promise<SQL[]> {
   const filter = query.filter ?? {};
-  const conditions: SQL[] = [];
+  // Tashkilot chegarasi — birinchi va eng muhim shart.
+  const conditions: SQL[] = [eq(transactions.organizationId, organizationId)];
 
   if (filter.includeDeleted !== true) conditions.push(isNull(transactions.deletedAt));
 
@@ -374,9 +421,18 @@ async function buildConditions(query: ListTransactionsQuery): Promise<SQL[]> {
     // Nom bo'yicha qidiruv: mos keluvchi katalog yozuvlari avval topiladi,
     // so'ng tranzaksiyalar ularning id'lari bo'yicha filtrlanadi.
     const [matchedPoints, matchedCategories, matchedAccounts] = await Promise.all([
-      db.select({ id: points.id }).from(points).where(ilike(points.name, pattern)),
-      db.select({ id: categories.id }).from(categories).where(ilike(categories.name, pattern)),
-      db.select({ id: accounts.id }).from(accounts).where(ilike(accounts.name, pattern)),
+      db
+        .select({ id: points.id })
+        .from(points)
+        .where(and(eq(points.organizationId, organizationId), ilike(points.name, pattern))),
+      db
+        .select({ id: categories.id })
+        .from(categories)
+        .where(and(eq(categories.organizationId, organizationId), ilike(categories.name, pattern))),
+      db
+        .select({ id: accounts.id })
+        .from(accounts)
+        .where(and(eq(accounts.organizationId, organizationId), ilike(accounts.name, pattern))),
     ]);
 
     const parts: SQL[] = [ilike(transactions.note, pattern)];
@@ -398,10 +454,9 @@ async function buildConditions(query: ListTransactionsQuery): Promise<SQL[]> {
   return conditions;
 }
 
-export async function list(query: ListTransactionsQuery): Promise<Page<Transaction>> {
+export async function list(organizationId: string, query: ListTransactionsQuery): Promise<Page<Transaction>> {
   const paging = normalizePaging(query.offset, query.limit);
-  const conditions = await buildConditions(query);
-  const where = conditions.length > 0 ? and(...conditions) : undefined;
+  const where = and(...(await buildConditions(organizationId, query)));
 
   const [rows, counted] = await Promise.all([
     db
@@ -422,10 +477,12 @@ export async function list(query: ListTransactionsQuery): Promise<Page<Transacti
   };
 }
 
-export async function listGrouped(query: ListTransactionsQuery): Promise<Page<TransactionBatch>> {
+export async function listGrouped(
+  organizationId: string,
+  query: ListTransactionsQuery,
+): Promise<Page<TransactionBatch>> {
   const paging = normalizePaging(query.offset, query.limit);
-  const conditions = await buildConditions(query);
-  const where = conditions.length > 0 ? and(...conditions) : undefined;
+  const where = and(...(await buildConditions(organizationId, query)));
 
   // Avval guruh identifikatorlari sahifalanadi, so'ng ularning qatorlari olinadi —
   // shunda bitta guruh ikki sahifaga bo'linib ketmaydi.
@@ -459,8 +516,12 @@ export async function listGrouped(query: ListTransactionsQuery): Promise<Page<Tr
     .from(transactions)
     .where(
       includeDeleted
-        ? inArray(transactions.batchId, batchIds)
-        : and(inArray(transactions.batchId, batchIds), isNull(transactions.deletedAt)),
+        ? and(eq(transactions.organizationId, organizationId), inArray(transactions.batchId, batchIds))
+        : and(
+            eq(transactions.organizationId, organizationId),
+            inArray(transactions.batchId, batchIds),
+            isNull(transactions.deletedAt),
+          ),
     );
 
   const byBatch = new Map<string, TransactionBatch>();
@@ -497,12 +558,12 @@ export async function listGrouped(query: ListTransactionsQuery): Promise<Page<Tr
 // Balans
 // ---------------------------------------------------------------------------
 
-export async function balances(query: BalanceQuery): Promise<AccountBalance[]> {
-  const config = await getConfig();
-  const catalog = await getCatalog();
+export async function balances(organizationId: string, query: BalanceQuery): Promise<AccountBalance[]> {
+  const config = await getConfig(organizationId);
+  const catalog = await getCatalog(organizationId);
   const asOf = query.asOf && isIsoDate(query.asOf) ? query.asOf : undefined;
 
-  const conditions: SQL[] = [isNull(transactions.deletedAt)];
+  const conditions: SQL[] = [eq(transactions.organizationId, organizationId), isNull(transactions.deletedAt)];
   if (asOf) conditions.push(lte(transactions.date, asOf));
 
   // Butun jadval emas, faqat hisob/tur kesimidagi yig'indilar olinadi.
@@ -546,6 +607,7 @@ export async function balances(query: BalanceQuery): Promise<AccountBalance[]> {
   }
 
   const rates = await currentRates(
+    organizationId,
     catalog.accounts.map((account) => account.currency),
     todayIso(),
   );
@@ -561,7 +623,7 @@ export async function balances(query: BalanceQuery): Promise<AccountBalance[]> {
 // Dashboard
 // ---------------------------------------------------------------------------
 
-export async function dashboard(query: DashboardQuery): Promise<DashboardStats> {
+export async function dashboard(organizationId: string, query: DashboardQuery): Promise<DashboardStats> {
   if (!isIsoDate(query.range?.start) || !isIsoDate(query.range?.end)) {
     throw validationError('Davr sanalari noto‘g‘ri', 'range');
   }
@@ -570,8 +632,8 @@ export async function dashboard(query: DashboardQuery): Promise<DashboardStats> 
       ? query.previousRange
       : query.range;
 
-  const config = await getConfig();
-  const catalog = await getCatalog();
+  const config = await getConfig(organizationId);
+  const catalog = await getCatalog(organizationId);
 
   // Faqat kerakli oraliqdagi yozuvlar yuklanadi (joriy + taqqoslash davri).
   const from = minIso(query.range.start, previousRange.start);
@@ -580,7 +642,14 @@ export async function dashboard(query: DashboardQuery): Promise<DashboardStats> 
   const rows = await db
     .select()
     .from(transactions)
-    .where(and(isNull(transactions.deletedAt), gte(transactions.date, from), lte(transactions.date, to)));
+    .where(
+      and(
+        eq(transactions.organizationId, organizationId),
+        isNull(transactions.deletedAt),
+        gte(transactions.date, from),
+        lte(transactions.date, to),
+      ),
+    );
 
   return computeDashboard(
     rows.map(toDomain),

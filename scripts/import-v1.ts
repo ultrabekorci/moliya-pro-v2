@@ -13,13 +13,22 @@
 
 import { readFile } from 'node:fs/promises';
 import { db } from '../src/db';
-import { accounts, categories, firms, points, transactions, users } from '../src/db/schema';
+import {
+  accounts,
+  categories,
+  firms,
+  organizationMembers,
+  organizations,
+  points,
+  transactions,
+  users,
+} from '../src/db/schema';
 import { hashPassword } from '../src/server/password';
 import { getConfig } from '../src/server/services/config';
 import { isIsoDate, toIsoDate } from '../src/shared/dates';
 import { convertMinor, parseAmountToMinor } from '../src/shared/money';
 import { sanitizePermissions } from '../src/shared/permissions';
-import { sql } from 'drizzle-orm';
+import { asc, eq, sql } from 'drizzle-orm';
 
 // ---------------------------------------------------------------------------
 // CSV
@@ -105,6 +114,8 @@ interface Options {
   dataFile?: string;
   transactionsFile?: string;
   usersFile?: string;
+  /** Ma'lumot qaysi tashkilotga tushishi (`organizations.slug`). */
+  orgSlug?: string;
   dryRun: boolean;
   timeZone: string;
 }
@@ -132,6 +143,7 @@ function parseArgs(argv: string[]): Options {
     else if (arg === '--transactions') options.transactionsFile = argv[++i];
     else if (arg === '--users') options.usersFile = argv[++i];
     else if (arg === '--timezone') options.timeZone = argv[++i] ?? options.timeZone;
+    else if (arg === '--org') options.orgSlug = argv[++i];
   }
   return options;
 }
@@ -143,7 +155,27 @@ async function main(): Promise<void> {
     process.exit(1);
   }
 
-  const config = await getConfig();
+  // Ma'lumot qaysi tashkilotga tushishi aniq bo'lishi shart.
+  const orgRows = await db.select().from(organizations).orderBy(asc(organizations.createdAt));
+  const organization = options.orgSlug ? orgRows.find((row) => row.slug === options.orgSlug) : orgRows[0];
+  if (!organization) {
+    console.error(
+      options.orgSlug
+        ? `«${options.orgSlug}» tashkiloti topilmadi.`
+        : 'Bazada tashkilot yo‘q. Avval ilovada ro‘yxatdan o‘tib tashkilot oching, so‘ng --org <slug> bilan qayta urining.',
+    );
+    process.exit(1);
+  }
+  if (orgRows.length > 1 && !options.orgSlug) {
+    console.error(
+      `Bazada bir nechta tashkilot bor. Qaysi biriga import qilishni --org <slug> bilan ko‘rsating. ` +
+        `Mavjud: ${orgRows.map((row) => row.slug).join(', ')}`,
+    );
+    process.exit(1);
+  }
+
+  const organizationId = organization.id;
+  const config = await getConfig(organizationId);
   const baseCurrency = config.baseCurrency;
   const report: Report = {
     firms: 0,
@@ -156,9 +188,12 @@ async function main(): Promise<void> {
     warnings: [],
   };
 
-  const existing = await db.select({ total: sql<number>`count(*)::int` }).from(transactions);
+  const existing = await db
+    .select({ total: sql<number>`count(*)::int` })
+    .from(transactions)
+    .where(eq(transactions.organizationId, organizationId));
   if (!options.dryRun && (existing[0]?.total ?? 0) > 0) {
-    console.error('`transactions` jadvali bo‘sh emas. Takroriy import to‘xtatildi.');
+    console.error(`«${organization.name}» tashkilotida yozuvlar bor. Takroriy import to‘xtatildi.`);
     process.exit(1);
   }
 
@@ -182,7 +217,7 @@ async function main(): Promise<void> {
   let defaultFirmId = '';
 
   if (!options.dryRun) {
-    const inserted = await db.insert(firms).values({ name: firmName, sortOrder: 10 }).returning({ id: firms.id });
+    const inserted = await db.insert(firms).values({ organizationId, name: firmName, sortOrder: 10 }).returning({ id: firms.id });
     defaultFirmId = inserted[0]!.id;
   }
   report.firms = 1;
@@ -194,7 +229,7 @@ async function main(): Promise<void> {
     const currency = guessCurrency(name, baseCurrency);
     let id = `dry-${name}`;
     if (!options.dryRun) {
-      const inserted = await db.insert(accounts).values({ name, currency, sortOrder: order }).returning({ id: accounts.id });
+      const inserted = await db.insert(accounts).values({ organizationId, name, currency, sortOrder: order }).returning({ id: accounts.id });
       id = inserted[0]!.id;
     }
     accountIdByName.set(name.toUpperCase(), { id, currency });
@@ -210,7 +245,7 @@ async function main(): Promise<void> {
     if (!options.dryRun) {
       const inserted = await db
         .insert(points)
-        .values({ name, firmId: defaultFirmId, excludeFromRevenue, sortOrder: order })
+        .values({ organizationId, name, firmId: defaultFirmId, excludeFromRevenue, sortOrder: order })
         .returning({ id: points.id });
       id = inserted[0]!.id;
     }
@@ -233,7 +268,7 @@ async function main(): Promise<void> {
     if (!options.dryRun) {
       const inserted = await db
         .insert(categories)
-        .values({ name, kind, sortOrder: order })
+        .values({ organizationId, name, kind, sortOrder: order })
         .returning({ id: categories.id });
       id = inserted[0]!.id;
     }
@@ -263,10 +298,19 @@ async function main(): Promise<void> {
       }
 
       if (!options.dryRun) {
-        await db.insert(users).values({
-          login,
-          displayName: login,
-          passwordHash: await hashPassword(password),
+        // Hisob tashkilotdan mustaqil, rol va huquqlar esa a'zolikda saqlanadi.
+        const inserted = await db
+          .insert(users)
+          .values({
+            login,
+            displayName: login,
+            passwordHash: await hashPassword(password),
+          })
+          .returning({ id: users.id });
+
+        await db.insert(organizationMembers).values({
+          organizationId,
+          userId: inserted[0]!.id,
           role: cell(row, 2).toLowerCase() === 'admin' ? 'admin' : 'operator',
           status: cell(row, 3).toLowerCase() === 'inactive' ? 'blocked' : 'active',
           permissions,
@@ -302,7 +346,7 @@ async function main(): Promise<void> {
     const note = cell(row, 7);
     const batchId = crypto.randomUUID();
 
-    const base = { batchId, date, note };
+    const base = { organizationId, batchId, date, note };
     const isTransfer = categoryName === "O'tkazma" || categoryName === 'Transfer';
 
     if (isTransfer) {

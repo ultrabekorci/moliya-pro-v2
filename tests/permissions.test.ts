@@ -11,7 +11,7 @@ describe('can — fail-closed', () => {
   it('ruxsatlar yo‘q bo‘lsa hech narsaga ruxsat bermaydi', () => {
     // v1 da bu holat teskari edi: `!permissions` → to'liq admin huquqi.
     expect(can(null, 'income', 'view')).toBe(false);
-    expect(can(undefined, 'users', 'delete')).toBe(false);
+    expect(can(undefined, 'members', 'delete')).toBe(false);
     expect(can({}, 'income', 'view')).toBe(false);
   });
 
@@ -28,23 +28,29 @@ describe('can — fail-closed', () => {
 });
 
 describe('effectivePermissions', () => {
+  it('tashkilot egasi to‘liq huquqqa ega', () => {
+    const permissions = effectivePermissions('owner', {});
+    expect(can(permissions, 'members', 'delete')).toBe(true);
+    expect(can(permissions, 'config', 'edit')).toBe(true);
+  });
+
   it('admin har doim to‘liq huquqqa ega', () => {
     const permissions = effectivePermissions('admin', {});
-    expect(can(permissions, 'users', 'delete')).toBe(true);
+    expect(can(permissions, 'members', 'delete')).toBe(true);
     expect(can(permissions, 'config', 'edit')).toBe(true);
   });
 
   it('adminni shaxsiy sozlama bilan cheklab bo‘lmaydi', () => {
     // O'zini tizimdan qulflab qo'yishning oldi olinadi.
-    const permissions = effectivePermissions('admin', { users: { delete: false } });
-    expect(can(permissions, 'users', 'delete')).toBe(true);
+    const permissions = effectivePermissions('admin', { members: { delete: false } });
+    expect(can(permissions, 'members', 'delete')).toBe(true);
   });
 
   it('operator standarti faqat ko‘rish va qo‘shishni beradi', () => {
     const permissions = effectivePermissions('operator', {});
     expect(can(permissions, 'income', 'create')).toBe(true);
     expect(can(permissions, 'income', 'delete')).toBe(false);
-    expect(can(permissions, 'users', 'view')).toBe(false);
+    expect(can(permissions, 'members', 'view')).toBe(false);
   });
 
   it('shaxsiy ruxsatlar TO‘LIQ to‘plam bo‘lib xizmat qiladi', () => {

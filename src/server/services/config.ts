@@ -3,7 +3,7 @@
  * Barcha "sozlanuvchi" xatti-harakat shu yerdan boshqariladi.
  */
 
-import { sql } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { db } from '@/db';
 import { appConfig } from '@/db/schema';
 import type { AppConfig, ExpenseAllocation } from '@/shared/types';
@@ -30,14 +30,18 @@ const NUMERIC_KEYS = new Set<keyof AppConfig>([
   'maxNoteLength',
 ]);
 
-/** Bitta so'rov davomida keshlanadi — har bir servis alohida o'qimasligi uchun. */
-let cache: { value: AppConfig; at: number } | null = null;
+/**
+ * Sozlamalar HAR BIR TASHKILOT uchun alohida. Qisqa muddatli kesh — bir
+ * so'rov davomida bir nechta servis uni qayta o'qimasligi uchun.
+ */
+const cache = new Map<string, { value: AppConfig; at: number }>();
 const CACHE_MS = 10_000;
 
-export async function getConfig(): Promise<AppConfig> {
-  if (cache && Date.now() - cache.at < CACHE_MS) return cache.value;
+export async function getConfig(organizationId: string): Promise<AppConfig> {
+  const cached = cache.get(organizationId);
+  if (cached && Date.now() - cached.at < CACHE_MS) return cached.value;
 
-  const rows = await db.select().from(appConfig);
+  const rows = await db.select().from(appConfig).where(eq(appConfig.organizationId, organizationId));
   const config: AppConfig = { ...DEFAULT_CONFIG };
 
   for (const row of rows) {
@@ -58,16 +62,17 @@ export async function getConfig(): Promise<AppConfig> {
     config.fxProvider = DEFAULT_CONFIG.fxProvider;
   }
 
-  cache = { value: config, at: Date.now() };
+  cache.set(organizationId, { value: config, at: Date.now() });
   return config;
 }
 
-export function invalidateConfigCache(): void {
-  cache = null;
+export function invalidateConfigCache(organizationId?: string): void {
+  if (organizationId) cache.delete(organizationId);
+  else cache.clear();
 }
 
-export async function saveConfig(patch: Partial<AppConfig>): Promise<AppConfig> {
-  const next: AppConfig = { ...(await getConfig()) };
+export async function saveConfig(organizationId: string, patch: Partial<AppConfig>): Promise<AppConfig> {
+  const next: AppConfig = { ...(await getConfig(organizationId)) };
 
   if (patch.baseCurrency !== undefined) next.baseCurrency = requireCurrency(patch.baseCurrency, 'baseCurrency');
   if (patch.organizationName !== undefined) {
@@ -98,15 +103,36 @@ export async function saveConfig(patch: Partial<AppConfig>): Promise<AppConfig> 
     next.fxProvider = patch.fxProvider === 'none' ? 'none' : 'cbu.uz';
   }
 
-  const rows = Object.entries(next).map(([key, value]) => ({ key, value: String(value) }));
+  const rows = Object.entries(next).map(([key, value]) => ({
+    organizationId,
+    key,
+    value: String(value),
+  }));
   await db
     .insert(appConfig)
     .values(rows)
     .onConflictDoUpdate({
-      target: appConfig.key,
+      target: [appConfig.organizationId, appConfig.key],
       set: { value: sql`excluded.value`, updatedAt: new Date() },
     });
 
-  invalidateConfigCache();
+  invalidateConfigCache(organizationId);
   return next;
+}
+
+/** Yangi tashkilot uchun standart sozlamalarni yozadi. */
+export async function initializeConfig(organizationId: string, organizationName: string): Promise<void> {
+  await saveConfig(organizationId, { ...DEFAULT_CONFIG, organizationName });
+}
+
+/** Tashkilot nomini `app_config` da ham yangilab qo'yadi. */
+export async function renameInConfig(organizationId: string, name: string): Promise<void> {
+  await db
+    .insert(appConfig)
+    .values({ organizationId, key: 'organizationName', value: name })
+    .onConflictDoUpdate({
+      target: [appConfig.organizationId, appConfig.key],
+      set: { value: sql`excluded.value`, updatedAt: new Date() },
+    });
+  invalidateConfigCache(organizationId);
 }

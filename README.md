@@ -8,6 +8,11 @@ rolga asoslangan huquqlar va amallar tarixi. Barcha biznes qoidalari —
 firmalar, savdo nuqtalari, to'lov turlari, xarajat taqsimoti — **dastur ichida**
 sozlanadi; kodda hech qanday tashkilot nomi yozilmagan.
 
+Tizim **ko'p-tashkilotli (multi-tenant)**: har kim o'zi ro'yxatdan o'tib o'z
+tashkilotini ochadi, xodimlarini taklif qiladi va o'z ma'lumoti bilan ishlaydi.
+Bitta odam bir nechta tashkilotga a'zo bo'lishi mumkin — huquqlari har birida
+alohida. Kirish uchun **email+parol**, **Google** yoki **Telegram**.
+
 ---
 
 ## Ekranlar
@@ -16,7 +21,8 @@ sozlanadi; kodda hech qanday tashkilot nomi yozilmagan.
 |---|---|
 | **Yozuvlar** | Kirim / Chiqim / O'tkazma ro'yxati, hisoblar qoldig'i, sana bo'yicha filtr va qidiruv |
 | **Dashboard** | KPI plitalari, kirim/chiqim dinamikasi, savdo nuqtalari va kategoriyalar kesimi |
-| **Sozlamalar** | Ma'lumotnomalar, xodimlar va huquqlar, umumiy parametrlar, valyuta kursi, amallar tarixi |
+| **Sozlamalar** | Ma'lumotnomalar, xodimlar va huquqlar, umumiy parametrlar, valyuta kursi, hisobim, amallar tarixi |
+| **Kirish** | Ro'yxatdan o'tish / kirish, taklif havolasi, parolni tiklash, email tasdiqlash |
 
 Yorug' va qorong'i rejim; tashqi CSS/JS kutubxonasi yo'q (grafiklar ham qo'lda yozilgan SVG).
 
@@ -26,7 +32,7 @@ Yorug' va qorong'i rejim; tashqi CSS/JS kutubxonasi yo'q (grafiklar ham qo'lda y
 
 ```
 src/
-├── shared/      Server va klient BIRGA ishlatadigan sof kod (97 ta test)
+├── shared/      Server va klient BIRGA ishlatadigan sof kod
 │   ├── types.ts        Domen modeli
 │   ├── money.ts        Butun sonli pul arifmetikasi (minor birlik)
 │   ├── dates.ts        Vaqt mintaqasiga bog'liq bo'lmagan sana mantiqi
@@ -43,13 +49,18 @@ src/
 │
 ├── server/      Faqat serverda ishlaydigan kod
 │   ├── rpc.ts          YAGONA API eshigi + ruxsat tekshiruvi jadvali
-│   ├── session.ts      httpOnly cookie sessiyalari
+│   ├── session.ts      httpOnly cookie sessiyalari + ochiq tashkilot
 │   ├── password.ts     scrypt xeshlash
-│   └── services/       auth, users, catalog, transactions, fx, config, audit
+│   ├── auth/           tokenlar, email (Resend), Google/Telegram
+│   └── services/       accounts, organizations, catalog, transactions, fx, config, audit
 │
 ├── app/         Next.js App Router
 │   ├── api/rpc/        POST /api/rpc — yagona endpoint
-│   ├── login/          Kirish va birinchi ishga tushirish
+│   ├── api/auth/       Google va Telegram qaytish manzillari
+│   ├── login/          Kirish
+│   ├── royxatdan-otish/ Ro'yxatdan o'tish
+│   ├── taklif/         Taklif havolasi
+│   ├── parolni-tiklash/ · tasdiqlash/ · tashkilot/yangi/
 │   └── (app)/          dashboard · yozuvlar · sozlamalar
 │
 └── components/  React komponentlari (ui, charts, providers)
@@ -91,8 +102,12 @@ npm run db:seed        # boshlang'ich katalog (ixtiyoriy)
 npm run dev
 ```
 
-`http://localhost:3000` ni oching — **birinchi administrator** yaratish oynasi
-ochiladi. Bu oyna faqat bazada birorta ham foydalanuvchi bo'lmaganda ko'rinadi.
+`http://localhost:3000` ni oching → **Yangi hisob yaratish**. Ro'yxatdan
+o'tgan zahotingiz sizga tegishli tashkilot ochiladi va siz uning **egasi**
+bo'lasiz. Qolgan xodimlarni Sozlamalar → Xodimlar bo'limidan taklif qilasiz.
+
+Google/Telegram tugmalari faqat tegishli muhit o'zgaruvchilari berilganda
+ko'rinadi — `.env.example` ga qarang.
 
 ---
 
@@ -105,8 +120,12 @@ Batafsil: [`docs/DEPLOY.md`](docs/DEPLOY.md). Qisqacha:
 3. **Environment Variables** bo'limiga qo'shing:
    - `DATABASE_URL` — bazaga ulanish manzili
    - `APP_TIMEZONE` — masalan `Asia/Tashkent`
+   - `APP_URL` — saytning manzili (email va OAuth havolalari uchun)
+   - ixtiyoriy: `RESEND_API_KEY` + `EMAIL_FROM`, `GOOGLE_CLIENT_ID` +
+     `GOOGLE_CLIENT_SECRET`, `TELEGRAM_BOT_TOKEN` +
+     `NEXT_PUBLIC_TELEGRAM_BOT_USERNAME`
 4. Deploy qiling — migratsiyalar build paytida **avtomatik** qo'llanadi.
-5. Saytni oching va birinchi administratorni yarating.
+5. Saytni oching va ro'yxatdan o'ting — birinchi tashkilot o'zi ochiladi.
 
 Bepul tarif kichik jamoa uchun yetarli; o'z domeningizni ulash ham bepul.
 
@@ -123,9 +142,16 @@ Bepul tarif kichik jamoa uchun yetarli; o'z domeningizni ulash ham bepul.
 - **Savdo nuqtalari** — firmaga biriktiriladi. `Daromadga kirmasin` bayrog'i bilan
   ichki kassa/direktor kabi nuqtalarni statistikadan chiqarish mumkin.
 - **Kategoriyalar** — kirim / chiqim / ikkalasi.
-- **Xodimlar** — 4 ta rol (administrator, menejer, operator, kuzatuvchi) va
-  har bir bo'lim bo'yicha aniq huquqlar jadvali.
-- **Umumiy** — hisobot valyutasi, sessiya muddati, maksimal summa, kurs manbasi.
+- **Xodimlar** — 5 ta rol (egasi, administrator, menejer, operator, kuzatuvchi)
+  va har bir bo'lim bo'yicha aniq huquqlar jadvali. Yangi xodim email'ga
+  yuboriladigan taklif havolasi orqali qo'shiladi.
+- **Umumiy** — tashkilot nomi, hisobot valyutasi, sessiya muddati, maksimal
+  summa, kurs manbasi.
+- **Hisobim** — kirish usullari (parol / Google / Telegram), parolni
+  o'zgartirish, email tasdiqlash, tashkilotni tark etish.
+
+Har bir tashkilotning sozlamalari **alohida**: bir tashkilotda hisobot
+valyutasi UZS, boshqasida USD bo'lishi mumkin.
 
 ---
 
@@ -137,10 +163,12 @@ Undagi ma'lumotni CSV orqali ko'chirish mumkin:
 ```bash
 # Google Sheets → Fayl → Yuklab olish → CSV (har bir varaq alohida)
 npm run import:v1 -- --data data.csv --transactions kirim-chiqim.csv --dry-run
-npm run import:v1 -- --data data.csv --transactions kirim-chiqim.csv --users users.csv
+npm run import:v1 -- --data data.csv --transactions kirim-chiqim.csv --users users.csv --org <tashkilot-slug>
 ```
 
-`--dry-run` hech narsa yozmaydi, faqat hisobot beradi. Batafsil:
+Avval ilovada ro'yxatdan o'tib tashkilot oching — import o'sha tashkilotga
+tushadi (`--org` bilan aniq ko'rsatiladi). `--dry-run` hech narsa yozmaydi,
+faqat hisobot beradi. Batafsil:
 [`docs/MIGRATION.md`](docs/MIGRATION.md).
 
 ---
@@ -153,7 +181,7 @@ npm run build        # ishlab chiqarish uchun yig'ish
 npm run start        # yig'ilgan versiyani ishga tushirish
 npm run typecheck    # TypeScript tekshiruvi
 npm run lint         # ESLint
-npm run test         # Vitest (97 ta test)
+npm run test         # Vitest (110 ta test)
 npm run coverage     # qamrov hisoboti
 npm run check        # typecheck + lint + test
 npm run db:generate  # sxema o'zgarishidan migratsiya yaratish

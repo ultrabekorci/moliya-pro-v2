@@ -51,6 +51,20 @@ Migratsiyalar (DDL) o'shandan foydalanadi — bu ishonchliroq. Qo'shilmasa
 | `DATABASE_URL` | `postgresql://…` (pooled) | Ha |
 | `DATABASE_URL_UNPOOLED` | `postgresql://…` (pooler'siz) | Yo'q, lekin foydali |
 | `APP_TIMEZONE` | `Asia/Tashkent` | Tavsiya etiladi |
+| `APP_URL` | `https://sizning-sayt.vercel.app` | Email/OAuth havolalari uchun |
+| `NEXT_PUBLIC_APP_NAME` | `Moliya-Pro` | Yo'q |
+| `DISABLE_SIGNUP` | `1` — ochiq ro'yxatdan o'tishni yopadi | Yo'q |
+
+Kirish usullari uchun (har biri ixtiyoriy, to'liq ro'yxat `.env.example` da):
+
+| Nom | Nima uchun |
+|---|---|
+| `RESEND_API_KEY`, `EMAIL_FROM` | Taklif, email tasdiqlash, parolni tiklash |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | «Google bilan davom etish» |
+| `TELEGRAM_BOT_TOKEN`, `NEXT_PUBLIC_TELEGRAM_BOT_USERNAME` | Telegram tugmasi |
+
+Berilmagan usul kirish oynasida **umuman ko'rsatilmaydi** — ishlamaydigan
+tugma chiqib qolmaydi.
 
 Uchala muhitga ham (**Production**, **Preview**, **Development**) belgilang —
 aks holda preview deploylar bazani topa olmaydi.
@@ -92,22 +106,58 @@ DATABASE_URL='postgresql://…' npm run db:migrate
 > Muqobil yo'l: Neon → SQL Editor'ni ochib, repozitoriydagi
 > `drizzle/0000_init.sql` faylining mazmunini o'sha yerga qo'ying.
 
-## 4. Birinchi administrator
+## 4. Birinchi hisob va tashkilot
 
-Sayt manzilini oching — "Birinchi ishga tushirish" oynasi ochiladi va
-administrator hisobini yaratishni so'raydi.
+Sayt manzilini oching → **Yangi hisob yaratish**. Ro'yxatdan o'tgan zahotingiz
+sizga tegishli tashkilot ochiladi va siz uning **egasi** bo'lasiz.
 
-> Bu oyna faqat bazada **birorta ham foydalanuvchi bo'lmaganda** ko'rinadi.
-> Deploydan so'ng darhol administratorni yarating: aks holda saytni birinchi
-> topgan odam uni yaratib olishi mumkin.
+So'ng:
 
-So'ng **Sozlamalar → Ma'lumotnomalar** bo'limidan firmalar, hisoblar va
-savdo nuqtalarini o'zingizga moslang.
+1. **Sozlamalar → Umumiy** — tashkilot nomi va hisobot valyutasi.
+2. **Sozlamalar → Ma'lumotnomalar** — firmalar, hisoblar, savdo nuqtalari.
+3. **Sozlamalar → Xodimlar** — xodimlarni email orqali taklif qiling.
+   `RESEND_API_KEY` berilmagan bo'lsa havola ekranda ko'rsatiladi va uni
+   o'zingiz uzatasiz.
 
-## 5. O'z domeningiz
+> Standart holatda saytni topgan istalgan odam o'ziga **alohida** hisob va
+> tashkilot ocha oladi — sizning ma'lumotingizga kira olmaydi. Buni butunlay
+> yopish uchun `DISABLE_SIGNUP=1` qo'ying; shunda faqat taklif orqali
+> qo'shilish mumkin bo'ladi.
+
+## 5. Google va Telegram (ixtiyoriy)
+
+### Google
+
+1. [Google Cloud Console](https://console.cloud.google.com) → **APIs & Services
+   → Credentials → Create credentials → OAuth client ID → Web application**.
+2. **Authorized redirect URIs** ga qo'shing:
+   `https://sizning-sayt.vercel.app/api/auth/google/callback`
+3. Chiqqan `Client ID` va `Client secret` ni Vercel'ga qo'ying.
+
+### Telegram
+
+1. Telegramda [@BotFather](https://t.me/BotFather) → `/newbot` → tokenni oling.
+2. O'sha yerda `/setdomain` → saytingiz domenini kiriting (bu **shart**, aks
+   holda widget ishlamaydi).
+3. `TELEGRAM_BOT_TOKEN` va `NEXT_PUBLIC_TELEGRAM_BOT_USERNAME` (bot nomi,
+   `@` siz) ni Vercel'ga qo'ying.
+
+### Email (Resend)
+
+1. [resend.com](https://resend.com) → domeningizni tasdiqlang (DNS yozuvlari).
+2. API kalit yarating → `RESEND_API_KEY`.
+3. `EMAIL_FROM` — masalan `Moliya-Pro <no-reply@sizning-domeningiz.uz>`.
+
+Email sozlanmasa ilova ishlashda davom etadi: taklif havolasi ekranda
+ko'rsatiladi, lekin parolni tiklash o'chiq bo'ladi.
+
+## 6. O'z domeningiz
 
 Vercel → Project → **Settings → Domains** → domenni qo'shing va DNS
 yozuvlarini ko'rsatilganidek sozlang. HTTPS avtomatik ulanadi.
+
+> Domenni o'zgartirgach `APP_URL` ni yangilang va Google'dagi redirect URI
+> hamda BotFather'dagi domenni ham to'g'rilang.
 
 ---
 

@@ -5,7 +5,34 @@ o'z zimmasida. Quyida — qanday yechimlar qo'llangani va nima himoyalanmagani.
 
 ---
 
+## Ko'p-tashkilotlilik (izolyatsiya)
+
+Bu eng muhim chegara: bir tashkilot ma'lumoti boshqasiga hech qanday yo'l
+bilan chiqmasligi kerak.
+
+- Har bir moliyaviy jadval (`firms`, `accounts`, `points`, `categories`,
+  `transactions`, `app_config`, `audit_log`) `organization_id` ustuniga ega va
+  u **NOT NULL**.
+- Servis funksiyalarining birortasi ham `organizationId` siz chaqirilmaydi —
+  bu TypeScript darajasida majburlangan (parametr ixtiyoriy emas).
+- Har bir so'rov `sessions.active_organization_id` dan tashkilotni oladi va
+  a'zolikni **qaytadan** tekshiradi: a'zolik bekor qilingan yoki bloklangan
+  bo'lsa, tashkilot sessiyadan darhol uziladi.
+- Yozuvni `id` bo'yicha topish har doim `AND organization_id = …` bilan
+  bajariladi. Boshqa tashkilotning `id` si yuborilsa `NOT_FOUND` qaytadi —
+  ya'ni yozuv umuman borligini ham bilib bo'lmaydi.
+- Nomlarning yagonaligi tashkilot ichida: `(organization_id, lower(name))`.
+- Tashkilot almashtirilganda klientdagi holat butunlay qayta yaratiladi
+  (`key={organizationId}`), ya'ni ekranda eskisidan hech narsa qolmaydi.
+
+Tekshirilgan (52 ta uchdan-uchgacha tekshiruv): boshqa tashkilotning
+firma `id` si bilan tahrirlash va o'chirish `NOT_FOUND`; a'zo bo'lmagan
+tashkilotga `org.switch` — `NOT_FOUND`; ikkinchi tashkilotning yozuvlari
+ro'yxati bo'sh.
+
 ## Autentifikatsiya
+
+Uch xil kirish usuli bitta hisobga bog'lanadi (`identities` jadvali).
 
 - **Parol `scrypt` bilan xeshlanadi** (`N=32768, r=8, p=1`, tuz har bir
   foydalanuvchi uchun alohida). `scrypt` xotira talab qiladigan KDF — GPU bilan
@@ -16,6 +43,43 @@ o'z zimmasida. Quyida — qanday yechimlar qo'llangani va nima himoyalanmagani.
 - Solishtirish `timingSafeEqual` orqali — javob vaqtidan parolni tuslab bo'lmaydi.
 - Foydalanuvchi topilmaganda ham parol tekshiruviga vaqt sarflanadi (soxta xesh),
   shuning uchun mavjud loginlarni javob vaqti bo'yicha aniqlash qiyin.
+- Kirish xatosi har doim bir xil (`"Email yoki parol noto'g'ri"`) — qaysi email
+  ro'yxatdan o'tganini aniqlab bo'lmaydi.
+
+### Google (OpenID Connect)
+
+- Avtorizatsiya kodi oqimi + **PKCE** (`S256`): kod ushlab qolinsa ham
+  `code_verifier` siz foydasiz.
+- `state` bazada saqlanadi, **bir marta** ishlatiladi va 10 daqiqada eskiradi
+  (CSRF himoyasi).
+- `id_token` imzosi Google JWKS kalitlari bilan **haqiqatan tekshiriladi**
+  (RS256), so'ng `aud`, `iss` va `exp` solishtiriladi. Faqat dekodlash bilan
+  cheklanilmaydi.
+- Hisob email bo'yicha faqat email **tasdiqlangan** bo'lsa bog'lanadi — aks
+  holda birov boshqaning emailini da'vo qilib hisobini egallashi mumkin edi.
+
+### Telegram (Login Widget)
+
+- `data_check_string` — `hash` dan boshqa barcha maydonlar alifbo tartibida,
+  `\n` bilan ulanadi; kalit — bot tokenining SHA-256 xeshi; natija
+  HMAC-SHA256 va `timingSafeEqual` bilan solishtiriladi.
+- 24 soatdan eski javob rad etiladi (replay himoyasi).
+- Telegram email bermaydi, shuning uchun bunday hisob email bilan **avtomatik
+  bog'lanmaydi** — foydalanuvchi keyin o'zi email/parol qo'shadi.
+- 7 ta avtomatlashtirilgan test bu mantiqni qamrab oladi
+  (`tests/telegram.test.ts`).
+
+### Bir martalik havolalar
+
+- Email tasdiqlash (3 kun), parolni tiklash (1 soat), taklif (7 kun).
+- Bazada tokenning **SHA-256 xeshi** saqlanadi, tokenning o'zi emas.
+- Token `UPDATE … WHERE used_at IS NULL RETURNING` bilan atomar
+  «iste'mol qilinadi» — bir vaqtda ikki marta ishlatib bo'lmaydi.
+- Parolni tiklash so'rovi hisob topilmasa ham **muvaffaqiyat** qaytaradi,
+  aks holda qaysi email ro'yxatdan o'tganini aniqlab olish mumkin bo'lardi.
+- Parol tiklangach barcha sessiyalar bekor qilinadi.
+- Oxirgi kirish usulini uzib bo'lmaydi — foydalanuvchi o'zini qulflab
+  qo'ymasligi uchun.
 
 ## Sessiyalar
 
@@ -24,6 +88,8 @@ o'z zimmasida. Quyida — qanday yechimlar qo'llangani va nima himoyalanmagani.
 - Cookie `secure` (ishlab chiqarishda), `sameSite=lax`, `path=/`.
 - Bazada tokenning o'zi emas, **SHA-256 xeshi** saqlanadi: baza nusxasi sizib
   chiqsa ham tayyor token qo'lga tushmaydi.
+- Sessiyada **ochiq tashkilot** ham saqlanadi (`active_organization_id`), ya'ni
+  tashkilot almashtirish serverdagi aniq amal — klient uni o'zgartira olmaydi.
 - Muddati sozlamadan boshqariladi (standart: 8 soat); yangilanganda token
   aylanadi (rotation).
 - Parol o'zgarganda, foydalanuvchi bloklanganda yoki logini o'zgarganda uning
@@ -36,9 +102,13 @@ o'z zimmasida. Quyida — qanday yechimlar qo'llangani va nima himoyalanmagani.
 - Har bir metod uchun kerakli ruxsat `GUARDS` jadvalida e'lon qilingan.
   Ro'yxatga kiritilmagan metod umuman chaqirilmaydi (**fail-closed**).
 - `can()` funksiyasi ruxsat aniq `true` deb belgilanmagan bo'lsa — rad etadi.
-- `admin` rolini shaxsiy sozlama bilan cheklab bo'lmaydi (o'zini qulflab
-  qo'yishning oldi olinadi); oxirgi faol administratorni o'chirish yoki
-  bloklash taqiqlangan.
+- `owner` va `admin` rolini shaxsiy sozlama bilan cheklab bo'lmaydi (o'zini
+  qulflab qo'yishning oldi olinadi).
+- **Egasi himoyalangan**: uni ro'yxatdan chiqarib bo'lmaydi, rolini faqat
+  boshqa egasi o'zgartira oladi, o'zidan egalikni olib tashlay olmaydi va
+  tashkilotda kamida bitta egasi qolishi shart. Yagona egasi tashkilotni tark
+  eta olmaydi.
+- `owner` rolini faqat egasining o'zi bera oladi (taklifda ham, tahrirlashda ham).
 - Foydalanuvchiga shaxsiy huquqlar berilgan bo'lsa, ular **to'liq to'plam**
   bo'lib xizmat qiladi — rol standarti ustiga qo'shilmaydi. Shu sababli
   "Xodimlar" oynasidagi jadval haqiqiy huquqlarni ko'rsatadi.
@@ -50,9 +120,11 @@ ro'yxati ham, yozuv yaratish ham `FORBIDDEN` qaytaradi.
 
 ## Brute-force
 
-Ketma-ket muvaffaqiyatsiz urinishlar `login_attempts` jadvalida sanaladi;
-chegaradan (standart: 5) oshsa login belgilangan muddatga (standart: 15 daqiqa)
-bloklanadi. Ikkala qiymat ham sozlamalardan boshqariladi.
+Ketma-ket muvaffaqiyatsiz urinishlar `login_attempts` jadvalida email bo'yicha
+sanaladi; chegaradan (standart: 5) oshsa kirish belgilangan muddatga
+(standart: 15 daqiqa) bloklanadi. Kirish tashkilotgacha bo'lgan bosqich
+bo'lgani uchun qiymatlar muhit o'zgaruvchilaridan olinadi:
+`MAX_LOGIN_ATTEMPTS`, `LOGIN_LOCKOUT_MINUTES`.
 
 ## XSS
 
@@ -101,12 +173,20 @@ Bu SQL tuzilishi yoki fayl yo'llari sizib chiqishining oldini oladi.
 Bu ro'yxat ataylab ochiq:
 
 - **Ikki bosqichli tasdiqlash (2FA) yo'q.** Kerak bo'lsa qo'shish mumkin.
+- **Tashkilotlar orasida ma'lumot ko'chirish yo'q.** Har biri butunlay alohida.
 - **Ma'lumotlar bazasiga to'g'ridan-to'g'ri kirish.** `DATABASE_URL` ni bilgan
   har qanday odam hamma narsani ko'ra oladi — uni faqat Vercel'ning
   Environment Variables bo'limida saqlang, kodga yozmang.
-- **Birinchi ishga tushirish oynasi.** Deploydan so'ng administrator
-  yaratilgunicha, saytni topgan istalgan odam uni yaratib olishi mumkin.
-  Deploy qilgach darhol administratorni yarating.
+- **Ochiq ro'yxatdan o'tish.** Standart holatda saytni topgan istalgan odam
+  o'ziga hisob va tashkilot ocha oladi (o'z tashkiloti — sizning ma'lumotingizga
+  kira olmaydi). Buni yopish uchun `DISABLE_SIGNUP=1` qo'ying; shunda yangi
+  odam faqat taklif havolasi orqali qo'shiladi.
+- **Taklif havolasini uzatish.** Havolani qo'lga kiritgan odam uni istalgan
+  hisob bilan qabul qila oladi (token — yagona sir). Havolani faqat
+  mo'ljallangan odamga yuboring.
+- **Email yuborish sozlanmaganda.** `RESEND_API_KEY` bo'lmasa taklif havolasi
+  ekranda ko'rsatiladi va uni administratorning o'zi uzatadi; parolni tiklash
+  esa umuman ishlamaydi.
 - **Zaxira nusxa.** Baza xizmatingizning zaxira sozlamalarini yoqib qo'ying
   (Neon/Supabase'da bepul tarifda ham bor).
 - **Jurnal (log) tarkibi.** Server xatolari Vercel jurnaliga tushadi; u yerga

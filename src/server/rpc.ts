@@ -4,41 +4,60 @@
  * Har bir metod uchun kerakli ruxsat shu yerda e'lon qilingan. Yangi metod
  * qo'shilganda uni `GUARDS` ro'yxatiga kiritish shart, aks holda u umuman
  * chaqirilmaydi (fail-closed).
+ *
+ * Tizim ko'p-tashkilotli, shuning uchun himoyaning uch pog'onasi bor:
+ *  1. sessiya bormi;
+ *  2. sessiyada ochiq tashkilot bormi va foydalanuvchi unda faol a'zomi;
+ *  3. shu tashkilotdagi roli/huquqlari amalga yetadimi.
+ * Servislar esa har doim `organizationId` bilan chaqiriladi — bir tashkilot
+ * ma'lumoti boshqasiga hech qanday yo'l bilan chiqib ketmaydi.
  */
 
 import { eq, sql } from 'drizzle-orm';
 import { db } from '@/db';
 import { loginAttempts } from '@/db/schema';
-import type { UserRow } from '@/db/schema';
+import type { MemberRow, OrganizationRow, UserRow } from '@/db/schema';
 import { AppError } from '@/shared/api';
-import type {
-  ApiMethod,
-  ApiParams,
-  ApiResult,
-  RpcResponse,
-  SessionInfo,
-} from '@/shared/api';
+import type { ApiMethod, ApiParams, ApiResult, RpcResponse, SessionInfo } from '@/shared/api';
 import { can, effectivePermissions } from '@/shared/permissions';
 import { TRANSACTION_KINDS } from '@/shared/types';
-import type { Action, Resource, Role, TransactionKind } from '@/shared/types';
+import type { Action, Permissions, Resource, Role, TransactionKind } from '@/shared/types';
 import { todayIso } from '@/shared/dates';
-import { normalizeLogin } from '@/shared/validation';
-import { verifyPassword } from './password';
-import { createSession, destroySession, readSession, rotateSession, purgeExpiredSessions } from './session';
+import { requireEnum, requireString } from '@/shared/validation';
+import { AUTH_PROVIDERS } from '@/shared/types';
+import {
+  createSession,
+  destroySession,
+  purgeExpiredSessions,
+  readSession,
+  requireOrgContext,
+  rotateSession,
+  setActiveOrganization,
+} from './session';
+import type { SessionState } from './session';
+import { emailEnabled } from './auth/mailer';
+import { googleEnabled, telegramEnabled } from './auth/oauth';
+import * as accounts from './services/accounts';
 import * as audit from './services/audit';
 import * as catalog from './services/catalog';
 import * as configService from './services/config';
 import * as fx from './services/fx';
+import * as orgs from './services/organizations';
 import * as transactions from './services/transactions';
-import * as users from './services/users';
 
 type Guard =
+  /** Kirmasdan chaqirsa bo'ladi. */
   | { kind: 'public' }
+  /** Sessiya kerak, tashkilot shart emas (masalan yangi tashkilot ochish). */
   | { kind: 'authenticated' }
+  /** Sessiya + ochiq tashkilot kerak, ruxsat metod ichida tekshiriladi. */
+  | { kind: 'organization' }
+  /** Sessiya + ochiq tashkilot + aniq ruxsat. */
   | { kind: 'permission'; resource: Resource; action: Action };
 
 const PUBLIC: Guard = { kind: 'public' };
 const AUTH: Guard = { kind: 'authenticated' };
+const ORG: Guard = { kind: 'organization' };
 
 function perm(resource: Resource, action: Action): Guard {
   return { kind: 'permission', resource, action };
@@ -46,23 +65,42 @@ function perm(resource: Resource, action: Action): Guard {
 
 const GUARDS: Record<ApiMethod, Guard> = {
   'app.status': PUBLIC,
-  'auth.setup': PUBLIC,
-  'auth.login': PUBLIC,
+  'auth.options': PUBLIC,
+  'auth.signUp': PUBLIC,
+  'auth.signIn': PUBLIC,
+  'auth.requestPasswordReset': PUBLIC,
+  'auth.resetPassword': PUBLIC,
+  'auth.verifyEmail': PUBLIC,
   'auth.logout': AUTH,
   'auth.session': AUTH,
   'auth.changePassword': AUTH,
+  'auth.setPassword': AUTH,
+  'auth.resendVerification': AUTH,
+  'auth.unlinkProvider': AUTH,
 
-  'app.bootstrap': AUTH,
+  'org.create': AUTH,
+  'org.switch': AUTH,
+  'org.invitePreview': PUBLIC,
+  'org.acceptInvite': AUTH,
+  'org.leave': ORG,
+  'org.rename': perm('config', 'edit'),
+  'org.members': perm('members', 'view'),
+  'org.invite': perm('members', 'create'),
+  'org.cancelInvite': perm('members', 'delete'),
+  'org.updateMember': perm('members', 'edit'),
+  'org.removeMember': perm('members', 'delete'),
+
+  'app.bootstrap': ORG,
 
   // Ro'yxat uchun ruxsat tur bo'yicha `handle` ichida cheklanadi.
-  'tx.list': AUTH,
-  'tx.listGrouped': AUTH,
-  'tx.save': AUTH,
-  'tx.delete': AUTH,
-  'tx.balances': AUTH,
+  'tx.list': ORG,
+  'tx.listGrouped': ORG,
+  'tx.save': ORG,
+  'tx.delete': ORG,
+  'tx.balances': ORG,
   'tx.dashboard': perm('dashboard', 'view'),
 
-  'catalog.get': AUTH,
+  'catalog.get': ORG,
   'catalog.saveFirm': perm('catalog', 'edit'),
   'catalog.saveAccount': perm('catalog', 'edit'),
   'catalog.savePoint': perm('catalog', 'edit'),
@@ -72,14 +110,10 @@ const GUARDS: Record<ApiMethod, Guard> = {
   'catalog.deletePoint': perm('catalog', 'delete'),
   'catalog.deleteCategory': perm('catalog', 'delete'),
 
-  'users.list': perm('users', 'view'),
-  'users.save': perm('users', 'edit'),
-  'users.delete': perm('users', 'delete'),
-
-  'config.get': AUTH,
+  'config.get': ORG,
   'config.save': perm('config', 'edit'),
 
-  'fx.rate': AUTH,
+  'fx.rate': ORG,
   'fx.setManual': perm('config', 'edit'),
 
   'audit.list': perm('audit', 'view'),
@@ -89,36 +123,69 @@ function isApiMethod(value: unknown): value is ApiMethod {
   return typeof value === 'string' && Object.prototype.hasOwnProperty.call(GUARDS, value);
 }
 
-function sessionInfo(user: UserRow, expiresAt: Date): SessionInfo {
+// ---------------------------------------------------------------------------
+// Kontekst
+// ---------------------------------------------------------------------------
+
+interface Context {
+  session: SessionState;
+  user: UserRow;
+  organization: OrganizationRow | null;
+  membership: MemberRow | null;
+}
+
+function permissionsOf(membership: MemberRow | null): Permissions {
+  if (!membership) return {};
+  return effectivePermissions(membership.role as Role, membership.permissions);
+}
+
+async function sessionInfo(user: UserRow, expiresAt: Date, membership: MemberRow | null, organization: OrganizationRow | null): Promise<SessionInfo> {
+  const [publicUser, memberships] = await Promise.all([
+    accounts.toPublicUser(user),
+    orgs.listMemberships(user.id),
+  ]);
+
   return {
     expiresAt: expiresAt.toISOString(),
-    user: users.toPublicUser(user),
-    permissions: effectivePermissions(user.role as Role, user.permissions),
+    user: publicUser,
+    organization: organization ? orgs.toOrganization(organization) : null,
+    role: membership ? (membership.role as Role) : null,
+    permissions: permissionsOf(membership),
+    memberships,
   };
 }
 
-function actorOf(user: UserRow): audit.Actor {
-  return { id: user.id, login: user.login };
+/** Sessiyani qaytadan o'qib, yangilangan holatni qaytaradi. */
+async function currentSessionInfo(): Promise<SessionInfo> {
+  const session = await readSession();
+  if (!session) throw new AppError('UNAUTHENTICATED', 'Tizimga kiring');
+  return sessionInfo(session.user, session.expiresAt, session.membership, session.organization);
 }
 
-function requirePermission(user: UserRow, resource: Resource, action: Action): void {
-  const permissions = effectivePermissions(user.role as Role, user.permissions);
-  if (!can(permissions, resource, action)) {
+function actorOf(user: UserRow, organizationId: string): audit.Actor {
+  return { id: user.id, login: user.email ?? user.login ?? user.displayName, organizationId };
+}
+
+function requirePermission(membership: MemberRow | null, resource: Resource, action: Action): void {
+  if (!can(permissionsOf(membership), resource, action)) {
     throw new AppError('FORBIDDEN', 'Bu amal uchun ruxsatingiz yo‘q');
   }
 }
 
-function requireTransactionPermission(user: UserRow, kind: unknown, action: Action): void {
+function requireTransactionPermission(membership: MemberRow | null, kind: unknown, action: Action): void {
   const resource: Resource = kind === 'expense' ? 'expense' : kind === 'transfer' ? 'transfer' : 'income';
-  requirePermission(user, resource, action);
+  requirePermission(membership, resource, action);
 }
 
 /**
  * So'rovni foydalanuvchi ko'ra oladigan turlar bilan cheklaydi. Klient qanday
  * filtr yuborishidan qat'i nazar, ruxsatsiz tur natijaga tushmaydi.
  */
-function scopeToVisibleKinds<T extends { filter?: { kinds?: TransactionKind[] } }>(query: T, user: UserRow): T {
-  const permissions = effectivePermissions(user.role as Role, user.permissions);
+function scopeToVisibleKinds<T extends { filter?: { kinds?: TransactionKind[] } }>(
+  query: T,
+  membership: MemberRow | null,
+): T {
+  const permissions = permissionsOf(membership);
   const visible = TRANSACTION_KINDS.filter((kind) => can(permissions, kind, 'view'));
   if (visible.length === 0) throw new AppError('FORBIDDEN', 'Yozuvlarni ko‘rish huquqingiz yo‘q');
 
@@ -130,11 +197,17 @@ function scopeToVisibleKinds<T extends { filter?: { kinds?: TransactionKind[] } 
 }
 
 // ---------------------------------------------------------------------------
-// Login urinishlarini cheklash
+// Kirish urinishlarini cheklash
 // ---------------------------------------------------------------------------
 
-async function assertNotLockedOut(login: string): Promise<void> {
-  const rows = await db.select().from(loginAttempts).where(eq(loginAttempts.login, login)).limit(1);
+/** Cheklov tashkilotgacha bo'lgan bosqichda ishlaydi — global sozlama bilan. */
+const LOGIN_LIMITS = {
+  maxAttempts: Number(process.env.MAX_LOGIN_ATTEMPTS) || configService.DEFAULT_CONFIG.maxLoginAttempts,
+  lockoutMinutes: Number(process.env.LOGIN_LOCKOUT_MINUTES) || configService.DEFAULT_CONFIG.loginLockoutMinutes,
+};
+
+async function assertNotLockedOut(identifier: string): Promise<void> {
+  const rows = await db.select().from(loginAttempts).where(eq(loginAttempts.identifier, identifier)).limit(1);
   const row = rows[0];
   if (!row?.lockedUntil) return;
 
@@ -142,41 +215,72 @@ async function assertNotLockedOut(login: string): Promise<void> {
     const minutes = Math.ceil((row.lockedUntil.getTime() - Date.now()) / 60_000);
     throw new AppError('RATE_LIMITED', `Juda ko‘p noto‘g‘ri urinish. ${minutes} daqiqadan so‘ng qayta urining.`);
   }
-  await db.delete(loginAttempts).where(eq(loginAttempts.login, login));
+  await db.delete(loginAttempts).where(eq(loginAttempts.identifier, identifier));
 }
 
-async function registerFailedLogin(login: string): Promise<void> {
-  const config = await configService.getConfig();
+async function registerFailedLogin(identifier: string): Promise<void> {
   const rows = await db
     .insert(loginAttempts)
-    .values({ login, attempts: 1 })
+    .values({ identifier, attempts: 1 })
     .onConflictDoUpdate({
-      target: loginAttempts.login,
+      target: loginAttempts.identifier,
       set: { attempts: sql`${loginAttempts.attempts} + 1`, updatedAt: new Date() },
     })
     .returning({ attempts: loginAttempts.attempts });
 
   const attempts = rows[0]?.attempts ?? 1;
-  if (attempts >= config.maxLoginAttempts) {
+  if (attempts >= LOGIN_LIMITS.maxAttempts) {
     await db
       .update(loginAttempts)
-      .set({
-        lockedUntil: new Date(Date.now() + config.loginLockoutMinutes * 60_000),
-        attempts: 0,
-      })
-      .where(eq(loginAttempts.login, login));
+      .set({ lockedUntil: new Date(Date.now() + LOGIN_LIMITS.lockoutMinutes * 60_000), attempts: 0 })
+      .where(eq(loginAttempts.identifier, identifier));
   }
 }
 
-async function clearFailedLogins(login: string): Promise<void> {
-  await db.delete(loginAttempts).where(eq(loginAttempts.login, login));
+async function clearFailedLogins(identifier: string): Promise<void> {
+  await db.delete(loginAttempts).where(eq(loginAttempts.identifier, identifier));
+}
+
+// ---------------------------------------------------------------------------
+// Ro'yxatdan o'tish
+// ---------------------------------------------------------------------------
+
+function signUpEnabled(): boolean {
+  return process.env.DISABLE_SIGNUP !== '1';
 }
 
 /**
- * Foydalanuvchi topilmaganda ham parol tekshiruviga vaqt sarflanadi — mavjud
- * loginlarni javob vaqti bo'yicha aniqlash qiyinlashadi.
+ * Yangi hisob uchun boshlang'ich tashkilot. Taklif havolasi bilan kelgan
+ * bo'lsa — o'sha tashkilotga qo'shiladi, aks holda o'z tashkilotini ochadi.
  */
-const DUMMY_HASH = 'scrypt$32768$8$1$AAAAAAAAAAAAAAAAAAAAAA==$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=';
+async function onboard(user: UserRow, inviteToken: string | null | undefined): Promise<string | null> {
+  if (inviteToken) {
+    const organization = await orgs.acceptInvite(inviteToken, user.id);
+    return organization.id;
+  }
+
+  const name = user.displayName.trim() === '' ? 'Mening tashkilotim' : `${user.displayName} tashkiloti`;
+  const organization = await orgs.createOrganization(user.id, name.slice(0, 80));
+  return organization.id;
+}
+
+/** Google/Telegram callback'lari uchun — hisobni topadi/yaratadi va sessiya ochadi. */
+export async function completeExternalSignIn(
+  profile: Parameters<typeof accounts.findOrCreateFromProfile>[0],
+  options: { inviteToken?: string | null; userAgent?: string } = {},
+): Promise<void> {
+  const user = await accounts.findOrCreateFromProfile(profile);
+
+  let organizationId = await orgs.firstActiveOrganizationId(user.id);
+  if (options.inviteToken) {
+    const organization = await orgs.acceptInvite(options.inviteToken, user.id).catch(() => null);
+    if (organization) organizationId = organization.id;
+  }
+  if (!organizationId) organizationId = await onboard(user, null);
+
+  await accounts.touchLastLogin(user.id);
+  await createSession(user.id, organizationId, options.userAgent);
+}
 
 // ---------------------------------------------------------------------------
 // Metodlar
@@ -185,79 +289,233 @@ const DUMMY_HASH = 'scrypt$32768$8$1$AAAAAAAAAAAAAAAAAAAAAA==$AAAAAAAAAAAAAAAAAA
 async function handle<M extends ApiMethod>(
   method: M,
   params: ApiParams<M>,
-  user: UserRow | null,
+  context: Context,
   userAgent: string | undefined,
 ): Promise<ApiResult<M>> {
   switch (method) {
-    case 'app.status': {
-      const config = await configService.getConfig();
+    // -- Ochiq -------------------------------------------------------------
+    case 'app.status':
       return {
-        configured: (await users.countUsers()) > 0,
-        organizationName: config.organizationName,
+        signUpEnabled: signUpEnabled(),
+        appName: process.env.NEXT_PUBLIC_APP_NAME || 'Moliya-Pro',
       } as ApiResult<M>;
+
+    case 'auth.options':
+      return {
+        password: true,
+        google: googleEnabled(),
+        telegram: telegramEnabled(),
+        telegramBotUsername: process.env.NEXT_PUBLIC_TELEGRAM_BOT_USERNAME ?? null,
+        emailEnabled: emailEnabled(),
+      } as ApiResult<M>;
+
+    case 'auth.signUp': {
+      if (!signUpEnabled()) {
+        throw new AppError('FORBIDDEN', 'Ochiq ro‘yxatdan o‘tish o‘chirilgan. Taklif havolasini so‘rang.');
+      }
+      const input = params as ApiParams<'auth.signUp'>;
+      const created = await accounts.createWithPassword({
+        email: input.email,
+        password: input.password,
+        ...(input.displayName === undefined ? {} : { displayName: input.displayName }),
+        emailVerified: Boolean(input.inviteToken),
+      });
+
+      const organizationId = await onboard(created, input.inviteToken);
+      await accounts.touchLastLogin(created.id);
+      const { expiresAt } = await createSession(created.id, organizationId, userAgent);
+
+      const membership = organizationId ? await orgs.findMembership(created.id, organizationId) : null;
+      const organization = organizationId ? await orgs.findById(organizationId) : null;
+      return (await sessionInfo(created, expiresAt, membership, organization)) as ApiResult<M>;
     }
 
-    case 'auth.setup': {
-      const input = params as ApiParams<'auth.setup'>;
-      const created = await users.createFirstAdmin(input.login, input.password);
-      const config = await configService.getConfig();
-      await catalog.seedDefaults(config.baseCurrency);
-      const { expiresAt } = await createSession(created.id, userAgent);
-      return sessionInfo(created, expiresAt) as ApiResult<M>;
-    }
+    case 'auth.signIn': {
+      const input = params as ApiParams<'auth.signIn'>;
+      const identifier = requireString(input.identifier, 'email', { min: 1, max: 160 }).toLowerCase();
+      await assertNotLockedOut(identifier);
 
-    case 'auth.login': {
-      const input = params as ApiParams<'auth.login'>;
-      const login = normalizeLogin(input.login);
-      await assertNotLockedOut(login);
-
-      const found = await users.findByLogin(login);
-      const ok = await verifyPassword(String(input.password ?? ''), found?.passwordHash ?? DUMMY_HASH);
-
-      if (!found || !ok) {
-        await registerFailedLogin(login);
-        throw new AppError('UNAUTHENTICATED', 'Login yoki parol noto‘g‘ri');
-      }
-      if (found.status !== 'active') {
-        throw new AppError('FORBIDDEN', 'Profilingiz bloklangan. Administrator bilan bog‘laning.');
+      const found = await accounts.verifyCredentials(identifier, String(input.password ?? ''));
+      if (!found) {
+        await registerFailedLogin(identifier);
+        throw new AppError('UNAUTHENTICATED', 'Email yoki parol noto‘g‘ri');
       }
 
-      await clearFailedLogins(login);
-      await users.touchLastLogin(found.id);
+      await clearFailedLogins(identifier);
+      await accounts.touchLastLogin(found.id);
       void purgeExpiredSessions().catch(() => undefined);
 
-      const { expiresAt } = await createSession(found.id, userAgent);
-      await audit.record(actorOf(found), 'auth.login', 'user', found.id, null);
-      return sessionInfo(found, expiresAt) as ApiResult<M>;
+      const organizationId = await orgs.firstActiveOrganizationId(found.id);
+      const { expiresAt } = await createSession(found.id, organizationId, userAgent);
+
+      const membership = organizationId ? await orgs.findMembership(found.id, organizationId) : null;
+      const organization = organizationId ? await orgs.findById(organizationId) : null;
+      if (organizationId) {
+        await audit.record(actorOf(found, organizationId), 'auth.signIn', 'user', found.id, null);
+      }
+      return (await sessionInfo(found, expiresAt, membership, organization)) as ApiResult<M>;
     }
 
-    case 'auth.logout': {
-      await destroySession();
+    case 'auth.requestPasswordReset': {
+      const input = params as ApiParams<'auth.requestPasswordReset'>;
+      await accounts.requestPasswordReset(input.email);
       return { ok: true } as ApiResult<M>;
     }
 
+    case 'auth.resetPassword': {
+      const input = params as ApiParams<'auth.resetPassword'>;
+      await accounts.resetPassword(String(input.token ?? ''), input.password);
+      return { ok: true } as ApiResult<M>;
+    }
+
+    case 'auth.verifyEmail': {
+      const input = params as ApiParams<'auth.verifyEmail'>;
+      await accounts.verifyEmail(String(input.token ?? ''));
+      return { ok: true } as ApiResult<M>;
+    }
+
+    case 'org.invitePreview':
+      return (await orgs.invitePreview((params as ApiParams<'org.invitePreview'>).token)) as ApiResult<M>;
+
+    // -- Sessiya kerak -----------------------------------------------------
+    case 'auth.logout':
+      await destroySession();
+      return { ok: true } as ApiResult<M>;
+
     case 'auth.session': {
-      const current = user!;
-      const { expiresAt } = await rotateSession(current.id);
-      return sessionInfo(current, expiresAt) as ApiResult<M>;
+      const organizationId = context.organization?.id ?? null;
+      const { expiresAt } = await rotateSession(context.user.id, organizationId);
+      return (await sessionInfo(context.user, expiresAt, context.membership, context.organization)) as ApiResult<M>;
     }
 
     case 'auth.changePassword': {
-      await users.changeOwnPassword(params as ApiParams<'auth.changePassword'>, user!);
+      const input = params as ApiParams<'auth.changePassword'>;
+      await accounts.changePassword(context.user, input.currentPassword, input.newPassword);
+      return { ok: true } as ApiResult<M>;
+    }
+
+    case 'auth.setPassword': {
+      const input = params as ApiParams<'auth.setPassword'>;
+      await accounts.setInitialPassword(context.user, input.password);
+      return { ok: true } as ApiResult<M>;
+    }
+
+    case 'auth.resendVerification':
+      await accounts.requestEmailVerification(context.user);
+      return { ok: true } as ApiResult<M>;
+
+    case 'auth.unlinkProvider': {
+      const input = params as ApiParams<'auth.unlinkProvider'>;
+      await accounts.unlinkProvider(context.user, requireEnum(input.provider, AUTH_PROVIDERS, 'provider'));
+      return { ok: true } as ApiResult<M>;
+    }
+
+    case 'org.create': {
+      const input = params as ApiParams<'org.create'>;
+      const created = await orgs.createOrganization(context.user.id, input.name);
+      await setActiveOrganization(context.user.id, created.id);
+      return { id: created.id } as ApiResult<M>;
+    }
+
+    case 'org.switch': {
+      const input = params as ApiParams<'org.switch'>;
+      const membership = await orgs.findMembership(context.user.id, String(input.organizationId ?? ''));
+      if (!membership) throw new AppError('NOT_FOUND', 'Siz bu tashkilot a’zosi emassiz');
+      if (membership.status !== 'active') throw new AppError('FORBIDDEN', 'Bu tashkilotdagi profilingiz bloklangan');
+
+      await setActiveOrganization(context.user.id, membership.organizationId);
+      return (await currentSessionInfo()) as ApiResult<M>;
+    }
+
+    case 'org.acceptInvite': {
+      const input = params as ApiParams<'org.acceptInvite'>;
+      const organization = await orgs.acceptInvite(input.token, context.user.id);
+      await setActiveOrganization(context.user.id, organization.id);
+      return (await currentSessionInfo()) as ApiResult<M>;
+    }
+
+    // -- Tashkilot kerak ---------------------------------------------------
+    default:
+      return handleOrgScoped(method, params, requireOrgContextOf(context), userAgent);
+  }
+}
+
+function requireOrgContextOf(context: Context) {
+  return requireOrgContext(context.session);
+}
+
+async function handleOrgScoped<M extends ApiMethod>(
+  method: M,
+  params: ApiParams<M>,
+  ctx: ReturnType<typeof requireOrgContext>,
+  _userAgent: string | undefined,
+): Promise<ApiResult<M>> {
+  const organizationId = ctx.organization.id;
+  const actor = actorOf(ctx.user, organizationId);
+  const membership = ctx.membership;
+
+  switch (method) {
+    case 'org.leave':
+      await orgs.leave(organizationId, ctx.user.id);
+      return { ok: true } as ApiResult<M>;
+
+    case 'org.rename': {
+      const input = params as ApiParams<'org.rename'>;
+      const renamed = await orgs.rename(organizationId, input.name);
+      await audit.record(actor, 'org.rename', 'organization', organizationId, input);
+      return renamed as ApiResult<M>;
+    }
+
+    case 'org.members':
+      return (await orgs.members(organizationId)) as ApiResult<M>;
+
+    case 'org.invite': {
+      const input = params as ApiParams<'org.invite'>;
+      const result = await orgs.invite(ctx.organization, { user: ctx.user, role: ctx.role }, input);
+      await audit.record(actor, 'org.invite', 'invite', result.id, { email: input.email, role: input.role });
+      return result as ApiResult<M>;
+    }
+
+    case 'org.cancelInvite': {
+      const input = params as ApiParams<'org.cancelInvite'>;
+      await orgs.cancelInvite(organizationId, input.id);
+      await audit.record(actor, 'org.cancelInvite', 'invite', String(input.id), null);
+      return { ok: true } as ApiResult<M>;
+    }
+
+    case 'org.updateMember': {
+      const input = params as ApiParams<'org.updateMember'>;
+      await orgs.updateMember(organizationId, { userId: ctx.user.id, role: ctx.role }, input);
+      await audit.record(actor, 'org.updateMember', 'member', input.userId, input);
+      return { ok: true } as ApiResult<M>;
+    }
+
+    case 'org.removeMember': {
+      const input = params as ApiParams<'org.removeMember'>;
+      await orgs.removeMember(organizationId, { userId: ctx.user.id, role: ctx.role }, input.userId);
+      await audit.record(actor, 'org.removeMember', 'member', String(input.userId), null);
       return { ok: true } as ApiResult<M>;
     }
 
     case 'app.bootstrap': {
-      const [config, cat] = await Promise.all([configService.getConfig(), catalog.getCatalog()]);
+      const [config, cat] = await Promise.all([
+        configService.getConfig(organizationId),
+        catalog.getCatalog(organizationId),
+      ]);
       const today = todayIso(process.env.APP_TIMEZONE || 'UTC');
-      const [balances, rates] = await Promise.all([
-        transactions.balances({}),
-        fx.currentRates(cat.accounts.map((account) => account.currency), today),
+      const [balanceList, rates] = await Promise.all([
+        transactions.balances(organizationId, {}),
+        fx.currentRates(
+          organizationId,
+          cat.accounts.map((account) => account.currency),
+          today,
+        ),
       ]);
       return {
+        organization: orgs.toOrganization(ctx.organization),
         config,
         catalog: cat,
-        balances,
+        balances: balanceList,
         rates,
         today,
         serverTimeZone: process.env.APP_TIMEZONE || 'UTC',
@@ -266,126 +524,120 @@ async function handle<M extends ApiMethod>(
 
     case 'tx.list':
       return (await transactions.list(
-        scopeToVisibleKinds(params as ApiParams<'tx.list'>, user!),
+        organizationId,
+        scopeToVisibleKinds(params as ApiParams<'tx.list'>, membership),
       )) as ApiResult<M>;
 
     case 'tx.listGrouped':
       return (await transactions.listGrouped(
-        scopeToVisibleKinds(params as ApiParams<'tx.listGrouped'>, user!),
+        organizationId,
+        scopeToVisibleKinds(params as ApiParams<'tx.listGrouped'>, membership),
       )) as ApiResult<M>;
 
     case 'tx.save': {
       const input = params as ApiParams<'tx.save'>;
-      requireTransactionPermission(user!, input.kind, input.batchId ? 'edit' : 'create');
-      return (await transactions.save(input, actorOf(user!))) as ApiResult<M>;
+      requireTransactionPermission(membership, input.kind, input.batchId ? 'edit' : 'create');
+      return (await transactions.save(input, actor)) as ApiResult<M>;
     }
 
     case 'tx.delete': {
       const input = params as ApiParams<'tx.delete'>;
-      const kind = await transactions.batchKind(input.id);
+      const kind = await transactions.batchKind(organizationId, input.id);
       if (!kind) throw new AppError('NOT_FOUND', 'Yozuv topilmadi');
-      requireTransactionPermission(user!, kind, 'delete');
-      await transactions.remove(input.id, actorOf(user!));
+      requireTransactionPermission(membership, kind, 'delete');
+      await transactions.remove(input.id, actor);
       return { ok: true } as ApiResult<M>;
     }
 
     case 'tx.balances':
-      return (await transactions.balances(params as ApiParams<'tx.balances'>)) as ApiResult<M>;
+      return (await transactions.balances(organizationId, params as ApiParams<'tx.balances'>)) as ApiResult<M>;
 
     case 'tx.dashboard':
-      return (await transactions.dashboard(params as ApiParams<'tx.dashboard'>)) as ApiResult<M>;
+      return (await transactions.dashboard(organizationId, params as ApiParams<'tx.dashboard'>)) as ApiResult<M>;
 
     case 'catalog.get':
-      return (await catalog.getCatalog()) as ApiResult<M>;
+      return (await catalog.getCatalog(organizationId)) as ApiResult<M>;
 
     case 'catalog.saveFirm': {
-      const result = await catalog.saveFirm(params as ApiParams<'catalog.saveFirm'>);
-      await audit.record(actorOf(user!), 'catalog.saveFirm', 'firm', result.id, params);
+      const result = await catalog.saveFirm(organizationId, params as ApiParams<'catalog.saveFirm'>);
+      await audit.record(actor, 'catalog.saveFirm', 'firm', result.id, params);
       return result as ApiResult<M>;
     }
 
     case 'catalog.saveAccount': {
-      const result = await catalog.saveAccount(params as ApiParams<'catalog.saveAccount'>);
-      await audit.record(actorOf(user!), 'catalog.saveAccount', 'account', result.id, params);
+      const result = await catalog.saveAccount(organizationId, params as ApiParams<'catalog.saveAccount'>);
+      await audit.record(actor, 'catalog.saveAccount', 'account', result.id, params);
       return result as ApiResult<M>;
     }
 
     case 'catalog.savePoint': {
-      const result = await catalog.savePoint(params as ApiParams<'catalog.savePoint'>);
-      await audit.record(actorOf(user!), 'catalog.savePoint', 'point', result.id, params);
+      const result = await catalog.savePoint(organizationId, params as ApiParams<'catalog.savePoint'>);
+      await audit.record(actor, 'catalog.savePoint', 'point', result.id, params);
       return result as ApiResult<M>;
     }
 
     case 'catalog.saveCategory': {
-      const result = await catalog.saveCategory(params as ApiParams<'catalog.saveCategory'>);
-      await audit.record(actorOf(user!), 'catalog.saveCategory', 'category', result.id, params);
+      const result = await catalog.saveCategory(organizationId, params as ApiParams<'catalog.saveCategory'>);
+      await audit.record(actor, 'catalog.saveCategory', 'category', result.id, params);
       return result as ApiResult<M>;
     }
 
     case 'catalog.deleteFirm': {
       const input = params as ApiParams<'catalog.deleteFirm'>;
-      await catalog.deleteFirm(input.id);
-      await audit.record(actorOf(user!), 'catalog.deleteFirm', 'firm', input.id, null);
+      await catalog.deleteFirm(organizationId, input.id);
+      await audit.record(actor, 'catalog.deleteFirm', 'firm', input.id, null);
       return { ok: true } as ApiResult<M>;
     }
 
     case 'catalog.deleteAccount': {
       const input = params as ApiParams<'catalog.deleteAccount'>;
-      await catalog.deleteAccount(input.id);
-      await audit.record(actorOf(user!), 'catalog.deleteAccount', 'account', input.id, null);
+      await catalog.deleteAccount(organizationId, input.id);
+      await audit.record(actor, 'catalog.deleteAccount', 'account', input.id, null);
       return { ok: true } as ApiResult<M>;
     }
 
     case 'catalog.deletePoint': {
       const input = params as ApiParams<'catalog.deletePoint'>;
-      await catalog.deletePoint(input.id);
-      await audit.record(actorOf(user!), 'catalog.deletePoint', 'point', input.id, null);
+      await catalog.deletePoint(organizationId, input.id);
+      await audit.record(actor, 'catalog.deletePoint', 'point', input.id, null);
       return { ok: true } as ApiResult<M>;
     }
 
     case 'catalog.deleteCategory': {
       const input = params as ApiParams<'catalog.deleteCategory'>;
-      await catalog.deleteCategory(input.id);
-      await audit.record(actorOf(user!), 'catalog.deleteCategory', 'category', input.id, null);
-      return { ok: true } as ApiResult<M>;
-    }
-
-    case 'users.list':
-      return (await users.list()) as ApiResult<M>;
-
-    case 'users.save':
-      return (await users.save(params as ApiParams<'users.save'>, actorOf(user!))) as ApiResult<M>;
-
-    case 'users.delete': {
-      const input = params as ApiParams<'users.delete'>;
-      await users.remove(input.id, actorOf(user!));
+      await catalog.deleteCategory(organizationId, input.id);
+      await audit.record(actor, 'catalog.deleteCategory', 'category', input.id, null);
       return { ok: true } as ApiResult<M>;
     }
 
     case 'config.get':
-      return (await configService.getConfig()) as ApiResult<M>;
+      return (await configService.getConfig(organizationId)) as ApiResult<M>;
 
     case 'config.save': {
-      const saved = await configService.saveConfig(params as ApiParams<'config.save'>);
-      await audit.record(actorOf(user!), 'config.save', 'config', 'app', params);
+      const saved = await configService.saveConfig(organizationId, params as ApiParams<'config.save'>);
+      // Tashkilot nomi sozlamalarda ham, `organizations` jadvalida ham bir xil turishi kerak.
+      if ((params as ApiParams<'config.save'>).organizationName !== undefined) {
+        await orgs.rename(organizationId, saved.organizationName);
+      }
+      await audit.record(actor, 'config.save', 'config', organizationId, params);
       return saved as ApiResult<M>;
     }
 
     case 'fx.rate': {
       const input = params as ApiParams<'fx.rate'>;
-      return (await fx.getRate(input.date, input.currency)) as ApiResult<M>;
+      return (await fx.getRate(organizationId, input.date, input.currency)) as ApiResult<M>;
     }
 
     case 'fx.setManual': {
       const input = params as ApiParams<'fx.setManual'>;
       const result = await fx.setManualRate(input.date, input.currency, input.rate);
-      await audit.record(actorOf(user!), 'fx.setManual', 'fx', `${input.currency}:${input.date}`, input);
+      await audit.record(actor, 'fx.setManual', 'fx', `${input.currency}:${input.date}`, input);
       return result as ApiResult<M>;
     }
 
     case 'audit.list': {
       const input = params as ApiParams<'audit.list'>;
-      return (await audit.list(input.offset, input.limit)) as ApiResult<M>;
+      return (await audit.list(organizationId, input.offset, input.limit)) as ApiResult<M>;
     }
 
     default:
@@ -403,16 +655,29 @@ export async function dispatch(request: unknown, userAgent?: string): Promise<Rp
     if (!isApiMethod(method)) throw new AppError('NOT_FOUND', 'Noma’lum metod');
 
     const guard = GUARDS[method];
-    let user: UserRow | null = null;
+    // Ochiq metodlar kontekstga umuman tegmaydi.
+    let context: Context | null = null;
 
     if (guard.kind !== 'public') {
       const session = await readSession();
       if (!session) throw new AppError('UNAUTHENTICATED', 'Tizimga kiring');
-      user = session.user;
-      if (guard.kind === 'permission') requirePermission(user, guard.resource, guard.action);
+      context = {
+        session,
+        user: session.user,
+        organization: session.organization,
+        membership: session.membership,
+      };
+
+      if (guard.kind === 'organization' || guard.kind === 'permission') {
+        // Tashkilot ochilmagan bo'lsa metod umuman bajarilmaydi.
+        requireOrgContext(session);
+      }
+      if (guard.kind === 'permission') {
+        requirePermission(session.membership, guard.resource, guard.action);
+      }
     }
 
-    const data = await handle(method, (params ?? {}) as ApiParams<typeof method>, user, userAgent);
+    const data = await handle(method, (params ?? {}) as ApiParams<typeof method>, context as Context, userAgent);
     return { ok: true, data };
   } catch (error) {
     if (error instanceof AppError) return { ok: false, error: error.toRpcError() };
