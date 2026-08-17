@@ -12,6 +12,47 @@ import * as schema from './schema';
 
 type Database = ReturnType<typeof drizzle<typeof schema>>;
 
+/**
+ * Drayver tushunadigan ulanish parametrlari.
+ *
+ * Neon va boshqa xizmatlar ulanish satriga qo'shimcha parametrlar qo'shadi
+ * (masalan `channel_binding=require`). `postgres.js` noma'lum parametrni
+ * PostgreSQL'ga "startup parameter" sifatida uzatadi va server uni rad etadi:
+ *   `unrecognized configuration parameter "channel_binding"`
+ *
+ * Shuning uchun panelidan nusxalangan satr qanday bo'lishidan qat'i nazar
+ * ishlashi uchun faqat ma'lum parametrlar qoldiriladi.
+ */
+const SUPPORTED_PARAMS = new Set([
+  'sslmode',
+  'ssl',
+  'application_name',
+  'options',
+  'search_path',
+  'connect_timeout',
+  'target_session_attrs',
+]);
+
+export function normalizeConnectionString(raw: string): string {
+  try {
+    const url = new URL(raw);
+    const dropped: string[] = [];
+    for (const key of Array.from(url.searchParams.keys())) {
+      if (!SUPPORTED_PARAMS.has(key.toLowerCase())) {
+        url.searchParams.delete(key);
+        dropped.push(key);
+      }
+    }
+    if (dropped.length > 0) {
+      console.warn(`DATABASE_URL: qo‘llab-quvvatlanmaydigan parametr(lar) olib tashlandi — ${dropped.join(', ')}`);
+    }
+    return url.toString();
+  } catch {
+    // URL sifatida o'qib bo'lmasa, o'zgartirmasdan uzatamiz — xatoni drayver aytadi.
+    return raw;
+  }
+}
+
 function connectionString(): string {
   const url = process.env.DATABASE_URL;
   if (!url) {
@@ -19,7 +60,7 @@ function connectionString(): string {
       'DATABASE_URL o‘rnatilmagan. `.env.local` faylida ma’lumotlar bazasi manzilini ko‘rsating.',
     );
   }
-  return url;
+  return normalizeConnectionString(url);
 }
 
 // Dev rejimida modul qayta yuklanganda yangi hovuz ochilmasligi uchun global keshi.

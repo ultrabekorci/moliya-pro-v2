@@ -13,11 +13,14 @@
 import { drizzle } from 'drizzle-orm/postgres-js';
 import { migrate } from 'drizzle-orm/postgres-js/migrator';
 import postgres from 'postgres';
+import { normalizeConnectionString } from './index';
 
 const soft = process.argv.includes('--soft');
 
 async function main(): Promise<void> {
-  const url = process.env.DATABASE_URL;
+  // Migratsiyalar (DDL) uchun to'g'ridan-to'g'ri ulanish afzal — Neon'ning
+  // Vercel integratsiyasi uni `DATABASE_URL_UNPOOLED` sifatida beradi.
+  const url = process.env.DATABASE_URL_UNPOOLED || process.env.DATABASE_URL;
 
   if (!url) {
     const message = 'DATABASE_URL o‘rnatilmagan — migratsiyalar o‘tkazib yuborildi.';
@@ -29,7 +32,7 @@ async function main(): Promise<void> {
     process.exit(1);
   }
 
-  const client = postgres(url, { max: 1, connect_timeout: 30 });
+  const client = postgres(normalizeConnectionString(url), { max: 1, connect_timeout: 30, prepare: false });
   try {
     await migrate(drizzle(client), { migrationsFolder: './drizzle' });
     console.log('✔ Migratsiyalar qo‘llandi');

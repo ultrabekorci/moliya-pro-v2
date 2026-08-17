@@ -12,8 +12,33 @@ Har qanday PostgreSQL 14+ mos keladi. Bepul variantlar:
 
 Baza yaratgach ulanish manzilini (`postgresql://…`) nusxalang.
 
-> **Neon uchun:** "Pooled connection" manzilini oling (`-pooler` qo'shilgan).
-> Serverless funksiyalar ko'p qisqa ulanish ochadi, hovuz shuni to'g'ri boshqaradi.
+### Neon: qaysi manzilni olish kerak
+
+Neon panelida **Connect** tugmasini bosing. Chiqadigan oynada:
+
+- **Connection pooling** yoqilgan bo'lsin — manzil ichida `-pooler` bo'ladi.
+  Serverless funksiyalar ko'p qisqa ulanish ochadi, hovuz shuni to'g'ri boshqaradi.
+- Drayver sifatida **`psql`** yoki **Node.js → `postgres.js`** tanlansa bo'ladi —
+  ikkalasi ham bir xil `postgresql://…` satrini beradi.
+
+Satr taxminan shunday ko'rinadi:
+
+```
+postgresql://neondb_owner:PAROL@ep-xxx-pooler.eu-central-1.aws.neon.tech/neondb?sslmode=require&channel_binding=require
+```
+
+> **`channel_binding=require` haqida.** Neon uni satrga qo'shadi, lekin
+> `postgres.js` drayveri uni tushunmaydi va PostgreSQL
+> `unrecognized configuration parameter "channel_binding"` xatosini beradi.
+> Ilova bu parametrni **avtomatik olib tashlaydi**, shuning uchun satrni
+> qanday nusxalasangiz, shundayligicha qo'yaverishingiz mumkin.
+
+### Migratsiyalar uchun to'g'ridan-to'g'ri ulanish (ixtiyoriy)
+
+Agar xohlasangiz, `DATABASE_URL_UNPOOLED` nomi bilan **pooler'siz** manzilni ham
+qo'shing (Neon Connect oynasida "Connection pooling" ni o'chirsangiz chiqadi).
+Migratsiyalar (DDL) o'shandan foydalanadi — bu ishonchliroq. Qo'shilmasa
+`DATABASE_URL` ishlatiladi.
 
 ## 2. Vercel loyihasi
 
@@ -23,8 +48,15 @@ Baza yaratgach ulanish manzilini (`postgresql://…`) nusxalang.
 
 | Nom | Qiymat | Kerakmi |
 |---|---|---|
-| `DATABASE_URL` | `postgresql://…` | Ha |
+| `DATABASE_URL` | `postgresql://…` (pooled) | Ha |
+| `DATABASE_URL_UNPOOLED` | `postgresql://…` (pooler'siz) | Yo'q, lekin foydali |
 | `APP_TIMEZONE` | `Asia/Tashkent` | Tavsiya etiladi |
+
+Uchala muhitga ham (**Production**, **Preview**, **Development**) belgilang —
+aks holda preview deploylar bazani topa olmaydi.
+
+> Muhit o'zgaruvchisini qo'shgandan yoki o'zgartirgandan so'ng **qayta deploy**
+> qilish shart: ular build va ishga tushish paytida o'qiladi.
 
 `APP_TIMEZONE` — hisobotlarda "bugun" qaysi mintaqa bo'yicha aniqlanishi.
 Ko'rsatilmasa UTC olinadi.
