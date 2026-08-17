@@ -3,7 +3,7 @@
  * bajariladi — `0.1 + 0.2 !== 0.3` muammosi umuman yuzaga kelmaydi.
  */
 
-import type { CurrencyCode, CurrencyMeta, MinorUnits } from './types.js';
+import type { CurrencyCode, CurrencyMeta, MinorUnits } from './types';
 
 const DEFAULT_DECIMALS = 2;
 

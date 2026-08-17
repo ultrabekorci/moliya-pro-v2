@@ -1,159 +1,98 @@
 # Xavfsizlik
 
-Bu hujjat v1 dagi zaifliklarni va v2 da ular qanday yopilganini tavsiflaydi.
+Ilova mustaqil veb-sayt sifatida ishlaydi, shuning uchun himoya butunlay
+o'z zimmasida. Quyida — qanday yechimlar qo'llangani va nima himoyalanmagani.
 
 ---
 
-## 1. Parollar sahifaga joylashtirilardi
+## Autentifikatsiya
 
-**v1.** `doGet` barcha foydalanuvchilarni, jumladan **ochiq matndagi parollarni**,
-HTML sahifaga yozib yuborardi:
+- **Parol `scrypt` bilan xeshlanadi** (`N=32768, r=8, p=1`, tuz har bir
+  foydalanuvchi uchun alohida). `scrypt` xotira talab qiladigan KDF — GPU bilan
+  tez tanlab bo'lmaydi. U Node yadrosida bor, ya'ni Vercel'da kompilyatsiya
+  qilinadigan native modul kerak emas.
+- Parametrlar xeshning o'zida saqlanadi (`scrypt$N$r$p$salt$hash`), shuning
+  uchun kelajakda ularni oshirganda eski parollar ishlashda davom etadi.
+- Solishtirish `timingSafeEqual` orqali — javob vaqtidan parolni tuslab bo'lmaydi.
+- Foydalanuvchi topilmaganda ham parol tekshiruviga vaqt sarflanadi (soxta xesh),
+  shuning uchun mavjud loginlarni javob vaqti bo'yicha aniqlash qiyin.
 
-```js
-template.usersData = JSON.stringify(getAllUsers());   // Code.gs
-var PRELOADED_USERS = <?!= usersData ?>;              // index.html
-```
+## Sessiyalar
 
-Veb-ilova havolasini bilgan har qanday odam sahifa manbasini ochib barcha
-login/parollarni ko'ra olardi. `getAllUsers()` ham himoyasiz global funksiya edi.
+- Token **`httpOnly` cookie**'da: brauzerdagi JavaScript uni o'qiy olmaydi,
+  ya'ni XSS orqali o'g'irlab bo'lmaydi.
+- Cookie `secure` (ishlab chiqarishda), `sameSite=lax`, `path=/`.
+- Bazada tokenning o'zi emas, **SHA-256 xeshi** saqlanadi: baza nusxasi sizib
+  chiqsa ham tayyor token qo'lga tushmaydi.
+- Muddati sozlamadan boshqariladi (standart: 8 soat); yangilanganda token
+  aylanadi (rotation).
+- Parol o'zgarganda, foydalanuvchi bloklanganda yoki logini o'zgarganda uning
+  **barcha sessiyalari** bekor qilinadi.
+- Muddati o'tganlari har bir muvaffaqiyatli loginda tozalanadi.
 
-**v2.** Sahifa butunlay statik — unda hech qanday ma'lumot yo'q. Foydalanuvchi
-ma'lumoti faqat autentifikatsiyadan o'tgan `rpc` chaqiruvi orqali keladi va
-`PublicUser` turida parol maydonlari umuman mavjud emas.
+## Ruxsatlar
 
----
-
-## 2. Autentifikatsiya klientda edi
-
-**v1.** Tekshiruv brauzerda bajarilardi:
-
-```js
-var foundUser = LOCAL_USERS_DB.find((user) => user.u === u && user.p === p);
-```
-
-Server funksiyalari (`saveTransaction`, `deleteUser`, …) hech qanday tekshiruvsiz
-`google.script.run` orqali chaqirilardi.
-
-**v2.**
-
-- Yagona kirish nuqtasi: `rpc(request)` → `router.dispatch()`.
+- Yagona kirish nuqtasi: `POST /api/rpc` → [`src/server/rpc.ts`](../src/server/rpc.ts).
 - Har bir metod uchun kerakli ruxsat `GUARDS` jadvalida e'lon qilingan.
-  Ro'yxatga kiritilmagan metod umuman chaqirilmaydi.
-- Har bir chaqiruv sessiya tokeni bilan tekshiriladi.
-
----
-
-## 3. Parollar ochiq matnda saqlanardi
-
-**v2.** Parol tuz (salt) bilan **iterativ HMAC-SHA256** orqali xeshlanadi
-(standart: 12 000 iteratsiya, foydalanuvchi bo'yicha saqlanadi — kelajakda oshirish mumkin).
-Solishtirish vaqt bo'yicha doimiy (`constantTimeEquals`), shuning uchun javob
-vaqtidan parolni tuslash mumkin emas.
-
-Apps Script'da tayyor PBKDF2 yo'q, shuning uchun takrorlash qo'lda bajariladi.
-Bu bitta SHA'dan ancha qimmatroq va lug'at hujumini sezilarli sekinlashtiradi.
-
----
-
-## 4. Ruxsatlar fail-open edi
-
-**v1.**
-
-```js
-if (!permissions || permissions.admin === true) { /* hammasi ochiq */ }
-```
-
-Huquqlar yuklanmagan bo'lsa foydalanuvchi **to'liq admin huquqini** olardi.
-
-**v2.** `can()` funksiyasi fail-closed: ruxsat aniq `true` deb belgilanmagan
-bo'lsa — yo'q. Test bilan qoplangan (`tests/permissions.test.ts`).
-
-Bundan tashqari:
-
-- ruxsat tekshiruvi serverda; UI faqat tugmalarni yashiradi;
-- `tx.list` / `tx.listGrouped` natijasi foydalanuvchi ko'ra oladigan turlar
-  bilan **serverda** cheklanadi — klient qanday filtr yuborishidan qat'i nazar;
+  Ro'yxatga kiritilmagan metod umuman chaqirilmaydi (**fail-closed**).
+- `can()` funksiyasi ruxsat aniq `true` deb belgilanmagan bo'lsa — rad etadi.
 - `admin` rolini shaxsiy sozlama bilan cheklab bo'lmaydi (o'zini qulflab
-  qo'yishning oldi olinadi);
-- oxirgi faol administratorni o'chirish yoki bloklash taqiqlangan.
+  qo'yishning oldi olinadi); oxirgi faol administratorni o'chirish yoki
+  bloklash taqiqlangan.
+- Foydalanuvchiga shaxsiy huquqlar berilgan bo'lsa, ular **to'liq to'plam**
+  bo'lib xizmat qiladi — rol standarti ustiga qo'shilmaydi. Shu sababli
+  "Xodimlar" oynasidagi jadval haqiqiy huquqlarni ko'rsatadi.
+- `tx.list` / `tx.listGrouped` natijasi foydalanuvchi ko'ra oladigan turlar
+  bilan **serverda** cheklanadi — klient qanday filtr yuborishidan qat'i nazar.
 
----
+Tekshirilgan: faqat `income.view` huquqiga ega foydalanuvchi uchun chiqim
+ro'yxati ham, yozuv yaratish ham `FORBIDDEN` qaytaradi.
 
-## 5. Rolni brauzerda soxtalashtirish
+## Brute-force
 
-**v1.** Rol va huquqlar `sessionStorage` da saqlanardi:
+Ketma-ket muvaffaqiyatsiz urinishlar `login_attempts` jadvalida sanaladi;
+chegaradan (standart: 5) oshsa login belgilangan muddatga (standart: 15 daqiqa)
+bloklanadi. Ikkala qiymat ham sozlamalardan boshqariladi.
 
-```js
-sessionStorage.setItem('moliya_role', foundUser.r);
-```
+## XSS
 
-DevTools'da uni `Admin` qilib qo'yish kifoya edi.
+React JSX matnni avtomatik ekranlaydi va ilovada `dangerouslySetInnerHTML`
+foydalanuvchi ma'lumoti uchun **ishlatilmaydi** (yagona joyi — mavzu tanlash
+skripti, u statik matn).
 
-**v2.** `sessionStorage` da **faqat token** saqlanadi. Rol va ruxsatlar har safar
-serverdan olinadi (`auth.session`). Brauzerdagi qiymatga hech qachon ishonilmaydi.
+Tekshirilgan: izohga `<img src=x onerror=alert(1)>` yozilganda u jadvalda oddiy
+matn bo'lib chiqadi, DOM'da hech qanday element yaratilmaydi.
 
----
+## HTTP sarlavhalari
 
-## 6. XSS
+[`next.config.ts`](../next.config.ts) da barcha javoblarga qo'yiladi:
 
-**v1.** Jadvallar qator matn sifatida qurilardi:
+| Sarlavha | Qiymat |
+|---|---|
+| `Content-Security-Policy` | `default-src 'self'`, `frame-ancestors 'none'`, `object-src 'none'` … |
+| `X-Frame-Options` | `DENY` — clickjacking taqiqlanadi |
+| `X-Content-Type-Options` | `nosniff` |
+| `Referrer-Policy` | `strict-origin-when-cross-origin` |
+| `Permissions-Policy` | kamera/mikrofon/geolokatsiya o'chirilgan |
 
-```js
-html += `<td>${item.note}</td>`;
-```
+Ilova tashqi skript yoki shrift yuklamaydi, shuning uchun CSP qat'iy bo'lishi mumkin.
 
-Izohga `<img src=x onerror=...>` yozgan xodim boshqalarning brauzerida kod ishga
-tushira olardi.
+## Ma'lumot yaxlitligi
 
-**v2.** DOM `document.createElement` + `textContent` orqali quriladi
-(`src/client/dom.ts`). Foydalanuvchi matni hech qachon HTML sifatida
-talqin qilinmaydi.
+- Guruhni tahrirlash **bitta ma'lumotlar bazasi tranzaksiyasida** bajariladi
+  (`SELECT … FOR UPDATE` bilan), ya'ni oraliq holat ko'rinmaydi va bir vaqtda
+  ikki foydalanuvchi tahrirlasa ham yozuvlar buzilmaydi.
+- Identifikatorlar — `uuid`; tashqi kalitlar `RESTRICT` bilan himoyalangan.
+- Tranzaksiyalar yumshoq o'chiriladi; kim va qachon o'chirgani `audit_log` da qoladi.
+- Katalog yozuvini o'chirish, agar u tranzaksiyalarda ishlatilgan bo'lsa,
+  taqiqlanadi — o'rniga "nofaol" qilish taklif etiladi.
+- Pul butun son (minor birlik) sifatida saqlanadi — float yig'indi xatosi yo'q.
 
----
+## Xato xabarlari
 
-## 7. Clickjacking
-
-**v1.** `setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL)` —
-sahifani istalgan saytga `<iframe>` sifatida joylash mumkin edi.
-
-**v2.** `XFrameOptionsMode.DEFAULT` ishlatiladi.
-
----
-
-## 8. Login urinishlarini cheklash
-
-**v1.** Cheklov yo'q edi — parolni cheksiz tanlash mumkin edi.
-
-**v2.** Ketma-ket noto'g'ri urinishlar `CacheService` da sanaladi; chegaradan
-(standart: 5) oshsa login belgilangan muddatga (standart: 15 daqiqa) bloklanadi.
-Ikkala qiymat ham sozlamalardan boshqariladi.
-
-Foydalanuvchi topilmaganda ham parol tekshiruviga vaqt sarflanadi — mavjud
-loginlarni javob vaqti bo'yicha aniqlash qiyinlashadi.
-
----
-
-## 9. Sessiyalar
-
-- Token — ikkita UUID birikmasi (128 bitdan ortiq entropiya).
-- Saqlashda tokenning **SHA-256 xeshi** kalit sifatida ishlatiladi: Script
-  Properties tarkibi sizib chiqsa ham tayyor token qo'lga tushmaydi.
-- Muddati sozlamadan boshqariladi (standart: 8 soat).
-- Parol o'zgarganda, foydalanuvchi bloklanganda yoki logini o'zgarganda
-  uning **barcha sessiyalari** bekor qilinadi.
-- `purgeSessions` funksiyasi muddati o'tganlarini tozalaydi (kunlik trigger).
-
----
-
-## 10. Ma'lumot yaxlitligi
-
-- Barcha yozuv amallari `LockService` ostida — bir vaqtda yozishdan kelib
-  chiqadigan yo'qotishlar yo'q.
-- Identifikatorlar — `Utilities.getUuid()`. v1 dagi `Date.now()` bir
-  millisekundda ikki marta chaqirilsa to'qnashardi va begona yozuv o'chib ketardi.
-- Tranzaksiyalar yumshoq o'chiriladi; kim va qachon o'chirgani `AuditLog` da qoladi.
-- Ma'lumotnoma yozuvini o'chirish, agar u tranzaksiyalarda ishlatilgan bo'lsa,
-  taqiqlanadi — o'rniga "nofaol" qilish taklif etiladi (yetim ma'lumot paydo bo'lmaydi).
+Kutilmagan istisnolar klientga umumiy xabar bilan qaytariladi
+(`"Serverda kutilmagan xatolik yuz berdi"`); tafsilot faqat server jurnalida.
+Bu SQL tuzilishi yoki fayl yo'llari sizib chiqishining oldini oladi.
 
 ---
 
@@ -161,16 +100,17 @@ loginlarni javob vaqti bo'yicha aniqlash qiyinlashadi.
 
 Bu ro'yxat ataylab ochiq:
 
-- **Google hisobi xavfsizligi** sizning zimmangizda. Skript egasining hisobi
-  buzilsa, butun baza ochiladi. Ikki bosqichli tasdiqlashni yoqing.
-- **Jadvalga to'g'ridan-to'g'ri kirish.** Google Sheets hujjatiga ulashilgan
-  har qanday odam ma'lumotni to'g'ridan-to'g'ri o'zgartira oladi — ilova
-  ruxsatlari bunga to'sqinlik qilmaydi. Hujjatni faqat o'zingizda qoldiring.
-- **Deploy sozlamasi.** `Who has access: Anyone` bo'lsa, havolani bilgan har kim
-  login sahifasini ko'radi (lekin ichkariga parolsiz kira olmaydi).
-- **Ochiq matndagi eski parollar.** v1 dan ko'chirilgan parollar xeshlanadi,
-  lekin ular allaqachon oshkor bo'lgan bo'lishi mumkin — ko'chirishdan so'ng
-  barcha xodimlarga parolni almashtirishni tavsiya qiling.
+- **Ikki bosqichli tasdiqlash (2FA) yo'q.** Kerak bo'lsa qo'shish mumkin.
+- **Ma'lumotlar bazasiga to'g'ridan-to'g'ri kirish.** `DATABASE_URL` ni bilgan
+  har qanday odam hamma narsani ko'ra oladi — uni faqat Vercel'ning
+  Environment Variables bo'limida saqlang, kodga yozmang.
+- **Birinchi ishga tushirish oynasi.** Deploydan so'ng administrator
+  yaratilgunicha, saytni topgan istalgan odam uni yaratib olishi mumkin.
+  Deploy qilgach darhol administratorni yarating.
+- **Zaxira nusxa.** Baza xizmatingizning zaxira sozlamalarini yoqib qo'ying
+  (Neon/Supabase'da bepul tarifda ham bor).
+- **Jurnal (log) tarkibi.** Server xatolari Vercel jurnaliga tushadi; u yerga
+  kirish huquqi bor odam texnik tafsilotlarni ko'radi.
 
 ## Zaiflik topsangiz
 

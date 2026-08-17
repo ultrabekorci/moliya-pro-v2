@@ -5,7 +5,7 @@ import {
   effectivePermissions,
   mergePermissions,
   sanitizePermissions,
-} from '../src/shared/permissions.js';
+} from '../src/shared/permissions';
 
 describe('can — fail-closed', () => {
   it('ruxsatlar yo‘q bo‘lsa hech narsaga ruxsat bermaydi', () => {
@@ -47,10 +47,29 @@ describe('effectivePermissions', () => {
     expect(can(permissions, 'users', 'view')).toBe(false);
   });
 
-  it('shaxsiy sozlamalar rol standartiga qo‘shiladi', () => {
-    const permissions = effectivePermissions('operator', { income: { delete: true } });
-    expect(can(permissions, 'income', 'delete')).toBe(true);
+  it('shaxsiy ruxsatlar TO‘LIQ to‘plam bo‘lib xizmat qiladi', () => {
+    // Rol standarti operatorga chiqim ko'rish/qo'shish huquqini beradi.
+    // Shaxsiy ro'yxat berilgan bo'lsa, u standartni ALMASHTIRADI —
+    // aks holda "Xodimlar" jadvalidagi belgilash rol bergan huquqni
+    // olib tashlay olmasdi.
+    const permissions = effectivePermissions('operator', { income: { view: true } });
+    expect(can(permissions, 'income', 'view')).toBe(true);
+    expect(can(permissions, 'expense', 'view')).toBe(false);
+    expect(can(permissions, 'expense', 'create')).toBe(false);
+    expect(can(permissions, 'income', 'create')).toBe(false);
+  });
+
+  it('shaxsiy ruxsatlar bo‘sh bo‘lsa rol standarti ishlaydi', () => {
+    const permissions = effectivePermissions('operator', {});
     expect(can(permissions, 'income', 'create')).toBe(true);
+    expect(can(permissions, 'expense', 'create')).toBe(true);
+  });
+
+  it('barcha katakchalar bo‘shatilsa ham rol standartiga qaytadi', () => {
+    // Hech narsa tanlanmagan foydalanuvchi "huquqsiz" emas, balki rol
+    // standartiga ega bo'ladi — buni admin bilishi uchun UI'da yozib qo'yilgan.
+    const permissions = effectivePermissions('viewer', { income: {} });
+    expect(can(permissions, 'income', 'view')).toBe(true);
   });
 
   it('kuzatuvchi hech narsani o‘zgartira olmaydi', () => {

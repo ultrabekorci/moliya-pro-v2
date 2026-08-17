@@ -1,13 +1,14 @@
 /**
- * Ilova sozlamalari. Barcha "sozlanuvchi" xatti-harakat shu yerdan boshqariladi —
- * hech qanday biznes qoidasi kodga qotirib yozilmagan.
+ * Ilova sozlamalari — `app_config` jadvalidagi kalit/qiymat juftliklari.
+ * Barcha "sozlanuvchi" xatti-harakat shu yerdan boshqariladi.
  */
 
-import { configTable } from '../db.js';
-import { withLock } from '../sheets.js';
-import type { AppConfig, ExpenseAllocation } from '../../shared/types.js';
-import { EXPENSE_ALLOCATIONS } from '../../shared/types.js';
-import { requireCurrency, requireInt, requireString } from '../../shared/validation.js';
+import { sql } from 'drizzle-orm';
+import { db } from '@/db';
+import { appConfig } from '@/db/schema';
+import type { AppConfig, ExpenseAllocation } from '@/shared/types';
+import { EXPENSE_ALLOCATIONS } from '@/shared/types';
+import { requireCurrency, requireInt, requireString } from '@/shared/validation';
 
 export const DEFAULT_CONFIG: AppConfig = {
   baseCurrency: 'UZS',
@@ -21,35 +22,33 @@ export const DEFAULT_CONFIG: AppConfig = {
   fxProvider: 'cbu.uz',
 };
 
-let cached: AppConfig | null = null;
+const NUMERIC_KEYS = new Set<keyof AppConfig>([
+  'sessionTtlMinutes',
+  'maxLoginAttempts',
+  'loginLockoutMinutes',
+  'maxTransactionAmount',
+  'maxNoteLength',
+]);
 
-function parseValue(key: keyof AppConfig, raw: string): unknown {
-  switch (key) {
-    case 'sessionTtlMinutes':
-    case 'maxLoginAttempts':
-    case 'loginLockoutMinutes':
-    case 'maxTransactionAmount':
-    case 'maxNoteLength': {
-      const num = Number(raw);
-      return Number.isFinite(num) ? num : DEFAULT_CONFIG[key];
-    }
-    default:
-      return raw;
-  }
-}
+/** Bitta so'rov davomida keshlanadi — har bir servis alohida o'qimasligi uchun. */
+let cache: { value: AppConfig; at: number } | null = null;
+const CACHE_MS = 10_000;
 
-export function getConfig(): AppConfig {
-  if (cached) return cached;
+export async function getConfig(): Promise<AppConfig> {
+  if (cache && Date.now() - cache.at < CACHE_MS) return cache.value;
 
-  const stored = configTable.all();
+  const rows = await db.select().from(appConfig);
   const config: AppConfig = { ...DEFAULT_CONFIG };
 
-  for (const row of stored) {
-    const key = row.id as keyof AppConfig;
+  for (const row of rows) {
+    const key = row.key as keyof AppConfig;
     if (!(key in DEFAULT_CONFIG)) continue;
-    const value = parseValue(key, row.value);
-    if (value === '' || value === undefined || value === null) continue;
-    (config as unknown as Record<string, unknown>)[key] = value;
+    if (NUMERIC_KEYS.has(key)) {
+      const num = Number(row.value);
+      if (Number.isFinite(num)) (config as unknown as Record<string, unknown>)[key] = num;
+    } else if (row.value !== '') {
+      (config as unknown as Record<string, unknown>)[key] = row.value;
+    }
   }
 
   if (!(EXPENSE_ALLOCATIONS as readonly string[]).includes(config.sharedExpenseAllocation)) {
@@ -59,17 +58,16 @@ export function getConfig(): AppConfig {
     config.fxProvider = DEFAULT_CONFIG.fxProvider;
   }
 
-  cached = config;
+  cache = { value: config, at: Date.now() };
   return config;
 }
 
 export function invalidateConfigCache(): void {
-  cached = null;
+  cache = null;
 }
 
-/** Faqat berilgan maydonlarni yangilaydi; noma'lum kalitlar e'tiborsiz qoldiriladi. */
-export function saveConfig(patch: Partial<AppConfig>): AppConfig {
-  const next: AppConfig = { ...getConfig() };
+export async function saveConfig(patch: Partial<AppConfig>): Promise<AppConfig> {
+  const next: AppConfig = { ...(await getConfig()) };
 
   if (patch.baseCurrency !== undefined) next.baseCurrency = requireCurrency(patch.baseCurrency, 'baseCurrency');
   if (patch.organizationName !== undefined) {
@@ -100,13 +98,14 @@ export function saveConfig(patch: Partial<AppConfig>): AppConfig {
     next.fxProvider = patch.fxProvider === 'none' ? 'none' : 'cbu.uz';
   }
 
-  withLock(() => {
-    for (const [key, value] of Object.entries(next)) {
-      const existing = configTable.findById(key);
-      if (existing) configTable.update(key, { value: String(value) });
-      else configTable.insert({ id: key, value: String(value) });
-    }
-  });
+  const rows = Object.entries(next).map(([key, value]) => ({ key, value: String(value) }));
+  await db
+    .insert(appConfig)
+    .values(rows)
+    .onConflictDoUpdate({
+      target: appConfig.key,
+      set: { value: sql`excluded.value`, updatedAt: new Date() },
+    });
 
   invalidateConfigCache();
   return next;

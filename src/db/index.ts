@@ -1,0 +1,65 @@
+/**
+ * Ma'lumotlar bazasiga ulanish.
+ *
+ * Ulanish DANGASA (lazy) yaratiladi: `DATABASE_URL` faqat birinchi so'rov
+ * paytida kerak bo'ladi. Shu sababli `next build` bazasiz ham o'tadi va
+ * serverless funksiya sovuq ishga tushganda ortiqcha ulanish ochilmaydi.
+ */
+
+import { drizzle } from 'drizzle-orm/postgres-js';
+import postgres from 'postgres';
+import * as schema from './schema';
+
+type Database = ReturnType<typeof drizzle<typeof schema>>;
+
+function connectionString(): string {
+  const url = process.env.DATABASE_URL;
+  if (!url) {
+    throw new Error(
+      'DATABASE_URL o‘rnatilmagan. `.env.local` faylida ma’lumotlar bazasi manzilini ko‘rsating.',
+    );
+  }
+  return url;
+}
+
+// Dev rejimida modul qayta yuklanganda yangi hovuz ochilmasligi uchun global keshi.
+const globalForDb = globalThis as unknown as {
+  __moliyaSql?: ReturnType<typeof postgres>;
+  __moliyaDb?: Database;
+};
+
+function instance(): Database {
+  if (!globalForDb.__moliyaDb) {
+    globalForDb.__moliyaSql ??= postgres(connectionString(), {
+      // Serverless funksiyalarda ulanishlar hovuzi kichik bo'lishi kerak.
+      max: process.env.NODE_ENV === 'production' ? 1 : 5,
+      idle_timeout: 20,
+      connect_timeout: 15,
+      prepare: false,
+    });
+    globalForDb.__moliyaDb = drizzle(globalForDb.__moliyaSql, { schema });
+  }
+  return globalForDb.__moliyaDb;
+}
+
+/**
+ * `db` — haqiqiy klientga dangasa yo'naltiruvchi. Birinchi murojaatgacha
+ * hech qanday ulanish ochilmaydi.
+ */
+export const db: Database = new Proxy({} as Database, {
+  get(_target, property) {
+    const real = instance() as unknown as Record<string | symbol, unknown>;
+    const value = real[property];
+    return typeof value === 'function' ? (value as (...args: unknown[]) => unknown).bind(real) : value;
+  },
+});
+
+export type Db = Database;
+export type Tx = Parameters<Parameters<Database['transaction']>[0]>[0];
+
+/** Amalni bitta ma'lumotlar bazasi tranzaksiyasida bajaradi. */
+export function transactional<T>(callback: (tx: Tx) => Promise<T>): Promise<T> {
+  return instance().transaction(callback);
+}
+
+export { schema };

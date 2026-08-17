@@ -1,24 +1,19 @@
 /**
  * Ma'lumotnomalar: firmalar, hisoblar, savdo nuqtalari, kategoriyalar.
  *
- * v1 dan farqlar:
- *  - Firmalar endi katalog yozuvi (kodda "Greenpen"/"Smartmiz" degan narsa yo'q).
- *  - Hisoblar (to'lov turlari) ixtiyoriy valyutada — Uzcard/Humo/Perechislenie
- *    balansdan tushib qolmaydi.
- *  - Yozuv o'chirilganda undan foydalanayotgan tranzaksiyalar tekshiriladi:
- *    ishlatilayotgan bo'lsa o'chirish o'rniga "nofaol" qilish taklif etiladi.
- *    Bu v1 dagi "yetim ma'lumot" muammosini yopadi.
+ * Hech qanday biznes nomi kodda yozilmagan — hammasi shu jadvallardan keladi.
+ * Nomlarning takrorlanmasligini baza indeksi kafolatlaydi, ishlatilayotgan
+ * yozuvni o'chirishga esa tashqi kalit cheklovi yo'l qo'ymaydi.
  */
 
-import { AppError, validationError } from '../../shared/api.js';
-import type {
-  AccountInput,
-  CategoryInput,
-  FirmInput,
-  PointInput,
-} from '../../shared/api.js';
-import type { Account, Catalog, Category, Firm, Point } from '../../shared/types.js';
-import { CATEGORY_KINDS, EXPENSE_ALLOCATIONS } from '../../shared/types.js';
+import { and, eq, ne, sql } from 'drizzle-orm';
+import { db } from '@/db';
+import { accounts, categories, firms, points, transactions } from '@/db/schema';
+import type { AccountRow, CategoryRow, FirmRow, PointRow } from '@/db/schema';
+import { AppError, validationError } from '@/shared/api';
+import type { AccountInput, CategoryInput, FirmInput, PointInput } from '@/shared/api';
+import type { Account, Catalog, Category, ExpenseAllocation, Firm, Point } from '@/shared/types';
+import { CATEGORY_KINDS, EXPENSE_ALLOCATIONS } from '@/shared/types';
 import {
   LIMITS,
   requireBoolean,
@@ -26,206 +21,92 @@ import {
   requireEnum,
   requireId,
   requireString,
-} from '../../shared/validation.js';
-import { accountsTable, categoriesTable, firmsTable, pointsTable, transactionsTable } from '../db.js';
-import { newId, withLock } from '../sheets.js';
+} from '@/shared/validation';
 
-function bySort<T extends { sortOrder: number; name: string }>(a: T, b: T): number {
-  return a.sortOrder - b.sortOrder || a.name.localeCompare(b.name);
-}
+// ---------------------------------------------------------------------------
+// O'qish
+// ---------------------------------------------------------------------------
 
-export function getCatalog(): Catalog {
+function toFirm(row: FirmRow): Firm {
   return {
-    firms: firmsTable.all().slice().sort(bySort),
-    accounts: accountsTable.all().slice().sort(bySort),
-    points: pointsTable.all().slice().sort(bySort),
-    categories: categoriesTable.all().slice().sort(bySort),
+    id: row.id,
+    name: row.name,
+    active: row.active,
+    expenseAllocation: row.expenseAllocation as ExpenseAllocation,
+    sortOrder: row.sortOrder,
   };
 }
 
-function nextSortOrder(items: ReadonlyArray<{ sortOrder: number }>): number {
-  return items.reduce((max, item) => Math.max(max, item.sortOrder), 0) + 10;
+function toAccount(row: AccountRow): Account {
+  return {
+    id: row.id,
+    name: row.name,
+    currency: row.currency,
+    active: row.active,
+    showInBalance: row.showInBalance,
+    sortOrder: row.sortOrder,
+  };
 }
 
-function assertUniqueName(
-  items: ReadonlyArray<{ id: string; name: string }>,
-  name: string,
-  currentId: string | null,
-  label: string,
-): void {
-  const normalized = name.trim().toLowerCase();
-  const clash = items.find((item) => item.name.trim().toLowerCase() === normalized && item.id !== currentId);
-  if (clash) throw validationError(`Bunday ${label} allaqachon mavjud: «${name}»`, 'name');
+function toPoint(row: PointRow): Point {
+  return {
+    id: row.id,
+    name: row.name,
+    firmId: row.firmId,
+    active: row.active,
+    excludeFromRevenue: row.excludeFromRevenue,
+    sortOrder: row.sortOrder,
+  };
 }
 
-// ---------------------------------------------------------------------------
-// Firmalar
-// ---------------------------------------------------------------------------
+function toCategory(row: CategoryRow): Category {
+  return {
+    id: row.id,
+    name: row.name,
+    kind: row.kind as Category['kind'],
+    active: row.active,
+    sortOrder: row.sortOrder,
+  };
+}
 
-export function saveFirm(input: FirmInput): { id: string } {
-  const name = requireString(input.name, 'nom', { min: LIMITS.nameMin, max: LIMITS.nameMax });
-  const allocation = input.expenseAllocation
-    ? requireEnum(input.expenseAllocation, EXPENSE_ALLOCATIONS, 'expenseAllocation')
-    : 'proRataIncome';
+export async function getCatalog(): Promise<Catalog> {
+  const [firmRows, accountRows, pointRows, categoryRows] = await Promise.all([
+    db.select().from(firms).orderBy(firms.sortOrder, firms.name),
+    db.select().from(accounts).orderBy(accounts.sortOrder, accounts.name),
+    db.select().from(points).orderBy(points.sortOrder, points.name),
+    db.select().from(categories).orderBy(categories.sortOrder, categories.name),
+  ]);
 
-  return withLock(() => {
-    const existing = getCatalog().firms;
-    const id = input.id ? requireId(input.id, 'id') : null;
-    assertUniqueName(existing, name, id, 'firma');
-
-    if (id) {
-      const current = firmsTable.findById(id);
-      if (!current) throw new AppError('NOT_FOUND', 'Firma topilmadi');
-      firmsTable.update(id, {
-        name,
-        active: requireBoolean(input.active, current.active),
-        expenseAllocation: allocation,
-        sortOrder: typeof input.sortOrder === 'number' ? input.sortOrder : current.sortOrder,
-      });
-      return { id };
-    }
-
-    const firm: Firm = {
-      id: newId(),
-      name,
-      active: requireBoolean(input.active, true),
-      expenseAllocation: allocation,
-      sortOrder: typeof input.sortOrder === 'number' ? input.sortOrder : nextSortOrder(existing),
-    };
-    firmsTable.insert(firm);
-    return { id: firm.id };
-  });
+  return {
+    firms: firmRows.map(toFirm),
+    accounts: accountRows.map(toAccount),
+    points: pointRows.map(toPoint),
+    categories: categoryRows.map(toCategory),
+  };
 }
 
 // ---------------------------------------------------------------------------
-// Hisoblar
+// Yordamchilar
 // ---------------------------------------------------------------------------
 
-export function saveAccount(input: AccountInput): { id: string } {
-  const name = requireString(input.name, 'nom', { min: LIMITS.nameMin, max: LIMITS.nameMax });
-  const currency = requireCurrency(input.currency);
+type NamedTable = typeof firms | typeof accounts | typeof points | typeof categories;
 
-  return withLock(() => {
-    const existing = getCatalog().accounts;
-    const id = input.id ? requireId(input.id, 'id') : null;
-    assertUniqueName(existing, name, id, 'hisob');
-
-    if (id) {
-      const current = accountsTable.findById(id);
-      if (!current) throw new AppError('NOT_FOUND', 'Hisob topilmadi');
-      // Valyutani o'zgartirish mavjud qoldiqni ma'nosiz qilib qo'yadi.
-      if (current.currency !== currency && isAccountUsed(id)) {
-        throw validationError(
-          'Bu hisobda yozuvlar bor — valyutasini o‘zgartirib bo‘lmaydi. Yangi hisob oching.',
-          'currency',
-        );
-      }
-      accountsTable.update(id, {
-        name,
-        currency,
-        active: requireBoolean(input.active, current.active),
-        showInBalance: requireBoolean(input.showInBalance, current.showInBalance),
-        sortOrder: typeof input.sortOrder === 'number' ? input.sortOrder : current.sortOrder,
-      });
-      return { id };
-    }
-
-    const account: Account = {
-      id: newId(),
-      name,
-      currency,
-      active: requireBoolean(input.active, true),
-      showInBalance: requireBoolean(input.showInBalance, true),
-      sortOrder: typeof input.sortOrder === 'number' ? input.sortOrder : nextSortOrder(existing),
-    };
-    accountsTable.insert(account);
-    return { id: account.id };
-  });
+async function nextSortOrder(table: NamedTable): Promise<number> {
+  const rows = await db.select({ max: sql<number>`coalesce(max(sort_order), 0)::int` }).from(table);
+  return (rows[0]?.max ?? 0) + 10;
 }
 
-// ---------------------------------------------------------------------------
-// Savdo nuqtalari
-// ---------------------------------------------------------------------------
-
-export function savePoint(input: PointInput): { id: string } {
-  const name = requireString(input.name, 'nom', { min: LIMITS.nameMin, max: LIMITS.nameMax });
-  const firmId = requireId(input.firmId, 'firma');
-  if (!firmsTable.findById(firmId)) throw validationError('Bunday firma yo‘q', 'firmId');
-
-  return withLock(() => {
-    const existing = getCatalog().points;
-    const id = input.id ? requireId(input.id, 'id') : null;
-    assertUniqueName(existing, name, id, 'savdo nuqtasi');
-
-    if (id) {
-      const current = pointsTable.findById(id);
-      if (!current) throw new AppError('NOT_FOUND', 'Savdo nuqtasi topilmadi');
-      pointsTable.update(id, {
-        name,
-        firmId,
-        active: requireBoolean(input.active, current.active),
-        excludeFromRevenue: requireBoolean(input.excludeFromRevenue, current.excludeFromRevenue),
-        sortOrder: typeof input.sortOrder === 'number' ? input.sortOrder : current.sortOrder,
-      });
-      return { id };
-    }
-
-    const point: Point = {
-      id: newId(),
-      name,
-      firmId,
-      active: requireBoolean(input.active, true),
-      excludeFromRevenue: requireBoolean(input.excludeFromRevenue, false),
-      sortOrder: typeof input.sortOrder === 'number' ? input.sortOrder : nextSortOrder(existing),
-    };
-    pointsTable.insert(point);
-    return { id: point.id };
-  });
-}
-
-// ---------------------------------------------------------------------------
-// Kategoriyalar
-// ---------------------------------------------------------------------------
-
-export function saveCategory(input: CategoryInput): { id: string } {
-  const name = requireString(input.name, 'nom', { min: LIMITS.nameMin, max: LIMITS.nameMax });
-  const kind = requireEnum(input.kind, CATEGORY_KINDS, 'kind');
-
-  return withLock(() => {
-    const existing = getCatalog().categories;
-    const id = input.id ? requireId(input.id, 'id') : null;
-    assertUniqueName(existing, name, id, 'kategoriya');
-
-    if (id) {
-      const current = categoriesTable.findById(id);
-      if (!current) throw new AppError('NOT_FOUND', 'Kategoriya topilmadi');
-      categoriesTable.update(id, {
-        name,
-        kind,
-        active: requireBoolean(input.active, current.active),
-        sortOrder: typeof input.sortOrder === 'number' ? input.sortOrder : current.sortOrder,
-      });
-      return { id };
-    }
-
-    const category: Category = {
-      id: newId(),
-      name,
-      kind,
-      active: requireBoolean(input.active, true),
-      sortOrder: typeof input.sortOrder === 'number' ? input.sortOrder : nextSortOrder(existing),
-    };
-    categoriesTable.insert(category);
-    return { id: category.id };
-  });
-}
-
-// ---------------------------------------------------------------------------
-// O'chirish (ishlatilayotgan yozuvlar himoyalangan)
-// ---------------------------------------------------------------------------
-
-function isAccountUsed(accountId: string): boolean {
-  return transactionsTable.all().some((tx) => tx.accountId === accountId || tx.counterAccountId === accountId);
+async function assertNameFree(table: NamedTable, name: string, currentId: string | null, label: string): Promise<void> {
+  const clash = await db
+    .select({ id: table.id })
+    .from(table)
+    .where(
+      currentId
+        ? and(sql`lower(${table.name}) = lower(${name})`, ne(table.id, currentId))
+        : sql`lower(${table.name}) = lower(${name})`,
+    )
+    .limit(1);
+  if (clash.length > 0) throw validationError(`Bunday ${label} allaqachon mavjud: «${name}»`, 'name');
 }
 
 function usageError(label: string): AppError {
@@ -236,109 +117,255 @@ function usageError(label: string): AppError {
   );
 }
 
-export function deleteFirm(id: string): void {
-  withLock(() => {
-    if (!firmsTable.findById(id)) throw new AppError('NOT_FOUND', 'Firma topilmadi');
-    if (pointsTable.all().some((point) => point.firmId === id)) {
-      throw new AppError('CONFLICT', 'Avval bu firmaga tegishli savdo nuqtalarini o‘chiring yoki boshqa firmaga o‘tkazing');
-    }
-    if (transactionsTable.all().some((tx) => tx.firmId === id)) throw usageError('firma');
-    firmsTable.deleteById(id);
-  });
-}
-
-export function deleteAccount(id: string): void {
-  withLock(() => {
-    if (!accountsTable.findById(id)) throw new AppError('NOT_FOUND', 'Hisob topilmadi');
-    if (isAccountUsed(id)) throw usageError('hisob');
-    accountsTable.deleteById(id);
-  });
-}
-
-export function deletePoint(id: string): void {
-  withLock(() => {
-    if (!pointsTable.findById(id)) throw new AppError('NOT_FOUND', 'Savdo nuqtasi topilmadi');
-    if (transactionsTable.all().some((tx) => tx.pointId === id)) throw usageError('savdo nuqtasi');
-    pointsTable.deleteById(id);
-  });
-}
-
-export function deleteCategory(id: string): void {
-  withLock(() => {
-    if (!categoriesTable.findById(id)) throw new AppError('NOT_FOUND', 'Kategoriya topilmadi');
-    if (transactionsTable.all().some((tx) => tx.categoryId === id)) throw usageError('kategoriya');
-    categoriesTable.deleteById(id);
-  });
+async function isUsed(where: ReturnType<typeof eq>): Promise<boolean> {
+  const rows = await db.select({ id: transactions.id }).from(transactions).where(where).limit(1);
+  return rows.length > 0;
 }
 
 // ---------------------------------------------------------------------------
-// Birinchi ishga tushirish uchun boshlang'ich to'plam
+// Firmalar
+// ---------------------------------------------------------------------------
+
+export async function saveFirm(input: FirmInput): Promise<{ id: string }> {
+  const name = requireString(input.name, 'nom', { min: LIMITS.nameMin, max: LIMITS.nameMax });
+  const expenseAllocation = input.expenseAllocation
+    ? requireEnum(input.expenseAllocation, EXPENSE_ALLOCATIONS, 'expenseAllocation')
+    : 'proRataIncome';
+  const id = input.id ? requireId(input.id, 'id') : null;
+
+  await assertNameFree(firms, name, id, 'firma');
+
+  if (id) {
+    const rows = await db
+      .update(firms)
+      .set({
+        name,
+        expenseAllocation,
+        active: requireBoolean(input.active, true),
+        ...(typeof input.sortOrder === 'number' ? { sortOrder: input.sortOrder } : {}),
+        updatedAt: new Date(),
+      })
+      .where(eq(firms.id, id))
+      .returning({ id: firms.id });
+    if (rows.length === 0) throw new AppError('NOT_FOUND', 'Firma topilmadi');
+    return { id };
+  }
+
+  const rows = await db
+    .insert(firms)
+    .values({
+      name,
+      expenseAllocation,
+      active: requireBoolean(input.active, true),
+      sortOrder: typeof input.sortOrder === 'number' ? input.sortOrder : await nextSortOrder(firms),
+    })
+    .returning({ id: firms.id });
+  return { id: rows[0]!.id };
+}
+
+export async function deleteFirm(id: string): Promise<void> {
+  const usedByPoint = await db.select({ id: points.id }).from(points).where(eq(points.firmId, id)).limit(1);
+  if (usedByPoint.length > 0) {
+    throw new AppError(
+      'CONFLICT',
+      'Avval bu firmaga tegishli savdo nuqtalarini o‘chiring yoki boshqa firmaga o‘tkazing',
+    );
+  }
+  if (await isUsed(eq(transactions.firmId, id))) throw usageError('firma');
+
+  const rows = await db.delete(firms).where(eq(firms.id, id)).returning({ id: firms.id });
+  if (rows.length === 0) throw new AppError('NOT_FOUND', 'Firma topilmadi');
+}
+
+// ---------------------------------------------------------------------------
+// Hisoblar
+// ---------------------------------------------------------------------------
+
+export async function saveAccount(input: AccountInput): Promise<{ id: string }> {
+  const name = requireString(input.name, 'nom', { min: LIMITS.nameMin, max: LIMITS.nameMax });
+  const currency = requireCurrency(input.currency);
+  const id = input.id ? requireId(input.id, 'id') : null;
+
+  await assertNameFree(accounts, name, id, 'hisob');
+
+  if (id) {
+    const existing = await db.select().from(accounts).where(eq(accounts.id, id)).limit(1);
+    const current = existing[0];
+    if (!current) throw new AppError('NOT_FOUND', 'Hisob topilmadi');
+
+    // Valyutani o'zgartirish mavjud qoldiqni ma'nosiz qilib qo'yadi.
+    if (current.currency !== currency) {
+      const used = await isUsed(eq(transactions.accountId, id));
+      const usedAsCounter = await isUsed(eq(transactions.counterAccountId, id));
+      if (used || usedAsCounter) {
+        throw validationError(
+          'Bu hisobda yozuvlar bor — valyutasini o‘zgartirib bo‘lmaydi. Yangi hisob oching.',
+          'currency',
+        );
+      }
+    }
+
+    await db
+      .update(accounts)
+      .set({
+        name,
+        currency,
+        active: requireBoolean(input.active, current.active),
+        showInBalance: requireBoolean(input.showInBalance, current.showInBalance),
+        ...(typeof input.sortOrder === 'number' ? { sortOrder: input.sortOrder } : {}),
+        updatedAt: new Date(),
+      })
+      .where(eq(accounts.id, id));
+    return { id };
+  }
+
+  const rows = await db
+    .insert(accounts)
+    .values({
+      name,
+      currency,
+      active: requireBoolean(input.active, true),
+      showInBalance: requireBoolean(input.showInBalance, true),
+      sortOrder: typeof input.sortOrder === 'number' ? input.sortOrder : await nextSortOrder(accounts),
+    })
+    .returning({ id: accounts.id });
+  return { id: rows[0]!.id };
+}
+
+export async function deleteAccount(id: string): Promise<void> {
+  if ((await isUsed(eq(transactions.accountId, id))) || (await isUsed(eq(transactions.counterAccountId, id)))) {
+    throw usageError('hisob');
+  }
+  const rows = await db.delete(accounts).where(eq(accounts.id, id)).returning({ id: accounts.id });
+  if (rows.length === 0) throw new AppError('NOT_FOUND', 'Hisob topilmadi');
+}
+
+// ---------------------------------------------------------------------------
+// Savdo nuqtalari
+// ---------------------------------------------------------------------------
+
+export async function savePoint(input: PointInput): Promise<{ id: string }> {
+  const name = requireString(input.name, 'nom', { min: LIMITS.nameMin, max: LIMITS.nameMax });
+  const firmId = requireId(input.firmId, 'firma');
+  const id = input.id ? requireId(input.id, 'id') : null;
+
+  const firm = await db.select({ id: firms.id }).from(firms).where(eq(firms.id, firmId)).limit(1);
+  if (firm.length === 0) throw validationError('Bunday firma yo‘q', 'firmId');
+
+  await assertNameFree(points, name, id, 'savdo nuqtasi');
+
+  if (id) {
+    const rows = await db
+      .update(points)
+      .set({
+        name,
+        firmId,
+        active: requireBoolean(input.active, true),
+        excludeFromRevenue: requireBoolean(input.excludeFromRevenue, false),
+        ...(typeof input.sortOrder === 'number' ? { sortOrder: input.sortOrder } : {}),
+        updatedAt: new Date(),
+      })
+      .where(eq(points.id, id))
+      .returning({ id: points.id });
+    if (rows.length === 0) throw new AppError('NOT_FOUND', 'Savdo nuqtasi topilmadi');
+    return { id };
+  }
+
+  const rows = await db
+    .insert(points)
+    .values({
+      name,
+      firmId,
+      active: requireBoolean(input.active, true),
+      excludeFromRevenue: requireBoolean(input.excludeFromRevenue, false),
+      sortOrder: typeof input.sortOrder === 'number' ? input.sortOrder : await nextSortOrder(points),
+    })
+    .returning({ id: points.id });
+  return { id: rows[0]!.id };
+}
+
+export async function deletePoint(id: string): Promise<void> {
+  if (await isUsed(eq(transactions.pointId, id))) throw usageError('savdo nuqtasi');
+  const rows = await db.delete(points).where(eq(points.id, id)).returning({ id: points.id });
+  if (rows.length === 0) throw new AppError('NOT_FOUND', 'Savdo nuqtasi topilmadi');
+}
+
+// ---------------------------------------------------------------------------
+// Kategoriyalar
+// ---------------------------------------------------------------------------
+
+export async function saveCategory(input: CategoryInput): Promise<{ id: string }> {
+  const name = requireString(input.name, 'nom', { min: LIMITS.nameMin, max: LIMITS.nameMax });
+  const kind = requireEnum(input.kind, CATEGORY_KINDS, 'kind');
+  const id = input.id ? requireId(input.id, 'id') : null;
+
+  await assertNameFree(categories, name, id, 'kategoriya');
+
+  if (id) {
+    const rows = await db
+      .update(categories)
+      .set({
+        name,
+        kind,
+        active: requireBoolean(input.active, true),
+        ...(typeof input.sortOrder === 'number' ? { sortOrder: input.sortOrder } : {}),
+        updatedAt: new Date(),
+      })
+      .where(eq(categories.id, id))
+      .returning({ id: categories.id });
+    if (rows.length === 0) throw new AppError('NOT_FOUND', 'Kategoriya topilmadi');
+    return { id };
+  }
+
+  const rows = await db
+    .insert(categories)
+    .values({
+      name,
+      kind,
+      active: requireBoolean(input.active, true),
+      sortOrder: typeof input.sortOrder === 'number' ? input.sortOrder : await nextSortOrder(categories),
+    })
+    .returning({ id: categories.id });
+  return { id: rows[0]!.id };
+}
+
+export async function deleteCategory(id: string): Promise<void> {
+  if (await isUsed(eq(transactions.categoryId, id))) throw usageError('kategoriya');
+  const rows = await db.delete(categories).where(eq(categories.id, id)).returning({ id: categories.id });
+  if (rows.length === 0) throw new AppError('NOT_FOUND', 'Kategoriya topilmadi');
+}
+
+// ---------------------------------------------------------------------------
+// Birinchi ishga tushirish
 // ---------------------------------------------------------------------------
 
 /** Bo'sh bazani ishlashga yaroqli minimal katalog bilan to'ldiradi. */
-export function seedDefaults(baseCurrency: string): void {
-  withLock(() => {
-    if (firmsTable.count() === 0) {
-      firmsTable.insert({
-        id: newId(),
-        name: 'Asosiy firma',
-        active: true,
-        expenseAllocation: 'proRataIncome',
-        sortOrder: 10,
-      });
-    }
+export async function seedDefaults(baseCurrency: string): Promise<void> {
+  const existing = await db.select({ id: firms.id }).from(firms).limit(1);
+  if (existing.length > 0) return;
 
-    if (accountsTable.count() === 0) {
-      const defaults: Array<[string, string]> = [
-        ['Naqd', baseCurrency],
-        ['Plastik', baseCurrency],
-        ['Bank hisobi', baseCurrency],
-        ['Dollar kassa', 'USD'],
-      ];
-      defaults.forEach(([name, currency], index) => {
-        accountsTable.insert({
-          id: newId(),
-          name,
-          currency,
-          active: true,
-          showInBalance: true,
-          sortOrder: (index + 1) * 10,
-        });
-      });
-    }
+  const [firm] = await db
+    .insert(firms)
+    .values({ name: 'Asosiy firma', expenseAllocation: 'proRataIncome', sortOrder: 10 })
+    .returning({ id: firms.id });
 
-    if (categoriesTable.count() === 0) {
-      const defaults: Array<[string, 'income' | 'expense' | 'both']> = [
-        ['Savdo tushumi', 'income'],
-        ['Ish haqi', 'expense'],
-        ['Ijara', 'expense'],
-        ['Tovar xaridi', 'expense'],
-        ['Kommunal', 'expense'],
-        ['Boshqa', 'both'],
-      ];
-      defaults.forEach(([name, kind], index) => {
-        categoriesTable.insert({
-          id: newId(),
-          name,
-          kind,
-          active: true,
-          sortOrder: (index + 1) * 10,
-        });
-      });
-    }
+  await db.insert(accounts).values([
+    { name: 'Naqd', currency: baseCurrency, sortOrder: 10 },
+    { name: 'Plastik', currency: baseCurrency, sortOrder: 20 },
+    { name: 'Bank hisobi', currency: baseCurrency, sortOrder: 30 },
+    { name: 'Dollar kassa', currency: 'USD', sortOrder: 40 },
+  ]);
 
-    if (pointsTable.count() === 0) {
-      const firm = firmsTable.all()[0];
-      if (firm) {
-        pointsTable.insert({
-          id: newId(),
-          name: 'Asosiy do‘kon',
-          firmId: firm.id,
-          active: true,
-          excludeFromRevenue: false,
-          sortOrder: 10,
-        });
-      }
-    }
-  });
+  await db.insert(categories).values([
+    { name: 'Savdo tushumi', kind: 'income', sortOrder: 10 },
+    { name: 'Ish haqi', kind: 'expense', sortOrder: 20 },
+    { name: 'Ijara', kind: 'expense', sortOrder: 30 },
+    { name: 'Tovar xaridi', kind: 'expense', sortOrder: 40 },
+    { name: 'Kommunal', kind: 'expense', sortOrder: 50 },
+    { name: 'Boshqa', kind: 'both', sortOrder: 60 },
+  ]);
+
+  if (firm) {
+    await db.insert(points).values({ name: 'Asosiy do‘kon', firmId: firm.id, sortOrder: 10 });
+  }
 }

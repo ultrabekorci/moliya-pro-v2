@@ -1,171 +1,177 @@
 # Ma'lumotlar bazasi strukturasi
 
-Har bir varaqning birinchi qatori — sarlavha. Kod ustunlarni **nom bo'yicha** topadi,
-shuning uchun ustunlar tartibini o'zgartirish yoki oraga yangi ustun qo'shish
-dasturni buzmaydi. Yetishmayotgan varaq/ustun ilova ishga tushganda avtomatik yaratiladi.
+PostgreSQL, Drizzle ORM. To'liq ta'rif: [`src/db/schema.ts`](../src/db/schema.ts),
+SQL migratsiyalar: [`drizzle/`](../drizzle).
 
-Barcha yozuvlar barqaror **UUID** `id` ga ega. Qator raqami hech qachon
-identifikator sifatida ishlatilmaydi.
-
----
-
-## `Config`
-
-Kalit-qiymat juftliklari.
-
-| Ustun | Izoh |
-|---|---|
-| `key` | Sozlama nomi (`baseCurrency`, `organizationName`, …) |
-| `value` | Qiymat (matn ko'rinishida) |
-
-Ma'lum kalitlar: `baseCurrency`, `organizationName`, `sessionTtlMinutes`,
-`maxLoginAttempts`, `loginLockoutMinutes`, `maxTransactionAmount`, `maxNoteLength`,
-`sharedExpenseAllocation`, `fxProvider`.
+Google Sheets versiyasidan farqli o'laroq bu yerda haqiqiy cheklovlar bor —
+tashqi kalitlar, takrorlanmaslik indekslari va tranzaksiyalar. Ilgari qo'lda
+tekshirilgan narsalarning bir qismini endi baza o'zi kafolatlaydi.
 
 ---
 
-## `Firms`
+## `firms` — firmalar
 
 | Ustun | Tur | Izoh |
 |---|---|---|
-| `id` | UUID | |
-| `name` | matn | Firma nomi |
-| `active` | mantiqiy | Nofaol firma yangi yozuvlarda tanlanmaydi |
-| `expenseAllocation` | `direct` \| `proRataIncome` \| `equal` | Umumiy xarajatlarni taqsimlash usuli |
-| `sortOrder` | son | Ko'rsatish tartibi |
+| `id` | uuid | |
+| `name` | text | Takrorlanmas (registrga sezgir emas) |
+| `active` | boolean | Nofaol firma yangi yozuvlarda tanlanmaydi |
+| `expense_allocation` | text | `direct` \| `proRataIncome` \| `equal` |
+| `sort_order` | int | Ko'rsatish tartibi |
 
----
-
-## `Accounts` — hisoblar (to'lov turlari)
+## `accounts` — hisoblar (to'lov turlari)
 
 | Ustun | Tur | Izoh |
 |---|---|---|
-| `id` | UUID | |
-| `name` | matn | Naqd, Uzcard, Bank hisobi, Dollar kassa… |
-| `currency` | ISO 4217 | `UZS`, `USD`, `EUR`… |
-| `active` | mantiqiy | |
-| `showInBalance` | mantiqiy | Balans panelida ko'rinsinmi |
-| `sortOrder` | son | |
+| `id` | uuid | |
+| `name` | text | Naqd, Uzcard, Bank hisobi, Dollar kassa… (takrorlanmas) |
+| `currency` | text | ISO 4217: `UZS`, `USD`, `EUR`… |
+| `active` | boolean | |
+| `show_in_balance` | boolean | Balans panelida ko'rinsinmi |
+| `sort_order` | int | |
 
 > Hisob valyutasini o'zgartirish faqat unda yozuvlar bo'lmaganda mumkin —
 > aks holda mavjud qoldiq ma'nosini yo'qotadi.
 
----
-
-## `Points` — savdo nuqtalari
+## `points` — savdo nuqtalari
 
 | Ustun | Tur | Izoh |
 |---|---|---|
-| `id` | UUID | |
-| `name` | matn | |
-| `firmId` | UUID | `Firms.id` ga havola |
-| `active` | mantiqiy | |
-| `excludeFromRevenue` | mantiqiy | `true` — tushumi daromad statistikasiga kirmaydi |
-| `sortOrder` | son | |
+| `id` | uuid | |
+| `name` | text | Takrorlanmas |
+| `firm_id` | uuid → `firms` | `ON DELETE RESTRICT` |
+| `active` | boolean | |
+| `exclude_from_revenue` | boolean | `true` — tushumi daromad statistikasiga kirmaydi |
+| `sort_order` | int | |
 
----
-
-## `Categories`
+## `categories`
 
 | Ustun | Tur | Izoh |
 |---|---|---|
-| `id` | UUID | |
-| `name` | matn | |
-| `kind` | `income` \| `expense` \| `both` | Qaysi formada tanlanadi |
-| `active` | mantiqiy | |
-| `sortOrder` | son | |
+| `id` | uuid | |
+| `name` | text | Takrorlanmas |
+| `kind` | text | `income` \| `expense` \| `both` |
+| `active` | boolean | |
+| `sort_order` | int | |
 
 ---
 
-## `Users`
+## `users`
 
 | Ustun | Tur | Izoh |
 |---|---|---|
-| `id` | UUID | |
-| `login` | matn | Kichik harflarda, takrorlanmas |
-| `displayName` | matn | |
-| `passwordHash` | base64 | Iterativ HMAC-SHA256 natijasi |
-| `passwordSalt` | matn | Har bir foydalanuvchi uchun alohida |
-| `passwordIterations` | son | Iteratsiyalar soni (kelajakda oshirish uchun) |
-| `role` | `admin` \| `manager` \| `operator` \| `viewer` | |
-| `status` | `active` \| `blocked` | |
-| `permissions` | JSON | Rol standartiga qo'shimcha huquqlar |
-| `createdAt` / `updatedAt` / `lastLoginAt` | ISO 8601 | |
+| `id` | uuid | |
+| `login` | text | Takrorlanmas, registrga sezgir emas |
+| `display_name` | text | |
+| `password_hash` | text | `scrypt$N$r$p$salt$hash` |
+| `role` | text | `admin` \| `manager` \| `operator` \| `viewer` |
+| `status` | text | `active` \| `blocked` |
+| `permissions` | jsonb | Foydalanuvchining to'liq huquqlar to'plami |
+| `last_login_at` | timestamptz | |
 
 > **Parol hech qachon ochiq matnda saqlanmaydi** va hech qachon klientga yuborilmaydi.
+>
+> `permissions` bo'sh bo'lsa rol standarti ishlaydi; to'ldirilgan bo'lsa u
+> to'liq to'plam sifatida qabul qilinadi (rol standarti ustiga qo'shilmaydi).
 
----
-
-## `Transactions`
+## `sessions`
 
 | Ustun | Tur | Izoh |
 |---|---|---|
-| `id` | UUID | Bitta qator |
-| `batchId` | UUID | Bir amalda kiritilgan qatorlarni bog'laydi |
-| `date` | `YYYY-MM-DD` | Matn sifatida saqlanadi |
-| `kind` | `income` \| `expense` \| `transfer` | |
-| `firmId` | UUID \| bo'sh | Odatda nuqta orqali aniqlanadi |
-| `pointId` | UUID \| bo'sh | |
-| `categoryId` | UUID \| bo'sh | Chiqim uchun majburiy |
-| `accountId` | UUID | Kirim: pul kirgan hisob. Chiqim/o'tkazma: pul chiqqan hisob |
-| `amountMinor` | butun son | **`accountId` hisobining o'z valyutasida**, minor birlikda |
-| `currency` | ISO 4217 | `accountId` valyutasi |
-| `counterAccountId` | UUID \| bo'sh | Faqat o'tkazma: pul tushgan hisob |
-| `counterAmountMinor` | butun son \| bo'sh | Tushgan summa (o'z valyutasida) |
-| `counterCurrency` | ISO 4217 \| bo'sh | |
-| `fxRate` | son | Hisobot valyutasiga o'tkazish kursi |
-| `baseAmountMinor` | butun son | Hisobot valyutasidagi ekvivalent — **faqat statistika uchun** |
-| `note` | matn | |
-| `createdAt` / `createdBy` | | |
-| `updatedAt` / `updatedBy` | | |
-| `deletedAt` / `deletedBy` | | Yumshoq o'chirish |
+| `token_hash` | text (PK) | Tokenning SHA-256 xeshi — token o'zi saqlanmaydi |
+| `user_id` | uuid → `users` | `ON DELETE CASCADE` |
+| `expires_at` | timestamptz | |
+| `user_agent` | text | |
+
+## `login_attempts`
+
+| Ustun | Tur | Izoh |
+|---|---|---|
+| `login` | text (PK) | |
+| `attempts` | int | Ketma-ket muvaffaqiyatsiz urinishlar |
+| `locked_until` | timestamptz | Shu vaqtgacha login bloklangan |
+
+---
+
+## `transactions`
+
+| Ustun | Tur | Izoh |
+|---|---|---|
+| `id` | uuid | Bitta qator |
+| `batch_id` | uuid | Bir amalda kiritilgan qatorlarni bog'laydi |
+| `date` | date | |
+| `kind` | text | `income` \| `expense` \| `transfer` |
+| `firm_id` | uuid \| null | Odatda nuqta orqali aniqlanadi |
+| `point_id` | uuid \| null | |
+| `category_id` | uuid \| null | Chiqim uchun majburiy |
+| `account_id` | uuid | Kirim: pul kirgan hisob. Chiqim/o'tkazma: pul chiqqan hisob |
+| `amount_minor` | bigint | **`account_id` hisobining o'z valyutasida**, minor birlikda |
+| `currency` | text | `account_id` valyutasi |
+| `counter_account_id` | uuid \| null | Faqat o'tkazma: pul tushgan hisob |
+| `counter_amount_minor` | bigint \| null | Tushgan summa (o'z valyutasida) |
+| `counter_currency` | text \| null | |
+| `fx_rate` | double | Hisobot valyutasiga o'tkazish kursi |
+| `base_amount_minor` | bigint | Hisobot valyutasidagi ekvivalent — **faqat statistika uchun** |
+| `note` | text | |
+| `created_at/by`, `updated_at/by` | | |
+| `deleted_at/by` | | Yumshoq o'chirish |
+
+Indekslar: `date`, `batch_id`, `(kind, date)`, `account_id`, `deleted_at`.
 
 ### Balans qoidasi
 
 ```
-income   →  accountId          += amountMinor
-expense  →  accountId          -= amountMinor
-transfer →  accountId          -= amountMinor
-            counterAccountId   += counterAmountMinor
+income   →  account_id          += amount_minor
+expense  →  account_id          -= amount_minor
+transfer →  account_id          -= amount_minor
+            counter_account_id  += counter_amount_minor
 ```
 
-`deletedAt` to'ldirilgan qatorlar hisob-kitobga umuman kirmaydi.
+`deleted_at` to'ldirilgan qatorlar hisob-kitobga umuman kirmaydi.
+Bu qoida bitta joyda — [`src/shared/balance.ts`](../src/shared/balance.ts) —
+yozilgan va test bilan qoplangan; SQL yig'indisi shu funksiyaga uzatiladi.
 
 ### Nega summa hisobning o'z valyutasida?
 
-v1 da dollar chiqimi UZS ga o'girib saqlanardi va asl summa izohga
+Eski versiyada dollar chiqimi UZS ga o'girib saqlanardi va asl summa izohga
 `(Aslida: $500 @ 12500)` ko'rinishida yozilardi. Natijada:
 
 - balans izohni regexp bilan tahlil qilishga majbur edi;
 - yozuvni tahrirlaganda summa **yana bir marta** kursga ko'paytirilardi.
 
-v2 da `amountMinor` — bu har doim o'sha hisobning haqiqiy valyutasidagi summa.
-`baseAmountMinor` faqat hisobotlarni umumlashtirish uchun; u balansga ta'sir qilmaydi.
+Endi `amount_minor` — bu har doim o'sha hisobning haqiqiy valyutasidagi summa.
+`base_amount_minor` faqat hisobotlarni umumlashtirish uchun; u balansga ta'sir qilmaydi.
+
+### Nega pul butun son?
+
+`0.1 + 0.2 !== 0.3` muammosi moliyaviy hisobda yo'l qo'yib bo'lmaydigan xato
+keltirib chiqaradi. Barcha summalar minor birlikda (tiyin/cent) butun son
+sifatida saqlanadi va shunday hisoblanadi.
 
 ---
 
-## `FxRates`
+## `fx_rates`
 
 | Ustun | Tur | Izoh |
 |---|---|---|
-| `id` | UUID | |
-| `date` | `YYYY-MM-DD` | Kurs qaysi kunga tegishli |
-| `currency` | ISO 4217 | |
-| `rate` | son | 1 birlik = necha hisobot valyutasi |
-| `source` | matn | `cbu.uz`, `manual`, `base` |
-| `fetchedAt` | ISO 8601 | |
+| `date` + `currency` | | Birgalikda takrorlanmas |
+| `rate` | double | 1 birlik = necha hisobot valyutasi |
+| `source` | text | `cbu.uz`, `manual`, `base` |
 
-Kurs topilmasa, eng yaqin oldingi sanadagi kurs ishlatiladi. Internet ishlamasa
+Kurs topilmasa eng yaqin oldingi sanadagi kurs ishlatiladi. Internet ishlamasa
 kursni Sozlamalar → Valyuta kursi bo'limidan qo'lda kiritish mumkin.
 
----
+## `app_config`
 
-## `AuditLog`
+Kalit/qiymat juftliklari: `baseCurrency`, `organizationName`, `sessionTtlMinutes`,
+`maxLoginAttempts`, `loginLockoutMinutes`, `maxTransactionAmount`, `maxNoteLength`,
+`sharedExpenseAllocation`, `fxProvider`.
+
+## `audit_log`
 
 | Ustun | Izoh |
 |---|---|
-| `id`, `at` | |
-| `userId`, `userLogin` | Kim bajardi |
+| `at`, `user_id`, `user_login` | Kim, qachon |
 | `action` | `transaction.create`, `user.delete`, `config.save`… |
-| `entity`, `entityId` | Nimaga tegdi |
+| `entity`, `entity_id` | Nimaga tegdi |
 | `details` | JSON qisqartma (900 belgidan oshmaydi) |

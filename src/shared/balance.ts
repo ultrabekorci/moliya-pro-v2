@@ -10,7 +10,7 @@
  *  - O'chirilgan yozuvlar `deletedAt` bo'yicha chetlab o'tiladi.
  */
 
-import { convertMinor } from './money.js';
+import { convertMinor } from './money';
 import type {
   Account,
   AccountBalance,
@@ -18,7 +18,8 @@ import type {
   IsoDate,
   MinorUnits,
   Transaction,
-} from './types.js';
+  TransactionKind,
+} from './types';
 
 export interface BalanceOptions {
   /** Shu sanagacha (shu kun ham kiradi) bo'lgan holat. Berilmasa — hammasi. */
@@ -36,42 +37,52 @@ function rateFor(currency: CurrencyCode, baseCurrency: CurrencyCode, rates: Read
 }
 
 /**
- * Har bir hisob bo'yicha qoldiq.
- *
- * Belgilar qoidasi:
+ * Oldindan yig'ilgan harakat. Ma'lumotlar bazasi `GROUP BY` bilan aynan shu
+ * ko'rinishni qaytaradi, shuning uchun balansni hisoblash uchun barcha
+ * tranzaksiyalarni xotiraga yuklash shart emas.
+ */
+export interface AccountMovement {
+  accountId: string;
+  kind: TransactionKind;
+  /** `accountId` hisobidan chiqqan/kirgan summa (o'z valyutasida). */
+  amountMinor: MinorUnits;
+  /** Faqat `transfer` uchun: `counterAccountId` ga tushgan summa. */
+  counterAccountId?: string | null;
+  counterAmountMinor?: MinorUnits | null;
+}
+
+/**
+ * Belgilar qoidasi — tizimdagi YAGONA manba:
  *  - `income`   → `accountId` hisobiga `+amountMinor`
  *  - `expense`  → `accountId` hisobidan `-amountMinor`
  *  - `transfer` → `accountId` dan `-amountMinor`, `counterAccountId` ga `+counterAmountMinor`
  */
-export function computeBalances(
+export function combineBalances(
   accounts: readonly Account[],
-  transactions: readonly Transaction[],
+  movements: readonly AccountMovement[],
   options: BalanceOptions,
 ): AccountBalance[] {
   const totals = new Map<string, MinorUnits>();
   for (const account of accounts) totals.set(account.id, 0);
 
-  const add = (accountId: string | null, delta: MinorUnits): void => {
+  const add = (accountId: string | null | undefined, delta: MinorUnits): void => {
     if (!accountId) return;
     const current = totals.get(accountId);
     if (current === undefined) return; // O'chirilgan hisobga tegishli yozuv — e'tiborsiz.
     totals.set(accountId, current + delta);
   };
 
-  for (const tx of transactions) {
-    if (tx.deletedAt) continue;
-    if (options.asOf && tx.date > options.asOf) continue;
-
-    switch (tx.kind) {
+  for (const movement of movements) {
+    switch (movement.kind) {
       case 'income':
-        add(tx.accountId, tx.amountMinor);
+        add(movement.accountId, movement.amountMinor);
         break;
       case 'expense':
-        add(tx.accountId, -tx.amountMinor);
+        add(movement.accountId, -movement.amountMinor);
         break;
       case 'transfer':
-        add(tx.accountId, -tx.amountMinor);
-        add(tx.counterAccountId, tx.counterAmountMinor ?? 0);
+        add(movement.accountId, -movement.amountMinor);
+        add(movement.counterAccountId, movement.counterAmountMinor ?? 0);
         break;
       default:
         break;
@@ -95,6 +106,30 @@ export function computeBalances(
       };
     })
     .sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name));
+}
+
+/**
+ * Xotiradagi tranzaksiyalar ro'yxatidan balans. Kichik to'plamlar va testlar
+ * uchun; katta hajmda `combineBalances` SQL yig'indisi bilan chaqiriladi.
+ */
+export function computeBalances(
+  accounts: readonly Account[],
+  transactions: readonly Transaction[],
+  options: BalanceOptions,
+): AccountBalance[] {
+  const movements: AccountMovement[] = [];
+  for (const tx of transactions) {
+    if (tx.deletedAt) continue;
+    if (options.asOf && tx.date > options.asOf) continue;
+    movements.push({
+      accountId: tx.accountId,
+      kind: tx.kind,
+      amountMinor: tx.amountMinor,
+      counterAccountId: tx.counterAccountId,
+      counterAmountMinor: tx.counterAmountMinor,
+    });
+  }
+  return combineBalances(accounts, movements, options);
 }
 
 /** Barcha hisoblarning hisobot valyutasidagi umumiy qiymati. */

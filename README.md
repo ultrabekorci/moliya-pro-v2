@@ -1,29 +1,24 @@
-# Moliya-Pro v2
+# Moliya-Pro
 
 Kichik va o'rta biznes uchun moliyaviy boshqaruv tizimi.
-**TypeScript** + **Google Apps Script** + **Google Sheets** (ma'lumotlar bazasi sifatida).
+**Next.js 15** + **TypeScript** + **PostgreSQL**, Vercel'da ishlaydi.
 
-Bu — [Moliya-Pro v1](https://github.com/ultrabekorci/moliya-pro-v1) ning to'liq qayta yozilgan
-versiyasi. Xavfsizlik, hisob-kitob aniqligi va sozlanuvchanlik nuqtai nazaridan noldan qurilgan.
+Kirim/chiqim/o'tkazma hisobi, ko'p valyutali hisoblar, firmalar kesimi,
+rolga asoslangan huquqlar va amallar tarixi. Barcha biznes qoidalari —
+firmalar, savdo nuqtalari, to'lov turlari, xarajat taqsimoti — **dastur ichida**
+sozlanadi; kodda hech qanday tashkilot nomi yozilmagan.
 
 ---
 
-## Nima o'zgardi
+## Ekranlar
 
-| | v1 | v2 |
-|---|---|---|
-| **Autentifikatsiya** | Barcha loginlar va **ochiq matndagi parollar** HTML sahifaga joylashtirilardi; tekshiruv brauzerda bajarilardi | Parollar tuz (salt) bilan xeshlanadi (iterativ HMAC-SHA256); tekshiruv **faqat serverda**; sessiya tokeni |
-| **Ruxsatlar** | Faqat UI'ni yashirardi; server hech narsani tekshirmasdi | Har bir RPC metodi uchun server tomonda majburiy tekshiruv, **fail-closed** |
-| **To'lov turlari** | `{Naqd, P2P, Dollar, Bank}` kodga qotirib yozilgan — Uzcard/Humo tushumlari balansdan **tushib qolardi** | Ixtiyoriy sondagi **hisoblar**, har biri o'z valyutasida |
-| **Firmalar** | `"Greenpen"` / `"Smartmiz"` kodda; firma savdo nuqtasi nomidan `includes("SMARTMIZ")` bilan topilardi | Firmalar — oddiy katalog yozuvi; nuqta → firma bog'lanishi `firmId` orqali |
-| **Valyuta** | Dollar chiqimi UZS ga o'girib saqlanardi, asl summa **izohdan regexp bilan** ajratib olinardi; tahrirlashda summa qayta ko'paytirilardi | Summa har doim hisobning **o'z valyutasida**; UZS ekvivalenti alohida maydonda, faqat hisobot uchun |
-| **Bir vaqtda ishlash** | `LockService` yo'q, `getLastRow()+1` poygasi | Barcha yozuv amallari qulf ostida; ID — UUID |
-| **O'chirish** | Qator raqami bo'yicha; keyingi amallar noto'g'ri yozuvga tegardi | Barqaror UUID; tranzaksiyalar uchun **yumshoq o'chirish** + amallar tarixi |
-| **XSS** | `innerHTML` ga foydalanuvchi matni to'g'ridan-to'g'ri qo'yilardi | DOM faqat `textContent` orqali quriladi |
-| **Xatoliklar** | `withFailureHandler` deyarli yo'q — server xatosida ham "Muvaffaqiyatli!" chiqardi | Yagona `Promise` asosidagi RPC; xato e'tiborsiz qololmaydi |
-| **Yuklash** | Har bir tab almashuvda butun jadval klientga tushardi | Server tomonda filtrlash va sahifalash |
-| **Tashqi kutubxonalar** | Bootstrap, Chart.js, SweetAlert, Boxicons (ikki marta yuklangan CDN) | **Nol tashqi bog'liqlik** — o'z CSS, o'z SVG grafiklari |
-| **Testlar** | Yo'q | 93 ta birlik testi (pul, sana, balans, statistika, ruxsatlar, validatsiya) |
+| | |
+|---|---|
+| **Yozuvlar** | Kirim / Chiqim / O'tkazma ro'yxati, hisoblar qoldig'i, sana bo'yicha filtr va qidiruv |
+| **Dashboard** | KPI plitalari, kirim/chiqim dinamikasi, savdo nuqtalari va kategoriyalar kesimi |
+| **Sozlamalar** | Ma'lumotnomalar, xodimlar va huquqlar, umumiy parametrlar, valyuta kursi, amallar tarixi |
+
+Yorug' va qorong'i rejim; tashqi CSS/JS kutubxonasi yo'q (grafiklar ham qo'lda yozilgan SVG).
 
 ---
 
@@ -31,7 +26,7 @@ versiyasi. Xavfsizlik, hisob-kitob aniqligi va sozlanuvchanlik nuqtai nazaridan 
 
 ```
 src/
-├── shared/      Server va klient BIRGA ishlatadigan sof kod (test bilan qoplangan)
+├── shared/      Server va klient BIRGA ishlatadigan sof kod (97 ta test)
 │   ├── types.ts        Domen modeli
 │   ├── money.ts        Butun sonli pul arifmetikasi (minor birlik)
 │   ├── dates.ts        Vaqt mintaqasiga bog'liq bo'lmagan sana mantiqi
@@ -41,125 +36,143 @@ src/
 │   ├── validation.ts   Umumiy validatsiya qoidalari
 │   └── api.ts          Klient ↔ server shartnomasi (tipizatsiyalangan)
 │
-├── server/      Google Apps Script tomoni
-│   ├── main.ts         doGet / rpc / setup — kirish nuqtalari
-│   ├── router.ts       YAGONA RPC eshigi + ruxsat tekshiruvi
-│   ├── sheets.ts       Sheets ustidagi tipizatsiyalangan repozitoriy (+ LockService)
-│   ├── db.ts           Jadval sxemalari
-│   ├── migrate.ts      v1 → v2 ma'lumot ko'chirish
+├── db/          PostgreSQL (Drizzle ORM)
+│   ├── schema.ts       Jadvallar, indekslar, tashqi kalitlar
+│   ├── migrate.ts      Migratsiyalarni qo'llash
+│   └── seed.ts         Boshlang'ich katalog
+│
+├── server/      Faqat serverda ishlaydigan kod
+│   ├── rpc.ts          YAGONA API eshigi + ruxsat tekshiruvi jadvali
+│   ├── session.ts      httpOnly cookie sessiyalari
+│   ├── password.ts     scrypt xeshlash
 │   └── services/       auth, users, catalog, transactions, fx, config, audit
 │
-└── client/      Brauzer tomoni (framework'siz, tipizatsiyalangan)
-    ├── main.ts         Qobiq, navigatsiya, sessiya
-    ├── api.ts          Promise asosidagi RPC klienti
-    ├── dom.ts          XSS'dan himoyalangan DOM yordamchilari
-    ├── charts.ts       Qo'lda yozilgan SVG grafiklar
-    ├── store.ts        Holat (faqat token saqlanadi, rol/ruxsat emas)
-    └── views/          login, dashboard, transactions, settings
+├── app/         Next.js App Router
+│   ├── api/rpc/        POST /api/rpc — yagona endpoint
+│   ├── login/          Kirish va birinchi ishga tushirish
+│   └── (app)/          dashboard · yozuvlar · sozlamalar
+│
+└── components/  React komponentlari (ui, charts, providers)
 ```
 
-Ikkala tomon ham `shared/` dagi **bitta** implementatsiyadan foydalanadi, shuning uchun
-klientdagi balans serverdagi balansdan farq qilishi mumkin emas.
+Klient va server `shared/` dagi **bitta** implementatsiyadan foydalanadi —
+brauzerdagi hisob-kitob serverdagidan farq qilishi mumkin emas.
 
 ---
 
-## O'rnatish
+## Ishga tushirish (lokal)
 
 ### 1. Talablar
 
 - Node.js 20+
-- Google hisobi
-- [clasp](https://github.com/google/clasp): `npm i -g @google/clasp && clasp login`
+- PostgreSQL 14+ (lokal yoki bulutda — [Neon](https://neon.tech), [Supabase](https://supabase.com))
 
-### 2. Loyihani tayyorlash
+### 2. Sozlash
 
 ```bash
-git clone <repo-url> moliya-pro
+git clone https://github.com/ultrabekorci/moliya-pro-v2 moliya-pro
 cd moliya-pro
 npm install
-npm run check      # typecheck + lint + test + build
+
+cp .env.example .env.local
+# .env.local ichida DATABASE_URL ni to'ldiring
 ```
 
-### 3. Google Sheets va Apps Script
-
-1. Yangi Google Sheets hujjati yarating.
-2. **Kengaytmalar → Apps Script** ni oching.
-3. Script ID ni nusxalang (**Loyiha sozlamalari** sahifasida).
-4. `.clasp.json` yarating:
+### 3. Ma'lumotlar bazasi
 
 ```bash
-cp .clasp.json.example .clasp.json
-# scriptId ni to'ldiring
+npm run db:migrate     # jadvallarni yaratadi
+npm run db:seed        # boshlang'ich katalog (ixtiyoriy)
 ```
 
-### 4. Yuklash va ishga tushirish
+### 4. Ishga tushirish
 
 ```bash
-npm run push       # build + clasp push
+npm run dev
 ```
 
-So'ng Apps Script muharririda:
+`http://localhost:3000` ni oching — **birinchi administrator** yaratish oynasi
+ochiladi. Bu oyna faqat bazada birorta ham foydalanuvchi bo'lmaganda ko'rinadi.
 
-1. `setup` funksiyasini bir marta ishga tushiring — varaqlar va boshlang'ich katalog yaratiladi.
-2. `authorizeExternalRequests` ni ishga tushiring — valyuta kursi uchun internet ruxsati so'raladi.
-3. **Deploy → New deployment → Web app** (`Execute as: Me`, `Who has access: Anyone`).
-4. Chiqqan havolani oching — **birinchi administrator** yaratish oynasi ochiladi.
+---
 
-> Birinchi ishga tushirish oynasi faqat tizimda hech qanday foydalanuvchi
-> bo'lmaganda ko'rinadi. Deploydan so'ng darhol administrator yarating.
+## Vercel'ga deploy
 
-### 5. Ixtiyoriy: sessiyalarni tozalash
+Batafsil: [`docs/DEPLOY.md`](docs/DEPLOY.md). Qisqacha:
 
-Apps Script → **Triggers** → `purgeSessions` funksiyasiga kunlik trigger qo'shing.
+1. Neon yoki Supabase'da bepul PostgreSQL yarating, ulanish manzilini nusxalang.
+2. Vercel'da repozitoriyni import qiling.
+3. **Environment Variables** bo'limiga qo'shing:
+   - `DATABASE_URL` — bazaga ulanish manzili
+   - `APP_TIMEZONE` — masalan `Asia/Tashkent`
+4. Deploy tugagach migratsiyalarni bir marta qo'llang:
+   ```bash
+   DATABASE_URL='...' npm run db:migrate
+   ```
+5. Saytni oching va birinchi administratorni yarating.
+
+Bepul tarif kichik jamoa uchun yetarli; o'z domeningizni ulash ham bepul.
 
 ---
 
 ## Sozlash (kodni o'zgartirmasdan)
 
-Hamma narsa **Sozlamalar** bo'limidan boshqariladi:
+**Sozlamalar** bo'limidan boshqariladi:
 
-- **Firmalar** — nechta bo'lsa shuncha. Har biriga umumiy xarajatlarni taqsimlash qoidasi:
-  *daromadga proporsional*, *teng*, yoki *taqsimlanmasin*.
-- **Hisoblar** — Naqd, Uzcard, Humo, Bank, Dollar kassa… Har biri o'z valyutasida (UZS, USD, EUR…).
+- **Firmalar** — nechta bo'lsa shuncha. Har biriga umumiy xarajatlarni taqsimlash
+  qoidasi: *daromadga proporsional*, *teng*, yoki *taqsimlanmasin*.
+- **Hisoblar** (to'lov turlari) — Naqd, Uzcard, Humo, Bank, Dollar kassa…
+  har biri o'z valyutasida (UZS, USD, EUR…).
 - **Savdo nuqtalari** — firmaga biriktiriladi. `Daromadga kirmasin` bayrog'i bilan
   ichki kassa/direktor kabi nuqtalarni statistikadan chiqarish mumkin.
 - **Kategoriyalar** — kirim / chiqim / ikkalasi.
-- **Xodimlar** — 4 ta rol (administrator, menejer, operator, kuzatuvchi) va har bir
-  bo'lim bo'yicha aniq huquqlar matritsasi.
+- **Xodimlar** — 4 ta rol (administrator, menejer, operator, kuzatuvchi) va
+  har bir bo'lim bo'yicha aniq huquqlar jadvali.
 - **Umumiy** — hisobot valyutasi, sessiya muddati, maksimal summa, kurs manbasi.
 
 ---
 
-## v1 dan ma'lumot ko'chirish
+## Eski (Google Sheets) versiyadan ko'chirish
 
-Eski baza bilan bir xil Google Sheets hujjatida ishlayotgan bo'lsangiz:
-
-```
-Apps Script muharriri → migrateDryRun   (hech narsa yozmaydi, faqat hisobot beradi)
-Apps Script muharriri → migrateFromV1   (haqiqiy ko'chirish)
-```
-
-Tafsilotlar: [`docs/MIGRATION.md`](docs/MIGRATION.md).
-
----
-
-## Ishlab chiqish
+Google Apps Script asosidagi versiya `v2-apps-script` branchida saqlangan.
+Undagi ma'lumotni CSV orqali ko'chirish mumkin:
 
 ```bash
-npm run typecheck    # TypeScript tekshiruvi
-npm run lint         # ESLint
-npm run test         # Vitest
-npm run test:watch   # kuzatuv rejimida
-npm run coverage     # qamrov hisoboti
-npm run build        # dist/ ni yig'ish
-npm run check        # hammasi birga
-npm run push         # build + clasp push
+# Google Sheets → Fayl → Yuklab olish → CSV (har bir varaq alohida)
+npm run import:v1 -- --data data.csv --transactions kirim-chiqim.csv --dry-run
+npm run import:v1 -- --data data.csv --transactions kirim-chiqim.csv --users users.csv
 ```
 
-Ma'lumotlar bazasi strukturasi: [`docs/SCHEMA.md`](docs/SCHEMA.md).
-Xavfsizlik yechimlari: [`docs/SECURITY.md`](docs/SECURITY.md).
+`--dry-run` hech narsa yozmaydi, faqat hisobot beradi. Batafsil:
+[`docs/MIGRATION.md`](docs/MIGRATION.md).
 
 ---
+
+## Buyruqlar
+
+```bash
+npm run dev          # ishlab chiqish serveri
+npm run build        # ishlab chiqarish uchun yig'ish
+npm run start        # yig'ilgan versiyani ishga tushirish
+npm run typecheck    # TypeScript tekshiruvi
+npm run lint         # ESLint
+npm run test         # Vitest (97 ta test)
+npm run coverage     # qamrov hisoboti
+npm run check        # typecheck + lint + test
+npm run db:generate  # sxema o'zgarishidan migratsiya yaratish
+npm run db:migrate   # migratsiyalarni qo'llash
+npm run db:studio    # bazani brauzerda ko'rish
+npm run import:v1    # eski versiyadan ma'lumot ko'chirish
+```
+
+---
+
+## Hujjatlar
+
+- [`docs/SCHEMA.md`](docs/SCHEMA.md) — ma'lumotlar bazasi strukturasi
+- [`docs/SECURITY.md`](docs/SECURITY.md) — xavfsizlik yechimlari
+- [`docs/DEPLOY.md`](docs/DEPLOY.md) — Vercel'ga deploy
+- [`docs/MIGRATION.md`](docs/MIGRATION.md) — eski versiyadan ko'chirish
 
 ## Litsenziya
 

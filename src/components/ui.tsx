@@ -1,0 +1,436 @@
+'use client';
+
+/**
+ * Umumiy UI komponentlari. Tashqi komponent kutubxonasi ishlatilmaydi —
+ * ilova hech qanday CDN yoki og'ir bog'liqlikka tayanmaydi.
+ *
+ * React JSX matnni avtomatik ekranlaydi, shuning uchun foydalanuvchi kiritgan
+ * izoh/nom hech qachon HTML sifatida talqin qilinmaydi (XSS yopiq).
+ */
+
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import type { ChangeEvent, FormEvent, ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+
+// ---------------------------------------------------------------------------
+// Tugmalar va maydonlar
+// ---------------------------------------------------------------------------
+
+export function Button({
+  children,
+  variant = 'ghost',
+  size = 'normal',
+  type = 'button',
+  disabled,
+  busy,
+  onClick,
+  block,
+  title,
+  form,
+}: {
+  children: ReactNode;
+  variant?: 'primary' | 'ghost' | 'danger';
+  size?: 'normal' | 'small';
+  type?: 'button' | 'submit';
+  disabled?: boolean;
+  busy?: boolean;
+  onClick?: () => void;
+  block?: boolean;
+  title?: string;
+  /** Modal pastidagi tugma forma tashqarisida bo'lsa — shu forma `id` si. */
+  form?: string;
+}) {
+  const classes = [
+    'button',
+    `button--${variant}`,
+    size === 'small' ? 'button--small' : '',
+    block ? 'button--block' : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+
+  return (
+    <button
+      className={classes}
+      type={type}
+      form={form}
+      disabled={disabled || busy}
+      onClick={onClick}
+      title={title}
+    >
+      {busy ? '…' : children}
+    </button>
+  );
+}
+
+export function IconButton({
+  label,
+  icon,
+  onClick,
+  danger,
+}: {
+  label: string;
+  icon: string;
+  onClick: () => void;
+  danger?: boolean;
+}) {
+  return (
+    <button
+      className={`icon-button${danger ? ' icon-button--danger' : ''}`}
+      type="button"
+      onClick={onClick}
+      title={label}
+      aria-label={label}
+    >
+      {icon}
+    </button>
+  );
+}
+
+export function Field({
+  label,
+  hint,
+  error,
+  children,
+}: {
+  label: string;
+  hint?: string;
+  error?: string;
+  children: (id: string) => ReactNode;
+}) {
+  const id = useId();
+  return (
+    <label className={`field${error ? ' field--invalid' : ''}`} htmlFor={id}>
+      <span className="field__label">{label}</span>
+      {children(id)}
+      {error ? <span className="field__error">{error}</span> : hint ? <span className="field__hint">{hint}</span> : null}
+    </label>
+  );
+}
+
+export interface SelectOption {
+  value: string;
+  label: string;
+}
+
+export function Select({
+  id,
+  value,
+  options,
+  onChange,
+  placeholder,
+  compact,
+  disabled,
+  name,
+}: {
+  id?: string;
+  value: string;
+  options: readonly SelectOption[];
+  onChange: (value: string) => void;
+  placeholder?: string;
+  compact?: boolean;
+  disabled?: boolean;
+  name?: string;
+}) {
+  return (
+    <select
+      id={id}
+      name={name}
+      className={`input${compact ? ' input--compact' : ''}`}
+      value={value}
+      disabled={disabled}
+      onChange={(event: ChangeEvent<HTMLSelectElement>) => onChange(event.target.value)}
+    >
+      {placeholder !== undefined ? <option value="">{placeholder}</option> : null}
+      {options.map((option) => (
+        <option key={option.value} value={option.value}>
+          {option.label}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+export function Checkbox({
+  label,
+  checked,
+  onChange,
+  disabled,
+}: {
+  label: string;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+  disabled?: boolean;
+}) {
+  return (
+    <label className="checkbox">
+      <input
+        type="checkbox"
+        checked={checked}
+        disabled={disabled}
+        onChange={(event) => onChange(event.target.checked)}
+      />
+      <span>{label}</span>
+    </label>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Kartalar, jadval, holatlar
+// ---------------------------------------------------------------------------
+
+export function Card({
+  title,
+  actions,
+  children,
+}: {
+  title: string;
+  actions?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <section className="card">
+      <div className="card__header">
+        <h2 className="card__title">{title}</h2>
+        {actions ? <div className="card__actions">{actions}</div> : null}
+      </div>
+      <div className="card__body">{children}</div>
+    </section>
+  );
+}
+
+export interface Column<T> {
+  header: string;
+  align?: 'left' | 'right' | 'center';
+  width?: string;
+  render(row: T): ReactNode;
+}
+
+export function DataTable<T>({
+  columns,
+  rows,
+  rowKey,
+  empty,
+}: {
+  columns: ReadonlyArray<Column<T>>;
+  rows: readonly T[];
+  rowKey(row: T, index: number): string;
+  empty: ReactNode;
+}) {
+  if (rows.length === 0) return <>{empty}</>;
+
+  return (
+    <div className="table-wrap">
+      <table className="table">
+        <thead>
+          <tr>
+            {columns.map((column, index) => (
+              <th
+                key={index}
+                className={column.align ? `align-${column.align}` : undefined}
+                style={column.width ? { width: column.width } : undefined}
+              >
+                {column.header}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row, rowIndex) => (
+            <tr key={rowKey(row, rowIndex)}>
+              {columns.map((column, index) => (
+                <td key={index} className={column.align ? `align-${column.align}` : undefined}>
+                  {column.render(row)}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+export function EmptyState({ title, hint }: { title: string; hint?: string }) {
+  return (
+    <div className="empty">
+      <p className="empty__title">{title}</p>
+      {hint ? <p className="empty__hint">{hint}</p> : null}
+    </div>
+  );
+}
+
+export function Spinner({ label = 'Yuklanmoqda…' }: { label?: string }) {
+  return (
+    <div className="loading">
+      <span className="loading__spinner" />
+      <span>{label}</span>
+    </div>
+  );
+}
+
+export function Badge({ ok, children }: { ok: boolean; children: ReactNode }) {
+  return <span className={`badge ${ok ? 'badge--ok' : 'badge--muted'}`}>{children}</span>;
+}
+
+export function Pager({
+  offset,
+  limit,
+  total,
+  onChange,
+}: {
+  offset: number;
+  limit: number;
+  total: number;
+  onChange: (offset: number) => void;
+}) {
+  if (total <= limit) return null;
+  const from = offset + 1;
+  const to = Math.min(offset + limit, total);
+
+  return (
+    <div className="pager">
+      <Button disabled={offset === 0} onClick={() => onChange(Math.max(0, offset - limit))}>
+        ← Oldingi
+      </Button>
+      <span className="pager__info">
+        {from}–{to} / {total}
+      </span>
+      <Button disabled={to >= total} onClick={() => onChange(offset + limit)}>
+        Keyingi →
+      </Button>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Modal
+// ---------------------------------------------------------------------------
+
+export function Modal({
+  title,
+  onClose,
+  children,
+  footer,
+  wide,
+}: {
+  title: string;
+  onClose: () => void;
+  children: ReactNode;
+  footer?: ReactNode;
+  wide?: boolean;
+}) {
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') onClose();
+    };
+    document.addEventListener('keydown', onKeyDown);
+    document.body.classList.add('modal-open');
+    return () => {
+      document.removeEventListener('keydown', onKeyDown);
+      document.body.classList.remove('modal-open');
+    };
+  }, [onClose]);
+
+  if (!mounted) return null;
+
+  return createPortal(
+    <div
+      className="modal-backdrop"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
+      <div className={`modal${wide ? ' modal--wide' : ''}`} role="dialog" aria-modal="true" aria-label={title}>
+        <div className="modal__header">
+          <h2 className="modal__title">{title}</h2>
+          <IconButton label="Yopish" icon="✕" onClick={onClose} />
+        </div>
+        <div className="modal__body">{children}</div>
+        {footer ? <div className="modal__footer">{footer}</div> : null}
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
+export function ConfirmDialog({
+  title,
+  message,
+  confirmText = 'Ha',
+  danger,
+  onConfirm,
+  onCancel,
+}: {
+  title: string;
+  message: string;
+  confirmText?: string;
+  danger?: boolean;
+  onConfirm: () => void;
+  onCancel: () => void;
+}) {
+  return (
+    <Modal
+      title={title}
+      onClose={onCancel}
+      footer={
+        <>
+          <Button onClick={onCancel}>Bekor qilish</Button>
+          <Button variant={danger ? 'danger' : 'primary'} onClick={onConfirm}>
+            {confirmText}
+          </Button>
+        </>
+      }
+    >
+      <p className="modal__message">{message}</p>
+    </Modal>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Forma yordamchisi
+// ---------------------------------------------------------------------------
+
+export interface FormState {
+  busy: boolean;
+  error: string;
+  field: string | null;
+}
+
+export function useFormSubmit(action: () => Promise<void>) {
+  const [state, setState] = useState<FormState>({ busy: false, error: '', field: null });
+
+  const submit = useCallback(
+    async (event: FormEvent) => {
+      event.preventDefault();
+      setState({ busy: true, error: '', field: null });
+      try {
+        await action();
+        setState({ busy: false, error: '', field: null });
+      } catch (error) {
+        const { errorMessage, errorField } = await import('@/lib/api');
+        setState({ busy: false, error: errorMessage(error), field: errorField(error) });
+      }
+    },
+    [action],
+  );
+
+  return { ...state, submit, setError: (message: string) => setState({ busy: false, error: message, field: null }) };
+}
+
+export function FormError({ message }: { message: string }) {
+  if (!message) return null;
+  return <p className="form-error">{message}</p>;
+}
+
+/** Fokusni birinchi maydonga qo'yadi. */
+export function useAutoFocus<T extends HTMLElement>() {
+  const ref = useRef<T>(null);
+  useEffect(() => {
+    ref.current?.focus();
+  }, []);
+  return ref;
+}

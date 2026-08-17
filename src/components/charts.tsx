@@ -1,0 +1,284 @@
+'use client';
+
+/**
+ * Grafiklar — qo'lda yozilgan SVG. Chart.js yoki boshqa kutubxona yo'q:
+ * paket hajmi kichik qoladi va sahifa tashqi skript yuklamaydi.
+ *
+ * Ranglar `globals.css` dagi CSS o'zgaruvchilaridan olinadi (yorug'/qorong'i
+ * rejim uchun alohida tanlangan qadamlar), shuning uchun bu yerda hex kod yo'q.
+ * Ikki qatorli grafikda legenda majburiy — rang yagona ajratuvchi belgi
+ * bo'lib qolmasligi kerak.
+ */
+
+import { useState } from 'react';
+import { formatHuman, formatShort } from '@/shared/dates';
+import { formatMinor } from '@/shared/money';
+import type { NamedTotal, TrendPoint } from '@/shared/types';
+
+const GAP = 2;
+const SIZE = { width: 720, height: 260 };
+const PADDING = { top: 12, right: 8, bottom: 28, left: 60 };
+const PLOT_WIDTH = SIZE.width - PADDING.left - PADDING.right;
+const PLOT_HEIGHT = SIZE.height - PADDING.top - PADDING.bottom;
+
+function niceCeil(value: number): number {
+  if (value <= 0) return 1;
+  const magnitude = Math.pow(10, Math.floor(Math.log10(value)));
+  const normalized = value / magnitude;
+  const step = normalized <= 1 ? 1 : normalized <= 2 ? 2 : normalized <= 5 ? 5 : 10;
+  return step * magnitude;
+}
+
+function compact(minor: number, currency: string): string {
+  const abs = Math.abs(minor);
+  const units = [
+    { limit: 1e11, suffix: ' mlrd', divisor: 1e11 },
+    { limit: 1e8, suffix: ' mln', divisor: 1e8 },
+    { limit: 1e5, suffix: ' ming', divisor: 1e5 },
+  ];
+  for (const unit of units) {
+    if (abs >= unit.limit) {
+      const value = minor / unit.divisor;
+      return `${value.toFixed(value >= 10 ? 0 : 1).replace('.', ',')}${unit.suffix}`;
+    }
+  }
+  return formatMinor(minor, currency, { maxDecimals: 0 });
+}
+
+/** Ustun uchi 4px radius bilan yumaloqlangan, asos esa tekis. */
+function barPath(x: number, y: number, width: number, height: number, radius = 4): string {
+  const r = Math.max(0, Math.min(radius, width / 2, height));
+  return [
+    `M ${x} ${y + height}`,
+    `L ${x} ${y + r}`,
+    `Q ${x} ${y} ${x + r} ${y}`,
+    `L ${x + width - r} ${y}`,
+    `Q ${x + width} ${y} ${x + width} ${y + r}`,
+    `L ${x + width} ${y + height}`,
+    'Z',
+  ].join(' ');
+}
+
+export function TrendChart({
+  points,
+  currency,
+  incomeLabel = 'Kirim',
+  expenseLabel = 'Chiqim',
+}: {
+  points: readonly TrendPoint[];
+  currency: string;
+  incomeLabel?: string;
+  expenseLabel?: string;
+}) {
+  const [hovered, setHovered] = useState<number | null>(null);
+
+  if (points.length === 0) {
+    return <p className="viz__empty">Bu davr uchun ma’lumot yo‘q</p>;
+  }
+
+  const maxValue = niceCeil(
+    points.reduce((max, point) => Math.max(max, point.incomeMinor, point.expenseMinor), 0),
+  );
+  const scale = (value: number): number => (value / maxValue) * PLOT_HEIGHT;
+  const slotWidth = PLOT_WIDTH / points.length;
+  const barWidth = Math.max(3, Math.min(18, slotWidth / 2 - GAP));
+  const labelEvery = Math.ceil(points.length / 12);
+  const active = hovered !== null ? points[hovered] : null;
+
+  return (
+    <div className="viz">
+      <div className="viz-legend">
+        <span className="viz-legend__item">
+          <span className="viz-legend__swatch viz-legend__swatch--income" />
+          <span>{incomeLabel}</span>
+        </span>
+        <span className="viz-legend__item">
+          <span className="viz-legend__swatch viz-legend__swatch--expense" />
+          <span>{expenseLabel}</span>
+        </span>
+      </div>
+
+      <svg
+        className="viz-svg"
+        viewBox={`0 0 ${SIZE.width} ${SIZE.height}`}
+        preserveAspectRatio="none"
+        role="img"
+        aria-label={`${incomeLabel} va ${expenseLabel} dinamikasi`}
+      >
+        {Array.from({ length: 5 }, (_, i) => {
+          const value = (maxValue / 4) * i;
+          const y = PADDING.top + PLOT_HEIGHT - scale(value);
+          return (
+            <g key={i}>
+              <line className="viz-grid" x1={PADDING.left} x2={SIZE.width - PADDING.right} y1={y} y2={y} />
+              <text className="viz-axis-label" x={PADDING.left - 8} y={y + 4} textAnchor="end">
+                {compact(value, currency)}
+              </text>
+            </g>
+          );
+        })}
+
+        {points.map((point, index) => {
+          const slotStart = PADDING.left + slotWidth * index;
+          const center = slotStart + slotWidth / 2;
+          const incomeHeight = point.incomeMinor > 0 ? Math.max(scale(point.incomeMinor), 2) : 0;
+          const expenseHeight = point.expenseMinor > 0 ? Math.max(scale(point.expenseMinor), 2) : 0;
+
+          return (
+            <g key={point.key}>
+              {incomeHeight > 0 ? (
+                <path
+                  className="viz-bar viz-bar--income"
+                  d={barPath(
+                    center - barWidth - GAP / 2,
+                    PADDING.top + PLOT_HEIGHT - incomeHeight,
+                    barWidth,
+                    incomeHeight,
+                  )}
+                />
+              ) : null}
+              {expenseHeight > 0 ? (
+                <path
+                  className="viz-bar viz-bar--expense"
+                  d={barPath(center + GAP / 2, PADDING.top + PLOT_HEIGHT - expenseHeight, barWidth, expenseHeight)}
+                />
+              ) : null}
+
+              {/* Ko'rsatkichdan kengroq "sezgir" maydon */}
+              <rect
+                className="viz-hit"
+                x={slotStart}
+                y={PADDING.top}
+                width={slotWidth}
+                height={PLOT_HEIGHT}
+                onMouseEnter={() => setHovered(index)}
+                onMouseLeave={() => setHovered(null)}
+              />
+
+              {index % labelEvery === 0 || index === points.length - 1 ? (
+                <text className="viz-axis-label" x={center} y={SIZE.height - 8} textAnchor="middle">
+                  {formatShort(point.key)}
+                </text>
+              ) : null}
+            </g>
+          );
+        })}
+      </svg>
+
+      {active ? (
+        <div className="viz-tooltip" role="tooltip">
+          <div className="viz-tooltip__title">{formatHuman(active.key)}</div>
+          <div className="viz-tooltip__row">
+            <span className="viz-legend__swatch viz-legend__swatch--income" />
+            <span>{incomeLabel}: </span>
+            <strong>{formatMinor(active.incomeMinor, currency, { maxDecimals: 0 })}</strong>
+          </div>
+          <div className="viz-tooltip__row">
+            <span className="viz-legend__swatch viz-legend__swatch--expense" />
+            <span>{expenseLabel}: </span>
+            <strong>{formatMinor(active.expenseMinor, currency, { maxDecimals: 0 })}</strong>
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+export function BarList({
+  items,
+  currency,
+  limit = 8,
+  emptyText = 'Ma’lumot yo‘q',
+}: {
+  items: readonly NamedTotal[];
+  currency: string;
+  limit?: number;
+  emptyText?: string;
+}) {
+  if (items.length === 0) return <p className="viz__empty">{emptyText}</p>;
+
+  const visible = items.slice(0, limit);
+  const rest = items.slice(limit);
+
+  // Ortiqcha qatorlar yangi ranglarga bo'linmaydi — «Boshqalar» ga yig'iladi.
+  const rows =
+    rest.length > 0
+      ? [
+          ...visible,
+          {
+            id: '__other__',
+            name: `Boshqalar (${rest.length})`,
+            totalMinor: rest.reduce((sum, item) => sum + item.totalMinor, 0),
+          },
+        ]
+      : visible;
+
+  const max = rows.reduce((value, item) => Math.max(value, Math.abs(item.totalMinor)), 0) || 1;
+
+  return (
+    <div className="viz-barlist">
+      {rows.map((item) => (
+        <div className="barlist__row" key={item.id}>
+          <div className="barlist__head">
+            <span className="barlist__name" title={item.name}>
+              {item.name}
+            </span>
+            <span className="barlist__value">{formatMinor(item.totalMinor, currency, { maxDecimals: 0 })}</span>
+          </div>
+          <div className="barlist__track">
+            <div
+              className="barlist__fill"
+              style={{ width: `${Math.max((Math.abs(item.totalMinor) / max) * 100, 1)}%` }}
+            />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function StatTile({
+  label,
+  valueMinor,
+  currency,
+  text,
+  deltaPercent,
+  inverse,
+  hint,
+}: {
+  label: string;
+  valueMinor?: number;
+  currency?: string;
+  text?: string;
+  deltaPercent?: number | null;
+  inverse?: boolean;
+  hint?: string;
+}) {
+  const value = text ?? formatMinor(valueMinor ?? 0, currency ?? 'UZS', { maxDecimals: 0 });
+
+  let delta: ReactNodeLike = null;
+  if (deltaPercent !== undefined && deltaPercent !== null) {
+    const rounded = Math.round(deltaPercent * 10) / 10;
+    const good = inverse ? rounded <= 0 : rounded >= 0;
+    const arrow = rounded > 0 ? '▲' : rounded < 0 ? '▼' : '■';
+    delta = (
+      <span
+        className={`stat__delta ${good ? 'stat__delta--good' : 'stat__delta--bad'}`}
+        title="Oldingi davrga nisbatan"
+      >
+        {arrow} {Math.abs(rounded).toFixed(1).replace('.', ',')}%
+      </span>
+    );
+  }
+
+  return (
+    <div className="stat">
+      <span className="stat__label">{label}</span>
+      <strong className="stat__value">{value}</strong>
+      {delta}
+      {hint ? <span className="stat__hint">{hint}</span> : null}
+    </div>
+  );
+}
+
+type ReactNodeLike = React.ReactElement | null;

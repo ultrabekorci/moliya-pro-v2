@@ -12,7 +12,7 @@ import {
   shouldGroupMonthly,
   startOfMonth,
   toIsoDate,
-} from '../src/shared/dates.js';
+} from '../src/shared/dates';
 
 describe('isIsoDate', () => {
   it('haqiqiy sanalarni qabul qiladi', () => {

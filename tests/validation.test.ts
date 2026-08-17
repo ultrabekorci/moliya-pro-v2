@@ -7,8 +7,8 @@ import {
   requireIsoDate,
   requirePassword,
   requireString,
-} from '../src/shared/validation.js';
-import { AppError } from '../src/shared/api.js';
+} from '../src/shared/validation';
+import { AppError } from '../src/shared/api';
 
 describe('normalizeLogin', () => {
   it('registrni tenglashtiradi', () => {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { allocateSharedExpense, computeDashboard, firmOf, growthPercent } from '../src/shared/stats.js';
-import type { StatsContext } from '../src/shared/stats.js';
-import type { Account, Category, Firm, Point, Transaction } from '../src/shared/types.js';
+import { allocateSharedExpense, computeDashboard, firmOf, growthPercent } from '../src/shared/stats';
+import type { StatsContext } from '../src/shared/stats';
+import type { Account, Category, Firm, Point, Transaction } from '../src/shared/types';
 
 const firmA: Firm = { id: 'f1', name: 'Firma A', active: true, expenseAllocation: 'proRataIncome', sortOrder: 1 };
 const firmB: Firm = { id: 'f2', name: 'Firma B', active: true, expenseAllocation: 'proRataIncome', sortOrder: 2 };

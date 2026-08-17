@@ -9,8 +9,8 @@
  *   - umumiy xarajatlarni taqsimlash usuli `AppConfig.sharedExpenseAllocation` orqali.
  */
 
-import { allocateMinor } from './money.js';
-import { shouldGroupMonthly, trendKey } from './dates.js';
+import { allocateMinor } from './money';
+import { shouldGroupMonthly, trendKey } from './dates';
 import type {
   Account,
   Category,
@@ -24,7 +24,7 @@ import type {
   Point,
   Transaction,
   TrendPoint,
-} from './types.js';
+} from './types';
 
 export interface StatsContext {
   firms: readonly Firm[];

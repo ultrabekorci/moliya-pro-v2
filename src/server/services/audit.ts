@@ -1,52 +1,70 @@
 /**
- * Amallar tarixi. Moliyaviy tizimda "kim, qachon, nimani o'zgartirdi" savoliga
- * javob bo'lishi shart — v1 da bunday jurnal umuman yo'q edi.
+ * Amallar tarixi: kim, qachon, nimani o'zgartirdi.
  */
 
-import { auditTable } from '../db.js';
-import { newId } from '../sheets.js';
-import type { AuditEntry, Page } from '../../shared/types.js';
-import type { StoredUser } from '../db.js';
-import { normalizePaging } from '../../shared/validation.js';
+import { desc, sql } from 'drizzle-orm';
+import { db } from '@/db';
+import type { Tx } from '@/db';
+import { auditLog } from '@/db/schema';
+import type { AuditEntry, Page } from '@/shared/types';
+import { normalizePaging } from '@/shared/validation';
 
 const MAX_DETAILS_LENGTH = 900;
 
-export function record(
-  user: Pick<StoredUser, 'id' | 'login'>,
+export interface Actor {
+  id: string;
+  login: string;
+}
+
+function stringify(details: unknown): string {
+  if (details === null || details === undefined) return '';
+  if (typeof details === 'string') return details.slice(0, MAX_DETAILS_LENGTH);
+  try {
+    return JSON.stringify(details).slice(0, MAX_DETAILS_LENGTH);
+  } catch {
+    return String(details).slice(0, MAX_DETAILS_LENGTH);
+  }
+}
+
+export async function record(
+  actor: Actor,
   action: string,
   entity: string,
   entityId: string,
   details: unknown = null,
-): void {
-  let text = '';
-  if (typeof details === 'string') text = details;
-  else if (details !== null && details !== undefined) {
-    try {
-      text = JSON.stringify(details);
-    } catch {
-      text = String(details);
-    }
-  }
-  if (text.length > MAX_DETAILS_LENGTH) text = `${text.slice(0, MAX_DETAILS_LENGTH)}…`;
-
-  auditTable.insert({
-    id: newId(),
-    at: new Date().toISOString(),
-    userId: user.id,
-    userLogin: user.login,
+  tx?: Tx,
+): Promise<void> {
+  const executor = tx ?? db;
+  await executor.insert(auditLog).values({
+    userId: actor.id,
+    userLogin: actor.login,
     action,
     entity,
     entityId,
-    details: text,
+    details: stringify(details),
   });
 }
 
-export function list(offset: unknown, limit: unknown): Page<AuditEntry> {
+export async function list(offset: unknown, limit: unknown): Promise<Page<AuditEntry>> {
   const paging = normalizePaging(offset, limit);
-  const all = auditTable.all().slice().sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
+
+  const [rows, counted] = await Promise.all([
+    db.select().from(auditLog).orderBy(desc(auditLog.at)).limit(paging.limit).offset(paging.offset),
+    db.select({ total: sql<number>`count(*)::int` }).from(auditLog),
+  ]);
+
   return {
-    items: all.slice(paging.offset, paging.offset + paging.limit),
-    total: all.length,
+    items: rows.map((row) => ({
+      id: row.id,
+      at: row.at.toISOString(),
+      userId: row.userId ?? '',
+      userLogin: row.userLogin,
+      action: row.action,
+      entity: row.entity,
+      entityId: row.entityId,
+      details: row.details,
+    })),
+    total: counted[0]?.total ?? 0,
     offset: paging.offset,
     limit: paging.limit,
   };

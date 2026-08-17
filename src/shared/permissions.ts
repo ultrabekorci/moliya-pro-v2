@@ -6,8 +6,8 @@
  * teskari edi va huquqlar yuklanmaganda foydalanuvchiga admin huquqini berardi.
  */
 
-import { ACTIONS, RESOURCES } from './types.js';
-import type { Action, Permissions, Resource, Role } from './types.js';
+import { ACTIONS, RESOURCES } from './types';
+import type { Action, Permissions, Resource, Role } from './types';
 
 export function isResource(value: unknown): value is Resource {
   return typeof value === 'string' && (RESOURCES as readonly string[]).includes(value);
@@ -58,14 +58,30 @@ export function mergePermissions(base: Permissions, override: Permissions): Perm
   return result;
 }
 
+export function isEmptyPermissions(permissions: Permissions | null | undefined): boolean {
+  if (!permissions) return true;
+  for (const resource of RESOURCES) {
+    const entry = permissions[resource];
+    if (entry && Object.values(entry).some((allowed) => allowed === true)) return false;
+  }
+  return true;
+}
+
 /**
- * Foydalanuvchining haqiqiy ruxsatlari: rol standarti + shaxsiy sozlamalar.
+ * Foydalanuvchining haqiqiy ruxsatlari.
+ *
+ * Qoida ataylab sodda: agar foydalanuvchiga SHAXSIY ruxsatlar berilgan bo'lsa,
+ * ular to'liq to'plam bo'lib xizmat qiladi — rol standarti ustiga QO'SHILMAYDI.
+ * Aks holda "Xodimlar" oynasidagi belgilash jadvali rol bergan huquqni olib
+ * tashlay olmasdi va admin ko'rgan narsa haqiqatga mos kelmasdi.
+ *
+ * Shaxsiy ruxsatlar bo'sh bo'lsa — rol standarti ishlaydi.
  * `admin` roli har doim to'liq huquqqa ega (o'zini qulflab qo'yishning oldi olinadi).
  */
 export function effectivePermissions(role: Role, overrides: Permissions | null | undefined): Permissions {
   if (role === 'admin') return ROLE_DEFAULTS.admin;
-  const base = ROLE_DEFAULTS[role] ?? {};
-  return mergePermissions(base, overrides ?? {});
+  if (isEmptyPermissions(overrides)) return ROLE_DEFAULTS[role] ?? {};
+  return sanitizePermissions(overrides);
 }
 
 /** Yagona tekshiruv nuqtasi. Server ham, klient ham shu funksiyani chaqiradi. */

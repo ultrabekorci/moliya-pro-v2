@@ -7,7 +7,7 @@
  * vaqt mintaqasiga bog'liq chegara xatolari shu bilan yopiladi.
  */
 
-import type { DateRange, IsoDate, IsoTimestamp } from './types.js';
+import type { DateRange, IsoDate, IsoTimestamp } from './types';
 
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 

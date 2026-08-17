@@ -6,10 +6,10 @@
  * foydalanuvchiga tezroq xabar berish uchun ishlatadi.
  */
 
-import { isIsoDate } from './dates.js';
-import { validationError } from './api.js';
-import type { CurrencyCode, Role, TransactionKind, UserStatus } from './types.js';
-import { ROLES, TRANSACTION_KINDS, USER_STATUSES } from './types.js';
+import { isIsoDate } from './dates';
+import { validationError } from './api';
+import type { CurrencyCode, Role, TransactionKind, UserStatus } from './types';
+import { ROLES, TRANSACTION_KINDS, USER_STATUSES } from './types';
 
 export const LIMITS = {
   loginMin: 3,

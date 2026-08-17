@@ -6,7 +6,7 @@ import {
   minorToMajor,
   parseAmountToMinor,
   sumMinor,
-} from '../src/shared/money.js';
+} from '../src/shared/money';
 
 describe('parseAmountToMinor', () => {
   it('oddiy sonlarni minor birlikka aylantiradi', () => {

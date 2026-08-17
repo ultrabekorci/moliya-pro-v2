@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { computeBalances, totalInBase, validateTransferShape } from '../src/shared/balance.js';
-import type { Account, Transaction } from '../src/shared/types.js';
+import { combineBalances, computeBalances, totalInBase, validateTransferShape } from '../src/shared/balance';
+import type { Account, Transaction } from '../src/shared/types';
 
 function account(id: string, name: string, currency = 'UZS', sortOrder = 0): Account {
   return { id, name, currency, active: true, showInBalance: true, sortOrder };
@@ -182,5 +182,46 @@ describe('validateTransferShape', () => {
 
   it('to‘g‘ri o‘tkazmada null qaytaradi', () => {
     expect(validateTransferShape({ kind: 'transfer', accountId: 'a', counterAccountId: 'b' })).toBeNull();
+  });
+});
+
+describe('combineBalances — oldindan yig‘ilgan harakatlar', () => {
+  it('SQL yig‘indisidan kelgan harakatlarni to‘g‘ri qo‘shadi', () => {
+    // Ma'lumotlar bazasi GROUP BY natijasi aynan shu ko'rinishda keladi.
+    const accounts = [account('cash', 'Naqd'), account('bank', 'Bank')];
+    const balances = combineBalances(
+      accounts,
+      [
+        { accountId: 'cash', kind: 'income', amountMinor: 500_000 },
+        { accountId: 'cash', kind: 'expense', amountMinor: 120_000 },
+        {
+          accountId: 'cash',
+          kind: 'transfer',
+          amountMinor: 80_000,
+          counterAccountId: null,
+          counterAmountMinor: null,
+        },
+        {
+          accountId: 'bank',
+          kind: 'transfer',
+          amountMinor: 0,
+          counterAccountId: 'bank',
+          counterAmountMinor: 80_000,
+        },
+      ],
+      options,
+    );
+
+    expect(balances.find((b) => b.accountId === 'cash')?.balanceMinor).toBe(300_000);
+    expect(balances.find((b) => b.accountId === 'bank')?.balanceMinor).toBe(80_000);
+  });
+
+  it('noma’lum hisobga tegishli harakatni e’tiborsiz qoldiradi', () => {
+    const balances = combineBalances(
+      [account('cash', 'Naqd')],
+      [{ accountId: 'yoq', kind: 'income', amountMinor: 999 }],
+      options,
+    );
+    expect(balances[0]?.balanceMinor).toBe(0);
   });
 });

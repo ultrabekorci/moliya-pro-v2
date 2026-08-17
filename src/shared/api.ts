@@ -27,10 +27,10 @@ import type {
   TransactionFilter,
   TransactionKind,
   UserStatus,
-} from './types.js';
+} from './types';
 
 export interface SessionInfo {
-  token: string;
+  /** Sessiya tugash vaqti (ISO 8601). Tokenning o'zi httpOnly cookie'da. */
   expiresAt: string;
   user: PublicUser;
   permissions: Permissions;
@@ -205,10 +205,13 @@ export type ApiMethod = keyof ApiContract;
 export type ApiParams<M extends ApiMethod> = ApiContract[M]['params'];
 export type ApiResult<M extends ApiMethod> = ApiContract[M]['result'];
 
+/**
+ * So'rovda token YO'Q: u `httpOnly` cookie'da yuriydi, ya'ni JavaScript uni
+ * o'qiy olmaydi va XSS orqali o'g'irlab bo'lmaydi.
+ */
 export interface RpcRequest<M extends ApiMethod = ApiMethod> {
   method: M;
   params: ApiParams<M>;
-  token: string | null;
 }
 
 export type RpcResponse<M extends ApiMethod = ApiMethod> =

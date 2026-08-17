@@ -1,23 +1,28 @@
 /**
  * Tranzaksiyalar xizmati — tizimning yuragi.
  *
- * v1 dagi eng og'ir xatolar shu yerda yopilgan:
- *  - Summa hisobning O'Z valyutasida saqlanadi. Dollar chiqimini tahrirlaganda
- *    u qayta kursga ko'paytirilmaydi va izohga «(Aslida: ...)» qo'shilmaydi.
- *  - `batchId` — `Date.now()` emas, UUID. Ikki foydalanuvchi bir vaqtda saqlasa
- *    ham identifikatorlar to'qnashmaydi va begona yozuv o'chib ketmaydi.
- *  - Barcha yozish amallari `LockService` ostida va bitta guruh atomik yangilanadi.
- *  - O'chirish — yumshoq (`deletedAt`), tarix yo'qolmaydi.
- *  - Ro'yxat serverda filtrlanadi va sahifalanadi (butun jadval klientga tashlanmaydi).
+ * Muhim yechimlar:
+ *  - Summa hisobning O'Z valyutasida saqlanadi; hisobot valyutasidagi
+ *    ekvivalent alohida maydonda. Yozuvni tahrirlaganda qayta konvertatsiya
+ *    qilinmaydi.
+ *  - Guruhni tahrirlash bitta ma'lumotlar bazasi tranzaksiyasida bajariladi:
+ *    eskisi yumshoq o'chiriladi, yangisi qo'shiladi — oraliq holat ko'rinmaydi.
+ *  - Ro'yxat va balans SQL darajasida hisoblanadi: butun jadval xotiraga
+ *    yuklanmaydi.
  */
 
-import { AppError, validationError } from '../../shared/api.js';
+import { and, desc, eq, gte, ilike, inArray, isNull, lte, or, sql } from 'drizzle-orm';
+import type { SQL } from 'drizzle-orm';
+import { db, transactional } from '@/db';
+import { accounts, categories, points, transactions } from '@/db/schema';
+import type { TransactionRow } from '@/db/schema';
+import { AppError, validationError } from '@/shared/api';
 import type {
   BalanceQuery,
   DashboardQuery,
   ListTransactionsQuery,
   SaveTransactionInput,
-} from '../../shared/api.js';
+} from '@/shared/api';
 import type {
   AccountBalance,
   DashboardStats,
@@ -25,46 +30,64 @@ import type {
   Transaction,
   TransactionBatch,
   TransactionKind,
-} from '../../shared/types.js';
-import { computeBalances, validateTransferShape } from '../../shared/balance.js';
-import { computeDashboard } from '../../shared/stats.js';
-import { convertMinor, parseAmountToMinor } from '../../shared/money.js';
-import { isIsoDate, todayIso } from '../../shared/dates.js';
-import {
-  normalizePaging,
-  optionalId,
-  requireIsoDate,
-  requireTransactionKind,
-} from '../../shared/validation.js';
-import { accountsTable, categoriesTable, pointsTable, transactionsTable } from '../db.js';
-import type { StoredUser } from '../db.js';
-import { newId, scriptTimeZone, withLock } from '../sheets.js';
-import { getCatalog } from './catalog.js';
-import { getConfig } from './config.js';
-import { currentRates, getRate } from './fx.js';
-import * as audit from './audit.js';
+} from '@/shared/types';
+import { combineBalances, validateTransferShape } from '@/shared/balance';
+import type { AccountMovement } from '@/shared/balance';
+import { computeDashboard } from '@/shared/stats';
+import { convertMinor, parseAmountToMinor } from '@/shared/money';
+import { isIsoDate, minIso, maxIso, todayIso } from '@/shared/dates';
+import { normalizePaging, optionalId, requireIsoDate, requireTransactionKind } from '@/shared/validation';
+import { getCatalog } from './catalog';
+import { getConfig } from './config';
+import { currentRates, getRate } from './fx';
+import * as audit from './audit';
+import type { Actor } from './audit';
 
-function liveTransactions(): Transaction[] {
-  return transactionsTable.filter((tx) => !tx.deletedAt);
+// ---------------------------------------------------------------------------
+// Mapper
+// ---------------------------------------------------------------------------
+
+function toDomain(row: TransactionRow): Transaction {
+  return {
+    id: row.id,
+    batchId: row.batchId,
+    date: row.date,
+    kind: row.kind as TransactionKind,
+    firmId: row.firmId,
+    pointId: row.pointId,
+    categoryId: row.categoryId,
+    accountId: row.accountId,
+    amountMinor: row.amountMinor,
+    currency: row.currency,
+    counterAccountId: row.counterAccountId,
+    counterAmountMinor: row.counterAmountMinor,
+    counterCurrency: row.counterCurrency,
+    fxRate: row.fxRate,
+    baseAmountMinor: row.baseAmountMinor,
+    note: row.note,
+    createdAt: row.createdAt.toISOString(),
+    createdBy: row.createdBy ?? '',
+    updatedAt: row.updatedAt.toISOString(),
+    updatedBy: row.updatedBy ?? '',
+    deletedAt: row.deletedAt ? row.deletedAt.toISOString() : null,
+    deletedBy: row.deletedBy,
+  };
 }
 
-function requireAccount(accountId: unknown, field: string) {
+// ---------------------------------------------------------------------------
+// Saqlash
+// ---------------------------------------------------------------------------
+
+async function requireAccount(accountId: unknown, field: string) {
   const id = optionalId(accountId, field);
   if (!id) throw validationError('Hisobni tanlang', field);
-  const account = accountsTable.findById(id);
+  const rows = await db.select().from(accounts).where(eq(accounts.id, id)).limit(1);
+  const account = rows[0];
   if (!account) throw validationError('Bunday hisob yo‘q', field);
   return account;
 }
 
-function assertAmountLimit(minor: number, currency: string): void {
-  const config = getConfig();
-  const maxMinor = parseAmountToMinor(config.maxTransactionAmount, currency);
-  if (minor > maxMinor) {
-    throw validationError(`Summa ${config.maxTransactionAmount.toLocaleString('en-US')} dan oshmasin`, 'amount');
-  }
-}
-
-function parsePositiveAmount(raw: unknown, currency: string, field: string): number {
+async function parsePositiveAmount(raw: unknown, currency: string, field: string): Promise<number> {
   let minor: number;
   try {
     minor = parseAmountToMinor(typeof raw === 'number' ? raw : String(raw ?? ''), currency);
@@ -72,8 +95,25 @@ function parsePositiveAmount(raw: unknown, currency: string, field: string): num
     throw validationError(error instanceof Error ? error.message : 'Summa noto‘g‘ri', field);
   }
   if (minor <= 0) throw validationError('Summa noldan katta bo‘lishi kerak', field);
-  assertAmountLimit(minor, currency);
+
+  const config = await getConfig();
+  const maxMinor = parseAmountToMinor(config.maxTransactionAmount, currency);
+  if (minor > maxMinor) {
+    throw validationError(
+      `Summa ${config.maxTransactionAmount.toLocaleString('en-US')} dan oshmasin`,
+      field,
+    );
+  }
   return minor;
+}
+
+async function toBase(amountMinor: number, currency: string, date: string) {
+  const config = await getConfig();
+  if (currency.toUpperCase() === config.baseCurrency.toUpperCase()) {
+    return { rate: 1, baseMinor: amountMinor };
+  }
+  const { rate } = await getRate(date, currency);
+  return { rate, baseMinor: convertMinor(amountMinor, currency, config.baseCurrency, rate) };
 }
 
 interface PreparedRow {
@@ -87,36 +127,28 @@ interface PreparedRow {
   baseAmountMinor: number;
 }
 
-function toBase(amountMinor: number, currency: string, date: string): { rate: number; baseMinor: number } {
-  const config = getConfig();
-  if (currency.toUpperCase() === config.baseCurrency.toUpperCase()) {
-    return { rate: 1, baseMinor: amountMinor };
-  }
-  const rate = getRate(date, currency).rate;
-  return {
-    rate,
-    baseMinor: convertMinor(amountMinor, currency, config.baseCurrency, rate),
-  };
-}
-
-function prepareRows(input: SaveTransactionInput, kind: TransactionKind, date: string): PreparedRow[] {
+async function prepareRows(
+  input: SaveTransactionInput,
+  kind: TransactionKind,
+  date: string,
+): Promise<PreparedRow[]> {
   if (kind === 'income') {
     const entries = Array.isArray(input.entries) ? input.entries : [];
     const rows: PreparedRow[] = [];
     const seen = new Set<string>();
 
     for (const entry of entries) {
-      const account = requireAccount(entry?.accountId, 'accountId');
       const raw = String(entry?.amount ?? '').trim();
       if (raw === '' || raw === '0') continue;
 
+      const account = await requireAccount(entry?.accountId, 'accountId');
       if (seen.has(account.id)) {
         throw validationError(`«${account.name}» hisobi ikki marta ko‘rsatilgan`, 'entries');
       }
       seen.add(account.id);
 
-      const amountMinor = parsePositiveAmount(raw, account.currency, 'entries');
-      const { rate, baseMinor } = toBase(amountMinor, account.currency, date);
+      const amountMinor = await parsePositiveAmount(raw, account.currency, 'entries');
+      const { rate, baseMinor } = await toBase(amountMinor, account.currency, date);
       rows.push({
         accountId: account.id,
         amountMinor,
@@ -133,11 +165,11 @@ function prepareRows(input: SaveTransactionInput, kind: TransactionKind, date: s
     return rows;
   }
 
-  const account = requireAccount(input.accountId, 'accountId');
-  const amountMinor = parsePositiveAmount(input.amount, account.currency, 'amount');
+  const account = await requireAccount(input.accountId, 'accountId');
+  const amountMinor = await parsePositiveAmount(input.amount, account.currency, 'amount');
 
   if (kind === 'expense') {
-    const { rate, baseMinor } = toBase(amountMinor, account.currency, date);
+    const { rate, baseMinor } = await toBase(amountMinor, account.currency, date);
     return [
       {
         accountId: account.id,
@@ -152,8 +184,7 @@ function prepareRows(input: SaveTransactionInput, kind: TransactionKind, date: s
     ];
   }
 
-  // transfer
-  const counter = requireAccount(input.counterAccountId, 'counterAccountId');
+  const counter = await requireAccount(input.counterAccountId, 'counterAccountId');
   const shapeError = validateTransferShape({
     kind: 'transfer',
     accountId: account.id,
@@ -162,18 +193,19 @@ function prepareRows(input: SaveTransactionInput, kind: TransactionKind, date: s
   if (shapeError) throw validationError(shapeError, 'counterAccountId');
 
   const sameCurrency = account.currency.toUpperCase() === counter.currency.toUpperCase();
-  const rawCounter = input.counterAmount === undefined || input.counterAmount === null || input.counterAmount === ''
-    ? null
-    : input.counterAmount;
+  const rawCounter =
+    input.counterAmount === undefined || input.counterAmount === null || input.counterAmount === ''
+      ? null
+      : input.counterAmount;
 
   if (!sameCurrency && rawCounter === null) {
     throw validationError('Turli valyutadagi o‘tkazma uchun ikkinchi summani kiriting', 'counterAmount');
   }
 
   const counterAmountMinor =
-    rawCounter === null ? amountMinor : parsePositiveAmount(rawCounter, counter.currency, 'counterAmount');
+    rawCounter === null ? amountMinor : await parsePositiveAmount(rawCounter, counter.currency, 'counterAmount');
 
-  const { rate, baseMinor } = toBase(amountMinor, account.currency, date);
+  const { rate, baseMinor } = await toBase(amountMinor, account.currency, date);
   return [
     {
       accountId: account.id,
@@ -188,8 +220,8 @@ function prepareRows(input: SaveTransactionInput, kind: TransactionKind, date: s
   ];
 }
 
-export function save(input: SaveTransactionInput, user: StoredUser): { batchId: string } {
-  const config = getConfig();
+export async function save(input: SaveTransactionInput, actor: Actor): Promise<{ batchId: string }> {
+  const config = await getConfig();
   const kind = requireTransactionKind(input.kind);
   const date = requireIsoDate(input.date, 'sana');
 
@@ -199,227 +231,359 @@ export function save(input: SaveTransactionInput, user: StoredUser): { batchId: 
   }
 
   const pointId = optionalId(input.pointId, 'pointId');
-  if (pointId && !pointsTable.findById(pointId)) throw validationError('Bunday savdo nuqtasi yo‘q', 'pointId');
+  let firmId = optionalId(input.firmId, 'firmId');
+
+  if (pointId) {
+    const rows = await db.select().from(points).where(eq(points.id, pointId)).limit(1);
+    const point = rows[0];
+    if (!point) throw validationError('Bunday savdo nuqtasi yo‘q', 'pointId');
+    // Firma nuqta orqali aniqlanadi — nomdan taxmin qilinmaydi.
+    firmId = point.firmId;
+  }
 
   const categoryId = optionalId(input.categoryId, 'categoryId');
-  if (categoryId && !categoriesTable.findById(categoryId)) {
-    throw validationError('Bunday kategoriya yo‘q', 'categoryId');
+  if (categoryId) {
+    const rows = await db.select({ id: categories.id }).from(categories).where(eq(categories.id, categoryId)).limit(1);
+    if (rows.length === 0) throw validationError('Bunday kategoriya yo‘q', 'categoryId');
   }
   if (kind === 'expense' && !categoryId) throw validationError('Kategoriyani tanlang', 'categoryId');
 
-  // Firma: nuqta orqali aniqlanadi, aks holda bevosita ko'rsatiladi.
-  let firmId = optionalId(input.firmId, 'firmId');
-  if (pointId) {
-    const point = pointsTable.findById(pointId);
-    if (point) firmId = point.firmId;
-  }
+  const rows = await prepareRows(input, kind, date);
+  const existingBatchId = optionalId(input.batchId, 'batchId');
 
-  const rows = prepareRows(input, kind, date);
-  const now = new Date().toISOString();
-
-  return withLock(() => {
-    const existingBatchId = optionalId(input.batchId, 'batchId');
+  return transactional(async (tx) => {
     let batchId = existingBatchId;
 
     if (existingBatchId) {
-      const existing = transactionsTable.filter(
-        (tx) => tx.batchId === existingBatchId && !tx.deletedAt,
-      );
+      const existing = await tx
+        .select()
+        .from(transactions)
+        .where(and(eq(transactions.batchId, existingBatchId), isNull(transactions.deletedAt)))
+        .for('update');
+
       if (existing.length === 0) throw new AppError('NOT_FOUND', 'Tahrirlanayotgan yozuv topilmadi');
 
       // Eski qatorlar yumshoq o'chiriladi — moliyaviy tarix saqlanadi.
-      transactionsTable.updateMany(
-        existing.map((tx) => ({
-          id: tx.id,
-          patch: { deletedAt: now, deletedBy: user.id } as Partial<Transaction>,
-        })),
+      await tx
+        .update(transactions)
+        .set({ deletedAt: new Date(), deletedBy: actor.id })
+        .where(and(eq(transactions.batchId, existingBatchId), isNull(transactions.deletedAt)));
+
+      await audit.record(
+        actor,
+        'transaction.edit',
+        'transaction',
+        existingBatchId,
+        { before: existing.map((row) => ({ accountId: row.accountId, amountMinor: row.amountMinor })) },
+        tx,
       );
-      audit.record(user, 'transaction.edit', 'transaction', existingBatchId, {
-        before: existing.map((tx) => ({ id: tx.id, amountMinor: tx.amountMinor, accountId: tx.accountId })),
-      });
     } else {
-      batchId = newId();
+      batchId = crypto.randomUUID();
     }
 
-    const finalBatchId = batchId ?? newId();
-    const records: Transaction[] = rows.map((row) => ({
-      id: newId(),
-      batchId: finalBatchId,
-      date,
-      kind,
-      firmId,
-      pointId,
-      categoryId,
-      accountId: row.accountId,
-      amountMinor: row.amountMinor,
-      currency: row.currency,
-      counterAccountId: row.counterAccountId,
-      counterAmountMinor: row.counterAmountMinor,
-      counterCurrency: row.counterCurrency,
-      fxRate: row.fxRate,
-      baseAmountMinor: row.baseAmountMinor,
-      note,
-      createdAt: now,
-      createdBy: user.id,
-      updatedAt: now,
-      updatedBy: user.id,
-      deletedAt: null,
-      deletedBy: null,
-    }));
-
-    transactionsTable.insertMany(records);
-    if (!existingBatchId) {
-      audit.record(user, 'transaction.create', 'transaction', finalBatchId, {
-        kind,
+    const finalBatchId = batchId ?? crypto.randomUUID();
+    await tx.insert(transactions).values(
+      rows.map((row) => ({
+        batchId: finalBatchId,
         date,
-        rows: records.length,
-      });
+        kind,
+        firmId,
+        pointId,
+        categoryId,
+        accountId: row.accountId,
+        amountMinor: row.amountMinor,
+        currency: row.currency,
+        counterAccountId: row.counterAccountId,
+        counterAmountMinor: row.counterAmountMinor,
+        counterCurrency: row.counterCurrency,
+        fxRate: row.fxRate,
+        baseAmountMinor: row.baseAmountMinor,
+        note,
+        createdBy: actor.id,
+        updatedBy: actor.id,
+      })),
+    );
+
+    if (!existingBatchId) {
+      await audit.record(
+        actor,
+        'transaction.create',
+        'transaction',
+        finalBatchId,
+        { kind, date, rows: rows.length },
+        tx,
+      );
     }
     return { batchId: finalBatchId };
   });
 }
 
-/** Guruhning turini aniqlaydi — o'chirishdan oldin ruxsatni tekshirish uchun. */
-export function batchKind(batchId: string): TransactionKind | null {
-  const row = transactionsTable.find((tx) => tx.batchId === batchId && !tx.deletedAt);
-  return row ? row.kind : null;
+export async function batchKind(batchId: string): Promise<TransactionKind | null> {
+  const rows = await db
+    .select({ kind: transactions.kind })
+    .from(transactions)
+    .where(and(eq(transactions.batchId, batchId), isNull(transactions.deletedAt)))
+    .limit(1);
+  return (rows[0]?.kind as TransactionKind | undefined) ?? null;
 }
 
-export function remove(batchId: string, user: StoredUser): void {
-  withLock(() => {
-    const rows = transactionsTable.filter((tx) => tx.batchId === batchId && !tx.deletedAt);
-    if (rows.length === 0) throw new AppError('NOT_FOUND', 'Yozuv topilmadi');
+export async function remove(batchId: string, actor: Actor): Promise<void> {
+  await transactional(async (tx) => {
+    const updated = await tx
+      .update(transactions)
+      .set({ deletedAt: new Date(), deletedBy: actor.id })
+      .where(and(eq(transactions.batchId, batchId), isNull(transactions.deletedAt)))
+      .returning({ id: transactions.id });
 
-    const now = new Date().toISOString();
-    transactionsTable.updateMany(
-      rows.map((tx) => ({
-        id: tx.id,
-        patch: { deletedAt: now, deletedBy: user.id } as Partial<Transaction>,
-      })),
-    );
-    audit.record(user, 'transaction.delete', 'transaction', batchId, { rows: rows.length });
+    if (updated.length === 0) throw new AppError('NOT_FOUND', 'Yozuv topilmadi');
+    await audit.record(actor, 'transaction.delete', 'transaction', batchId, { rows: updated.length }, tx);
   });
 }
 
 // ---------------------------------------------------------------------------
-// O'qish
+// Ro'yxat
 // ---------------------------------------------------------------------------
 
-function applyFilter(query: ListTransactionsQuery): Transaction[] {
+async function buildConditions(query: ListTransactionsQuery): Promise<SQL[]> {
   const filter = query.filter ?? {};
-  const includeDeleted = filter.includeDeleted === true;
-  const search = (filter.search ?? '').trim().toLowerCase();
+  const conditions: SQL[] = [];
 
-  const catalog = getCatalog();
-  const nameById = new Map<string, string>();
-  for (const item of [...catalog.points, ...catalog.categories, ...catalog.accounts, ...catalog.firms]) {
-    nameById.set(item.id, item.name.toLowerCase());
+  if (filter.includeDeleted !== true) conditions.push(isNull(transactions.deletedAt));
+
+  if (filter.range && isIsoDate(filter.range.start) && isIsoDate(filter.range.end)) {
+    conditions.push(gte(transactions.date, filter.range.start));
+    conditions.push(lte(transactions.date, filter.range.end));
+  }
+  if (filter.kinds && filter.kinds.length > 0) {
+    conditions.push(inArray(transactions.kind, filter.kinds));
+  }
+  if (filter.firmId) conditions.push(eq(transactions.firmId, filter.firmId));
+  if (filter.pointId) conditions.push(eq(transactions.pointId, filter.pointId));
+  if (filter.categoryId) conditions.push(eq(transactions.categoryId, filter.categoryId));
+  if (filter.accountId) {
+    const accountCondition = or(
+      eq(transactions.accountId, filter.accountId),
+      eq(transactions.counterAccountId, filter.accountId),
+    );
+    if (accountCondition) conditions.push(accountCondition);
   }
 
-  return transactionsTable
-    .filter((tx) => {
-      if (!includeDeleted && tx.deletedAt) return false;
-      if (filter.range) {
-        if (!isIsoDate(filter.range.start) || !isIsoDate(filter.range.end)) return false;
-        if (tx.date < filter.range.start || tx.date > filter.range.end) return false;
-      }
-      if (filter.kinds && filter.kinds.length > 0 && !filter.kinds.includes(tx.kind)) return false;
-      if (filter.firmId && tx.firmId !== filter.firmId) return false;
-      if (filter.pointId && tx.pointId !== filter.pointId) return false;
-      if (filter.categoryId && tx.categoryId !== filter.categoryId) return false;
-      if (filter.accountId && tx.accountId !== filter.accountId && tx.counterAccountId !== filter.accountId) {
-        return false;
-      }
-      if (search !== '') {
-        const haystack = [
-          tx.note,
-          nameById.get(tx.pointId ?? '') ?? '',
-          nameById.get(tx.categoryId ?? '') ?? '',
-          nameById.get(tx.accountId) ?? '',
-          nameById.get(tx.counterAccountId ?? '') ?? '',
-        ]
-          .join(' ')
-          .toLowerCase();
-        if (!haystack.includes(search)) return false;
-      }
-      return true;
-    })
-    .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : b.createdAt.localeCompare(a.createdAt)));
+  const search = (filter.search ?? '').trim();
+  if (search !== '') {
+    const pattern = `%${search.replace(/[%_]/g, (char) => `\\${char}`)}%`;
+    // Nom bo'yicha qidiruv: mos keluvchi katalog yozuvlari avval topiladi,
+    // so'ng tranzaksiyalar ularning id'lari bo'yicha filtrlanadi.
+    const [matchedPoints, matchedCategories, matchedAccounts] = await Promise.all([
+      db.select({ id: points.id }).from(points).where(ilike(points.name, pattern)),
+      db.select({ id: categories.id }).from(categories).where(ilike(categories.name, pattern)),
+      db.select({ id: accounts.id }).from(accounts).where(ilike(accounts.name, pattern)),
+    ]);
+
+    const parts: SQL[] = [ilike(transactions.note, pattern)];
+    if (matchedPoints.length > 0) {
+      parts.push(inArray(transactions.pointId, matchedPoints.map((row) => row.id)));
+    }
+    if (matchedCategories.length > 0) {
+      parts.push(inArray(transactions.categoryId, matchedCategories.map((row) => row.id)));
+    }
+    if (matchedAccounts.length > 0) {
+      const ids = matchedAccounts.map((row) => row.id);
+      parts.push(inArray(transactions.accountId, ids));
+      parts.push(inArray(transactions.counterAccountId, ids));
+    }
+    const searchCondition = or(...parts);
+    if (searchCondition) conditions.push(searchCondition);
+  }
+
+  return conditions;
 }
 
-export function list(query: ListTransactionsQuery): Page<Transaction> {
+export async function list(query: ListTransactionsQuery): Promise<Page<Transaction>> {
   const paging = normalizePaging(query.offset, query.limit);
-  const filtered = applyFilter(query);
+  const conditions = await buildConditions(query);
+  const where = conditions.length > 0 ? and(...conditions) : undefined;
+
+  const [rows, counted] = await Promise.all([
+    db
+      .select()
+      .from(transactions)
+      .where(where)
+      .orderBy(desc(transactions.date), desc(transactions.createdAt))
+      .limit(paging.limit)
+      .offset(paging.offset),
+    db.select({ total: sql<number>`count(*)::int` }).from(transactions).where(where),
+  ]);
+
   return {
-    items: filtered.slice(paging.offset, paging.offset + paging.limit),
-    total: filtered.length,
+    items: rows.map(toDomain),
+    total: counted[0]?.total ?? 0,
     offset: paging.offset,
     limit: paging.limit,
   };
 }
 
-export function listGrouped(query: ListTransactionsQuery): Page<TransactionBatch> {
+export async function listGrouped(query: ListTransactionsQuery): Promise<Page<TransactionBatch>> {
   const paging = normalizePaging(query.offset, query.limit);
-  const filtered = applyFilter(query);
+  const conditions = await buildConditions(query);
+  const where = conditions.length > 0 ? and(...conditions) : undefined;
 
-  const batches = new Map<string, TransactionBatch>();
-  for (const tx of filtered) {
-    const existing = batches.get(tx.batchId);
+  // Avval guruh identifikatorlari sahifalanadi, so'ng ularning qatorlari olinadi —
+  // shunda bitta guruh ikki sahifaga bo'linib ketmaydi.
+  const [batchRows, counted] = await Promise.all([
+    db
+      .select({
+        batchId: transactions.batchId,
+        lastDate: sql<string>`max(${transactions.date})`,
+        lastCreated: sql<string>`max(${transactions.createdAt})`,
+      })
+      .from(transactions)
+      .where(where)
+      .groupBy(transactions.batchId)
+      .orderBy(sql`max(${transactions.date}) desc`, sql`max(${transactions.createdAt}) desc`)
+      .limit(paging.limit)
+      .offset(paging.offset),
+    db
+      .select({ total: sql<number>`count(distinct ${transactions.batchId})::int` })
+      .from(transactions)
+      .where(where),
+  ]);
+
+  const batchIds = batchRows.map((row) => row.batchId);
+  if (batchIds.length === 0) {
+    return { items: [], total: counted[0]?.total ?? 0, offset: paging.offset, limit: paging.limit };
+  }
+
+  const includeDeleted = query.filter?.includeDeleted === true;
+  const rows = await db
+    .select()
+    .from(transactions)
+    .where(
+      includeDeleted
+        ? inArray(transactions.batchId, batchIds)
+        : and(inArray(transactions.batchId, batchIds), isNull(transactions.deletedAt)),
+    );
+
+  const byBatch = new Map<string, TransactionBatch>();
+  for (const row of rows) {
+    const entry = toDomain(row);
+    const existing = byBatch.get(entry.batchId);
     if (existing) {
-      existing.entries.push(tx);
+      existing.entries.push(entry);
       continue;
     }
-    batches.set(tx.batchId, {
-      batchId: tx.batchId,
-      date: tx.date,
-      kind: tx.kind,
-      firmId: tx.firmId,
-      pointId: tx.pointId,
-      categoryId: tx.categoryId,
-      note: tx.note,
-      entries: [tx],
-      updatedAt: tx.updatedAt,
-      updatedBy: tx.updatedBy,
+    byBatch.set(entry.batchId, {
+      batchId: entry.batchId,
+      date: entry.date,
+      kind: entry.kind,
+      firmId: entry.firmId,
+      pointId: entry.pointId,
+      categoryId: entry.categoryId,
+      note: entry.note,
+      entries: [entry],
+      updatedAt: entry.updatedAt,
+      updatedBy: entry.updatedBy,
     });
   }
 
-  const all = Array.from(batches.values());
   return {
-    items: all.slice(paging.offset, paging.offset + paging.limit),
-    total: all.length,
+    items: batchIds.map((id) => byBatch.get(id)).filter((batch): batch is TransactionBatch => Boolean(batch)),
+    total: counted[0]?.total ?? 0,
     offset: paging.offset,
     limit: paging.limit,
   };
 }
 
-export function balances(query: BalanceQuery): AccountBalance[] {
-  const config = getConfig();
-  const catalog = getCatalog();
-  const today = todayIso(scriptTimeZone());
+// ---------------------------------------------------------------------------
+// Balans
+// ---------------------------------------------------------------------------
+
+export async function balances(query: BalanceQuery): Promise<AccountBalance[]> {
+  const config = await getConfig();
+  const catalog = await getCatalog();
   const asOf = query.asOf && isIsoDate(query.asOf) ? query.asOf : undefined;
 
-  const rates = currentRates(
+  const conditions: SQL[] = [isNull(transactions.deletedAt)];
+  if (asOf) conditions.push(lte(transactions.date, asOf));
+
+  // Butun jadval emas, faqat hisob/tur kesimidagi yig'indilar olinadi.
+  const outgoing = await db
+    .select({
+      accountId: transactions.accountId,
+      kind: transactions.kind,
+      total: sql<number>`sum(${transactions.amountMinor})::bigint`,
+    })
+    .from(transactions)
+    .where(and(...conditions))
+    .groupBy(transactions.accountId, transactions.kind);
+
+  const incoming = await db
+    .select({
+      accountId: transactions.counterAccountId,
+      total: sql<number>`sum(${transactions.counterAmountMinor})::bigint`,
+    })
+    .from(transactions)
+    .where(and(...conditions, eq(transactions.kind, 'transfer')))
+    .groupBy(transactions.counterAccountId);
+
+  const movements: AccountMovement[] = [];
+  for (const row of outgoing) {
+    movements.push({
+      accountId: row.accountId,
+      kind: row.kind as TransactionKind,
+      amountMinor: Number(row.total ?? 0),
+    });
+  }
+  // O'tkazmaning kirim tomoni alohida "harakat" sifatida qo'shiladi.
+  for (const row of incoming) {
+    if (!row.accountId) continue;
+    movements.push({
+      accountId: row.accountId,
+      kind: 'transfer',
+      amountMinor: 0,
+      counterAccountId: row.accountId,
+      counterAmountMinor: Number(row.total ?? 0),
+    });
+  }
+
+  const rates = await currentRates(
     catalog.accounts.map((account) => account.currency),
-    today,
+    todayIso(),
   );
 
-  return computeBalances(catalog.accounts, liveTransactions(), {
+  return combineBalances(catalog.accounts, movements, {
     baseCurrency: config.baseCurrency,
     rates,
     ...(asOf ? { asOf } : {}),
   });
 }
 
-export function dashboard(query: DashboardQuery): DashboardStats {
-  const config = getConfig();
-  const catalog = getCatalog();
+// ---------------------------------------------------------------------------
+// Dashboard
+// ---------------------------------------------------------------------------
 
+export async function dashboard(query: DashboardQuery): Promise<DashboardStats> {
   if (!isIsoDate(query.range?.start) || !isIsoDate(query.range?.end)) {
     throw validationError('Davr sanalari noto‘g‘ri', 'range');
   }
+  const previousRange =
+    query.previousRange && isIsoDate(query.previousRange.start) && isIsoDate(query.previousRange.end)
+      ? query.previousRange
+      : query.range;
+
+  const config = await getConfig();
+  const catalog = await getCatalog();
+
+  // Faqat kerakli oraliqdagi yozuvlar yuklanadi (joriy + taqqoslash davri).
+  const from = minIso(query.range.start, previousRange.start);
+  const to = maxIso(query.range.end, previousRange.end);
+
+  const rows = await db
+    .select()
+    .from(transactions)
+    .where(and(isNull(transactions.deletedAt), gte(transactions.date, from), lte(transactions.date, to)));
 
   return computeDashboard(
-    liveTransactions(),
+    rows.map(toDomain),
     {
       firms: catalog.firms,
       points: catalog.points,
@@ -429,6 +593,6 @@ export function dashboard(query: DashboardQuery): DashboardStats {
       sharedExpenseAllocation: config.sharedExpenseAllocation,
     },
     { range: query.range, firmId: optionalId(query.firmId, 'firmId') },
-    query.previousRange && isIsoDate(query.previousRange.start) ? query.previousRange : query.range,
+    previousRange,
   );
 }
