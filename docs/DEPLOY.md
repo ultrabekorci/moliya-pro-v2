@@ -31,20 +31,34 @@ Ko'rsatilmasa UTC olinadi.
 
 4. **Deploy** tugmasini bosing.
 
-## 3. Migratsiyalar
+## 3. Migratsiyalar — avtomatik
 
-Migratsiyalar build vaqtida avtomatik ishlamaydi — bu ataylab: bir nechta
-parallel deploy bir vaqtda sxemani o'zgartirib qo'ymasligi kerak.
+Qo'shimcha amal talab qilinmaydi. `npm run build` ichida migratsiyalar
+avtomatik qo'llanadi:
 
-Birinchi deploydan so'ng bir marta lokal kompyuteringizdan ishga tushiring:
+```json
+"build": "tsx src/db/migrate.ts --soft && next build"
+```
+
+Ya'ni har bir deployda sxema yangilanadi. Migratsiyalar `__drizzle_migrations`
+jadvalida qayd qilinadi — allaqachon qo'llanganlari qayta ishlamaydi.
+
+`--soft` degani: `DATABASE_URL` hali qo'shilmagan bo'lsa yoki baza vaqtincha
+javob bermasa, build to'xtamaydi — jurnalga ogohlantirish yoziladi va keyingi
+deployda qayta urinib ko'riladi.
+
+Kerak bo'lsa qo'lda ham ishga tushirish mumkin:
 
 ```bash
-git clone https://github.com/ultrabekorci/moliya-pro-v2 && cd moliya-pro-v2
-npm install
 DATABASE_URL='postgresql://…' npm run db:migrate
 ```
 
-Keyinchalik sxema o'zgarganda ham xuddi shu buyruq.
+> **Agar sayt `relation "app_config" does not exist` xatosini bersa** — bu
+> migratsiyalar qo'llanmaganini bildiradi. `DATABASE_URL` to'g'ri
+> qo'shilganini tekshiring va Vercel'da **Redeploy** tugmasini bosing
+> (build jurnalida `✔ Migratsiyalar qo'llandi` yozuvi ko'rinishi kerak).
+> Muqobil yo'l: Neon → SQL Editor'ni ochib, repozitoriydagi
+> `drizzle/0000_init.sql` faylining mazmunini o'sha yerga qo'ying.
 
 ## 4. Birinchi administrator
 

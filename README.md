@@ -105,10 +105,7 @@ Batafsil: [`docs/DEPLOY.md`](docs/DEPLOY.md). Qisqacha:
 3. **Environment Variables** bo'limiga qo'shing:
    - `DATABASE_URL` — bazaga ulanish manzili
    - `APP_TIMEZONE` — masalan `Asia/Tashkent`
-4. Deploy tugagach migratsiyalarni bir marta qo'llang:
-   ```bash
-   DATABASE_URL='...' npm run db:migrate
-   ```
+4. Deploy qiling — migratsiyalar build paytida **avtomatik** qo'llanadi.
 5. Saytni oching va birinchi administratorni yarating.
 
 Bepul tarif kichik jamoa uchun yetarli; o'z domeningizni ulash ham bepul.
