@@ -147,7 +147,18 @@ matn bo'lib chiqadi, DOM'da hech qanday element yaratilmaydi.
 | `Referrer-Policy` | `strict-origin-when-cross-origin` |
 | `Permissions-Policy` | kamera/mikrofon/geolokatsiya o'chirilgan |
 
-Ilova tashqi skript yoki shrift yuklamaydi, shuning uchun CSP qat'iy bo'lishi mumkin.
+Ilova tashqi skript yoki shrift yuklamaydi, shuning uchun CSP qat'iy.
+
+**Yagona istisno — Telegram.** Login Widget rasmiy skriptni `telegram.org`
+dan yuklaydi va `oauth.telegram.org` dagi iframe'ni chizadi. Shuning uchun
+`script-src` va `frame-src` faqat **Telegram yoqilgan bo'lsa** (ya'ni
+`TELEGRAM_BOT_TOKEN` va `NEXT_PUBLIC_TELEGRAM_BOT_USERNAME` berilgan bo'lsa)
+kengaytiriladi — [`next.config.ts`](../next.config.ts). Telegram
+ishlatilmasa siyosat qat'iy holicha qoladi va hech qanday tashqi manbaga
+ruxsat berilmaydi.
+
+Sarlavhalar build paytida hisoblanadi, shuning uchun bu o'zgaruvchilarni
+qo'shgandan keyin **qayta deploy qilish shart**.
 
 ## Ma'lumot yaxlitligi
 
