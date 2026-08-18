@@ -350,19 +350,40 @@ textarea.input {
   resize: vertical;
 }
 
-.input-group {
-  display: flex;
-  gap: 6px;
+/* Parol maydoni: "Ko'rsatish" tugmasi maydon ICHIDA turadi, shunda parol
+   maydoni boshqa maydonlar bilan bir xil kenglikda bo'ladi. */
+.password-input {
+  position: relative;
+  display: block;
 }
 
-.input-affix {
-  border: 1px solid var(--border-strong);
+.password-input__field {
+  /* Tugmaga joy — matn uning ostiga kirib ketmaydi. */
+  padding-right: 84px;
+}
+
+.password-input__toggle {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  transform: translateY(-50%);
+  border: 0;
   border-radius: var(--radius-sm);
+  padding: 4px 8px;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.password-input__toggle:hover {
   background: var(--surface-2);
   color: var(--text-secondary);
-  width: 38px;
-  cursor: pointer;
-  font-size: 14px;
+}
+
+.password-input__toggle:focus-visible {
+  outline: 2px solid var(--accent);
 }
 
 .field {
@@ -981,33 +1002,76 @@ textarea.input {
   min-height: 100vh;
   display: grid;
   place-items: center;
-  padding: 20px;
+  padding: 32px 20px;
+  /* Bo'sh fonni jonlantiruvchi yumshoq yorug'lik — bitta gradient, rasm emas. */
+  background:
+    radial-gradient(60rem 32rem at 50% -12%, color-mix(in srgb, var(--accent) 14%, transparent), transparent 70%),
+    var(--surface-0);
 }
 
 .auth__card {
-  width: min(400px, 100%);
+  width: min(420px, 100%);
   background: var(--surface-1);
   border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 28px;
+  border-radius: 14px;
+  padding: 32px 28px;
   box-shadow: var(--shadow);
 }
 
+.auth__brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+
+.auth__logo {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 18px;
+  font-weight: 700;
+}
+
 .auth__title {
-  font-size: 22px;
-  margin-bottom: 4px;
+  font-size: 21px;
+  margin: 0;
 }
 
 .auth__subtitle {
   color: var(--text-secondary);
-  margin: 0 0 20px;
+  margin: 0 0 22px;
   font-size: 14px;
 }
 
 .auth__note {
-  color: var(--text-muted);
+  color: var(--text-secondary);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
   font-size: 13px;
-  margin: -12px 0 18px;
+  margin: 0 0 18px;
+}
+
+/* Maydonlar orasidagi nafas — forma zich ko'rinmasligi uchun. */
+.auth__form .field {
+  margin-bottom: 16px;
+}
+
+.auth__form .input {
+  padding: 10px 12px;
+  font-size: 15px;
+}
+
+.auth__form .button {
+  padding: 11px 14px;
+  font-size: 15px;
+  margin-top: 4px;
 }
 
 .auth__loading {

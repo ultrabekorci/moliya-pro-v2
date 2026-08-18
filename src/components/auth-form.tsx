@@ -31,10 +31,12 @@ export function PasswordInput({
 }) {
   const [visible, setVisible] = useState(false);
   return (
-    <div className="input-group">
+    // Tugma maydon USTIDA turadi — shunda parol maydoni qolganlari bilan
+    // bir xil kenglikda bo'ladi va forma tekis ko'rinadi.
+    <div className="password-input">
       <input
         id={id}
-        className="input"
+        className="input password-input__field"
         type={visible ? 'text' : 'password'}
         value={value}
         placeholder={placeholder}
@@ -43,13 +45,14 @@ export function PasswordInput({
         required
       />
       <button
-        className="input-affix"
+        className="password-input__toggle"
         type="button"
         tabIndex={-1}
-        aria-label="Parolni ko‘rsatish"
+        aria-label={visible ? 'Parolni yashirish' : 'Parolni ko‘rsatish'}
+        aria-pressed={visible}
         onClick={() => setVisible((current) => !current)}
       >
-        {visible ? '🙈' : '👁'}
+        {visible ? 'Yashirish' : "Ko‘rsatish"}
       </button>
     </div>
   );
@@ -145,7 +148,12 @@ export function AuthForm({
 
   return (
     <>
-      <h1 className="auth__title">{appName}</h1>
+      <div className="auth__brand">
+        <span className="auth__logo" aria-hidden="true">
+          ₴
+        </span>
+        <h1 className="auth__title">{appName}</h1>
+      </div>
       <p className="auth__subtitle">
         {isSignUp ? 'Yangi hisob yarating — o‘z tashkilotingiz ochiladi' : 'Hisobingizga kiring'}
       </p>
