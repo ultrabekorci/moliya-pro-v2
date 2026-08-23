@@ -579,6 +579,67 @@ textarea.input {
   font-size: 13px;
 }
 
+.dashboard__hero {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 12px 4px 4px;
+}
+
+.dashboard__eyebrow {
+  margin: 0 0 8px;
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+}
+
+.dashboard__hero h1 {
+  margin: 0;
+  font-size: clamp(30px, 4vw, 44px);
+  letter-spacing: -.045em;
+}
+
+.dashboard__lead {
+  margin: 10px 0 0;
+  color: var(--text-secondary);
+  font-size: 15px;
+}
+
+.dashboard__hero-mark {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border: 1px solid var(--border-strong);
+  border-radius: 14px;
+  color: var(--accent);
+  font-size: 24px;
+}
+
+.dashboard__toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-1);
+}
+
+.dashboard__toolbar-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.dashboard__toolbar-label { font-size: 13px; font-weight: 650; }
+.dashboard__toolbar-hint { color: var(--text-muted); font-size: 12px; }
+.dashboard__toolbar .filters { justify-content: flex-end; }
+
 /* --- Balans va statistika ------------------------------------------------- */
 
 .balance-grid {
@@ -620,12 +681,17 @@ textarea.input {
 .stat {
   display: flex;
   flex-direction: column;
-  gap: 3px;
-  padding: 14px 16px;
+  gap: 5px;
+  min-height: 108px;
+  padding: 18px 18px 16px;
   background: var(--surface-1);
   border: 1px solid var(--border);
   border-radius: var(--radius);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 5%);
 }
+
+.stat:first-child { border-top: 2px solid var(--accent); }
+.stat__label { letter-spacing: .01em; }
 
 .stat__label {
   font-size: 13px;
@@ -1294,6 +1360,14 @@ textarea.input {
 }
 
 @media (max-width: 720px) {
+  .dashboard__hero { align-items: flex-start; padding-top: 4px; }
+  .dashboard__hero-mark { width: 40px; height: 40px; }
+  .dashboard__lead { line-height: 1.5; }
+  .dashboard__toolbar { align-items: stretch; flex-direction: column; gap: 12px; }
+  .dashboard__toolbar .filters { justify-content: flex-start; }
+  .dashboard__toolbar .input--compact { min-width: 0; width: 100%; }
+  .dashboard__toolbar .filters__custom { width: 100%; }
+  .dashboard__toolbar .filters__custom > * { flex: 1; }
   .header {
     padding: 10px 12px;
   }

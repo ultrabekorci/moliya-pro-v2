@@ -70,7 +70,20 @@ export default function DashboardPage() {
 
   return (
     <>
-      <div className="filters">
+      <div className="dashboard__hero">
+        <div>
+          <p className="dashboard__eyebrow">Moliyaviy markaz</p>
+          <h1>Dashboard</h1>
+          <p className="dashboard__lead">Biznesingizning bugungi holatini bir qarashda kuzating.</p>
+        </div>
+        <div className="dashboard__hero-mark" aria-hidden="true">↗</div>
+      </div>
+      <div className="dashboard__toolbar">
+        <div className="dashboard__toolbar-copy">
+          <span className="dashboard__toolbar-label">Ko‘rsatkichlar davri</span>
+          <span className="dashboard__toolbar-hint">Taqqoslash avtomatik hisoblanadi</span>
+        </div>
+        <div className="filters">
         <Select
           compact
           value={preset}
