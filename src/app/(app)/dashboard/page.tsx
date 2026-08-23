@@ -114,6 +114,7 @@ export default function DashboardPage() {
             />
           </div>
         ) : null}
+        </div>
       </div>
 
       {loading ? <Spinner label="Hisoblanmoqda…" /> : null}
