@@ -1141,6 +1141,19 @@ textarea.input {
   text-decoration: underline;
 }
 
+.auth--signup .auth__card {
+  width: min(470px, 100%);
+}
+
+.auth--signup .auth__subtitle {
+  max-width: 330px;
+  line-height: 1.55;
+}
+
+.auth--signup .auth__form .field {
+  margin-bottom: 14px;
+}
+
 @media (max-width: 760px) {
   .auth { align-items: stretch; flex-direction: column; gap: 28px; padding: 28px 18px; }
   .auth__intro { width: 100%; min-height: auto; gap: 30px; padding: 0; }
