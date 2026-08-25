@@ -36,7 +36,7 @@ import {
 } from './session';
 import type { SessionState } from './session';
 import { emailEnabled } from './auth/mailer';
-import { googleEnabled, telegramEnabled } from './auth/oauth';
+import { googleEnabled, telegramBotUsername, telegramEnabled } from './auth/oauth';
 import * as accounts from './services/accounts';
 import * as audit from './services/audit';
 import * as catalog from './services/catalog';
@@ -305,7 +305,7 @@ async function handle<M extends ApiMethod>(
         password: true,
         google: googleEnabled(),
         telegram: telegramEnabled(),
-        telegramBotUsername: process.env.NEXT_PUBLIC_TELEGRAM_BOT_USERNAME ?? null,
+        telegramBotUsername: telegramBotUsername(),
         emailEnabled: emailEnabled(),
       } as ApiResult<M>;
 

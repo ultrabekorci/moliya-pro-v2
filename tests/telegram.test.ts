@@ -1,6 +1,6 @@
 import { createHash, createHmac } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { verifyTelegramPayload } from '../src/server/auth/oauth';
+import { telegramBotUsername, verifyTelegramPayload } from '../src/server/auth/oauth';
 import type { TelegramPayload } from '../src/server/auth/oauth';
 
 const BOT_TOKEN = '123456:AAExampleTokenForTests';
@@ -78,5 +78,46 @@ describe('verifyTelegramPayload', () => {
   it('ismsiz hisob uchun username yoki id dan nom yasaydi', () => {
     const payload = { id: '55', username: 'nomsiz', auth_date: String(Math.floor(Date.now() / 1000)) };
     expect(verifyTelegramPayload(sign(payload)).displayName).toBe('nomsiz');
+  });
+});
+
+describe('telegramBotUsername', () => {
+  const original = process.env.NEXT_PUBLIC_TELEGRAM_BOT_USERNAME;
+
+  afterEach(() => {
+    if (original === undefined) delete process.env.NEXT_PUBLIC_TELEGRAM_BOT_USERNAME;
+    else process.env.NEXT_PUBLIC_TELEGRAM_BOT_USERNAME = original;
+  });
+
+  const cases: Array<[string, string]> = [
+    ['moliyapro_bot', 'moliyapro_bot'],
+    ['@moliyapro_bot', 'moliyapro_bot'],
+    ['  moliyapro_bot  ', 'moliyapro_bot'],
+    ['t.me/moliyapro_bot', 'moliyapro_bot'],
+    ['https://t.me/moliyapro_bot', 'moliyapro_bot'],
+    ['https://telegram.me/moliyapro_bot', 'moliyapro_bot'],
+    ['https://t.me/moliyapro_bot/', 'moliyapro_bot'],
+    ['https://t.me/moliyapro_bot?start=1', 'moliyapro_bot'],
+  ];
+
+  for (const [raw, expected] of cases) {
+    it(`«${raw}» dan sof nomni ajratadi`, () => {
+      process.env.NEXT_PUBLIC_TELEGRAM_BOT_USERNAME = raw;
+      expect(telegramBotUsername()).toBe(expected);
+    });
+  }
+
+  it('bo‘sh yoki berilmagan qiymatda null qaytaradi', () => {
+    delete process.env.NEXT_PUBLIC_TELEGRAM_BOT_USERNAME;
+    expect(telegramBotUsername()).toBeNull();
+    process.env.NEXT_PUBLIC_TELEGRAM_BOT_USERNAME = '   ';
+    expect(telegramBotUsername()).toBeNull();
+  });
+
+  it('nomga o‘xshamagan qiymatni qabul qilmaydi', () => {
+    for (const bad of ['bot', 'yomon nom', 'https://example.com/', 'ju$dabegona']) {
+      process.env.NEXT_PUBLIC_TELEGRAM_BOT_USERNAME = bad;
+      expect(telegramBotUsername()).toBeNull();
+    }
   });
 });
