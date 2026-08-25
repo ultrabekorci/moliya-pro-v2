@@ -11,9 +11,22 @@ import type { NextConfig } from 'next';
  */
 const telegram = Boolean(process.env.TELEGRAM_BOT_TOKEN && process.env.NEXT_PUBLIC_TELEGRAM_BOT_USERNAME);
 
+/**
+ * `next dev` ning issiq-almashtirish (HMR) mexanizmi kodni `eval` orqali
+ * ishga tushiradi. Bunga ruxsat bo'lmasa React gidratsiya qilinmaydi va
+ * ishlab chiqish paytida sahifa umuman "jonlanmaydi". Yumshatish FAQAT
+ * dev uchun — production build'da `eval` ishlatilmaydi.
+ */
+const dev = process.env.NODE_ENV !== 'production';
+
 const csp = {
   'default-src': ["'self'"],
-  'script-src': ["'self'", "'unsafe-inline'", ...(telegram ? ['https://telegram.org'] : [])],
+  'script-src': [
+    "'self'",
+    "'unsafe-inline'",
+    ...(dev ? ["'unsafe-eval'"] : []),
+    ...(telegram ? ['https://telegram.org'] : []),
+  ],
   'style-src': ["'self'", "'unsafe-inline'"],
   'img-src': ["'self'", 'data:', ...(telegram ? ['https://t.me'] : [])],
   'font-src': ["'self'"],

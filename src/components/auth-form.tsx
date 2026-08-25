@@ -6,6 +6,10 @@
  * Uchta usul bir xil hisobga olib keladi: email+parol, Google, Telegram.
  * Google/Telegram tugmalari faqat server tomonda sozlangan bo'lsagina
  * ko'rsatiladi (`auth.options`) — ishlamaydigan tugma ko'rinmaydi.
+ *
+ * Ko'rinish: bitta markazlashgan karta, ustida «Kirish / Ro'yxatdan o'tish»
+ * almashtirgichi. Kirishda Google/Telegram formadan PASTDA turadi (odatiy yo'l
+ * — parol), ro'yxatdan o'tishda esa YUQORIDA (bir bosishda tugaydigan yo'l).
  */
 
 import { useEffect, useRef, useState } from 'react';
@@ -58,6 +62,52 @@ export function PasswordInput({
   );
 }
 
+/**
+ * Parol kuchi ko'rsatkichi.
+ *
+ * Birinchi ikki bo'lak — majburiy talab (`checkPasswordStrength`), qolgani
+ * uzunlik va belgilar xilma-xilligi uchun. Rang yolg'iz ma'no tashimasligi
+ * uchun yonida so'z ham yoziladi.
+ */
+const STRENGTH_LEVELS = [
+  { tone: 'weak', label: 'zaif' },
+  { tone: 'fair', label: 'o‘rtacha' },
+  { tone: 'good', label: 'yaxshi' },
+  { tone: 'good', label: 'kuchli' },
+] as const;
+
+function passwordScore(password: string): number {
+  if (password === '') return 0;
+  if (!checkPasswordStrength(password).ok) return 1;
+  let score = 2;
+  if (password.length >= 12) score += 1;
+  if (/[^a-z0-9]/i.test(password)) score += 1;
+  return Math.min(score, STRENGTH_LEVELS.length);
+}
+
+function PasswordStrength({ password }: { password: string }) {
+  const score = passwordScore(password);
+  const level = STRENGTH_LEVELS[score - 1];
+  if (!level) return null;
+
+  return (
+    <div className={`auth__strength auth__strength--${level.tone}`} role="status">
+      <span className="auth__strength-track" aria-hidden="true">
+        {STRENGTH_LEVELS.map((_, index) => (
+          <span
+            key={index}
+            className={`auth__strength-seg${index < score ? ' auth__strength-seg--on' : ''}`}
+          />
+        ))}
+      </span>
+      <span className="auth__strength-label">
+        <span className="sr-only">Parol kuchi: </span>
+        {level.label}
+      </span>
+    </div>
+  );
+}
+
 /** Telegram Login Widget — rasmiy skript, sahifaga faqat sozlangan bo'lsa qo'shiladi. */
 function TelegramButton({ botUsername, inviteToken }: { botUsername: string; inviteToken?: string | null }) {
   const host = useRef<HTMLDivElement>(null);
@@ -96,6 +146,28 @@ const ERROR_LABELS: Record<string, string> = {
   'telegram-xato': 'Telegram orqali kirish amalga oshmadi',
 };
 
+/** Ikki manzil orasidagi almashtirgich. Havola — JS'siz ham ishlaydi. */
+function AuthTabs({ mode }: { mode: 'signin' | 'signup' }) {
+  return (
+    <nav className="auth__tabs">
+      <Link
+        className={`auth__tab${mode === 'signin' ? ' auth__tab--active' : ''}`}
+        href="/login"
+        aria-current={mode === 'signin' ? 'page' : undefined}
+      >
+        Kirish
+      </Link>
+      <Link
+        className={`auth__tab${mode === 'signup' ? ' auth__tab--active' : ''}`}
+        href="/royxatdan-otish"
+        aria-current={mode === 'signup' ? 'page' : undefined}
+      >
+        Ro‘yxatdan o‘tish
+      </Link>
+    </nav>
+  );
+}
+
 export function AuthForm({
   mode,
   appName,
@@ -133,11 +205,14 @@ export function AuthForm({
         displayName: displayName.trim() === '' ? undefined : displayName.trim(),
         inviteToken,
       });
+      // Taklif bilan kelgan odam tayyor tashkilotga qo'shildi — nomlash qadami
+      // faqat o'ziga tashkilot ochganlarga tegishli.
+      router.replace(inviteToken ? '/yozuvlar' : '/tashkilot/nomlash');
     } else {
       await call('auth.signIn', { identifier: email, password });
       if (inviteToken) await call('org.acceptInvite', { token: inviteToken }).catch(() => undefined);
+      router.replace('/yozuvlar');
     }
-    router.replace('/yozuvlar');
     router.refresh();
   });
 
@@ -145,6 +220,47 @@ export function AuthForm({
   if (inviteToken) oauthQuery.set('invite', inviteToken);
   const googleHref = `/api/auth/google/start${oauthQuery.size > 0 ? `?${oauthQuery.toString()}` : ''}`;
   const hasExternal = options.google || (options.telegram && options.telegramBotUsername);
+
+  // Taklif havolasi bitta yo'lni ko'rsatadi (hisob bor yoki yo'q) — u yerda
+  // almashtirgich chalg'itadi.
+  const showTabs = signUpEnabled && !inviteToken;
+  const twoStep = isSignUp && !inviteToken;
+
+  /** Server maydon nomini aytgan bo'lsa — xato o'sha maydon tagida chiqadi. */
+  const fieldError = (name: string): string | undefined => (form.field === name ? form.error : undefined);
+
+  // Kirishda xato deyarli har doim email/parol juftligiga tegishli, shuning
+  // uchun u alohida blok emas, parol maydonining tagida ko'rsatiladi.
+  const signInError = !isSignUp && form.error ? form.error : undefined;
+  const showErrorBlock = isSignUp && form.error !== '' && form.field === null;
+
+  const providers = hasExternal ? (
+    <div className={`auth__external auth__external--${isSignUp ? 'top' : 'bottom'}`}>
+      {isSignUp ? null : (
+        <div className="auth__divider">
+          <span>yoki</span>
+        </div>
+      )}
+      <div className="auth__providers">
+        {options.google ? (
+          <a className="button button--ghost button--block auth__provider" href={googleHref}>
+            <span className="auth__provider-icon" aria-hidden="true">
+              G
+            </span>
+            Google bilan davom etish
+          </a>
+        ) : null}
+        {options.telegram && options.telegramBotUsername ? (
+          <TelegramButton botUsername={options.telegramBotUsername} inviteToken={inviteToken} />
+        ) : null}
+      </div>
+      {isSignUp ? (
+        <div className="auth__divider">
+          <span>yoki email bilan</span>
+        </div>
+      ) : null}
+    </div>
+  ) : null;
 
   return (
     <>
@@ -154,30 +270,35 @@ export function AuthForm({
         </span>
         <h1 className="auth__title">{appName}</h1>
       </div>
-      <p className="auth__subtitle">
-        {isSignUp ? 'Yangi hisob yarating — o‘z tashkilotingiz ochiladi' : 'Hisobingizga kiring'}
-      </p>
+
+      {showTabs ? (
+        <AuthTabs mode={mode} />
+      ) : (
+        <p className="auth__subtitle">
+          {isSignUp ? 'Yangi hisob yarating — o‘z tashkilotingiz ochiladi' : 'Hisobingizga kiring'}
+        </p>
+      )}
 
       {externalError ? <FormError message={ERROR_LABELS[externalError] ?? 'Kirish amalga oshmadi'} /> : null}
 
-      {hasExternal ? (
-        <div className="auth__providers">
-          {options.google ? (
-            <a className="button button--ghost button--block auth__provider" href={googleHref}>
-              <span aria-hidden="true">🇬</span> Google bilan davom etish
-            </a>
-          ) : null}
-          {options.telegram && options.telegramBotUsername ? (
-            <TelegramButton botUsername={options.telegramBotUsername} inviteToken={inviteToken} />
-          ) : null}
-          <div className="auth__divider">
-            <span>yoki</span>
-          </div>
+      {isSignUp ? providers : null}
+
+      {twoStep ? (
+        <div className="auth__steps">
+          <span className="auth__step auth__step--active">
+            <span className="auth__step-num">1</span>
+            Hisob
+          </span>
+          <span className="auth__step-line" aria-hidden="true" />
+          <span className="auth__step">
+            <span className="auth__step-num">2</span>
+            Tashkilot
+          </span>
         </div>
       ) : null}
 
       <form className="auth__form" onSubmit={form.submit}>
-        <Field label="Email">
+        <Field label={isSignUp ? 'Email' : 'Email yoki login'} error={fieldError('email')}>
           {(id) => (
             <input
               id={id}
@@ -209,37 +330,53 @@ export function AuthForm({
           </Field>
         ) : null}
 
-        <Field label="Parol" hint={isSignUp ? 'Kamida 8 ta belgi, harf va raqam bo‘lsin' : undefined}>
+        <Field
+          label="Parol"
+          hint={isSignUp ? 'Kamida 8 ta belgi, harf va raqam bo‘lsin' : undefined}
+          error={signInError ?? fieldError('parol')}
+        >
           {(id) => (
-            <PasswordInput
-              id={id}
-              value={password}
-              onChange={setPassword}
-              autoComplete={isSignUp ? 'new-password' : 'current-password'}
-              placeholder={isSignUp ? 'kamida 8 ta belgi' : '••••••••'}
-            />
+            <>
+              <PasswordInput
+                id={id}
+                value={password}
+                onChange={setPassword}
+                autoComplete={isSignUp ? 'new-password' : 'current-password'}
+                placeholder={isSignUp ? 'kamida 8 ta belgi' : '••••••••'}
+              />
+              {isSignUp ? <PasswordStrength password={password} /> : null}
+            </>
           )}
         </Field>
 
         {isSignUp ? (
           <Field label="Parolni takrorlang">
-            {(id) => <PasswordInput id={id} value={repeat} onChange={setRepeat} autoComplete="new-password" />}
+            {(id) => (
+              <>
+                <PasswordInput id={id} value={repeat} onChange={setRepeat} autoComplete="new-password" />
+                {repeat !== '' && repeat === password ? <span className="auth__match">✓ mos</span> : null}
+              </>
+            )}
           </Field>
         ) : null}
 
-        <FormError message={form.error} />
+        {showErrorBlock ? <FormError message={form.error} /> : null}
 
         <Button type="submit" variant="primary" block busy={form.busy}>
-          {isSignUp ? 'Ro‘yxatdan o‘tish' : 'Kirish'}
+          {isSignUp ? (twoStep ? 'Davom etish →' : 'Ro‘yxatdan o‘tish') : 'Kirish'}
         </Button>
       </form>
 
-      <div className="auth__links">
+      {twoStep ? <p className="auth__footnote">2-qadamda faqat tashkilot nomi so‘raladi</p> : null}
+
+      {isSignUp ? null : providers}
+
+      <div className={`auth__links${showTabs ? ' auth__links--center' : ''}`}>
         {isSignUp ? (
-          <Link href="/login">Hisobingiz bormi? Kiring</Link>
+          showTabs ? null : <Link href="/login">Hisobingiz bormi? Kiring</Link>
         ) : (
           <>
-            {signUpEnabled ? <Link href="/royxatdan-otish">Yangi hisob yaratish</Link> : null}
+            {signUpEnabled && !showTabs ? <Link href="/royxatdan-otish">Yangi hisob yaratish</Link> : null}
             {options.emailEnabled ? <Link href="/parolni-tiklash">Parolni unutdingizmi?</Link> : null}
           </>
         )}
