@@ -27,6 +27,9 @@
   --viz-bar: #2a78d6;
   --viz-grid: #e2e1dc;
 
+  /* Kirish ekranining foni — karta undan bir pog'ona yorug' turishi kerak. */
+  --auth-canvas: var(--surface-2);
+
   --radius: 10px;
   --radius-sm: 6px;
   --shadow: 0 1px 2px rgb(0 0 0 / 6%), 0 8px 24px rgb(0 0 0 / 6%);
@@ -58,6 +61,9 @@
     --viz-bar: #3987e5;
     --viz-grid: #2e2e2c;
 
+    /* Qorong'ida tartib teskari: eng to'q qatlam fon bo'ladi. */
+    --auth-canvas: var(--surface-0);
+
     --shadow: 0 1px 2px rgb(0 0 0 / 40%), 0 8px 24px rgb(0 0 0 / 35%);
   }
 }
@@ -86,6 +92,8 @@
   --viz-bar: #3987e5;
   --viz-grid: #2e2e2c;
 
+  --auth-canvas: var(--surface-0);
+
   --shadow: 0 1px 2px rgb(0 0 0 / 40%), 0 8px 24px rgb(0 0 0 / 35%);
 }
 
@@ -96,6 +104,19 @@
 /* `hidden` atributi `display: flex/grid` bergan klasslardan ustun turishi kerak. */
 [hidden] {
   display: none !important;
+}
+
+/* Ko'zga ko'rinmaydi, ekran o'quvchiga esa o'qiladi — rang yoki shakl orqali
+   berilgan ma'noni so'z bilan ham yetkazish uchun. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 html,
@@ -1003,37 +1024,35 @@ textarea.input {
   display: grid;
   place-items: center;
   padding: 32px 20px;
-  /* Bo'sh fonni jonlantiruvchi yumshoq yorug'lik — bitta gradient, rasm emas. */
-  background:
-    radial-gradient(60rem 32rem at 50% -12%, color-mix(in srgb, var(--accent) 14%, transparent), transparent 70%),
-    var(--surface-0);
+  background: var(--auth-canvas);
 }
 
 .auth__card {
-  width: min(420px, 100%);
+  width: min(452px, 100%);
   background: var(--surface-1);
   border: 1px solid var(--border);
-  border-radius: 14px;
-  padding: 32px 28px;
+  border-radius: 16px;
+  padding: 30px 32px 28px;
   box-shadow: var(--shadow);
 }
 
 .auth__brand {
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 10px;
-  margin-bottom: 6px;
+  margin-bottom: 22px;
 }
 
 .auth__logo {
   display: grid;
   place-items: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 10px;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
   background: var(--accent);
   color: var(--accent-ink);
-  font-size: 18px;
+  font-size: 16px;
   font-weight: 700;
 }
 
@@ -1042,10 +1061,98 @@ textarea.input {
   margin: 0;
 }
 
+/* Brend qatoridagi nom sarlavha emas — logotip bilan bir bo'yda turadi. */
+.auth__brand .auth__title {
+  font-size: 16px;
+}
+
 .auth__subtitle {
   color: var(--text-secondary);
   margin: 0 0 22px;
   font-size: 14px;
+}
+
+/* Kirish ↔ ro'yxatdan o'tish. Tugma emas, havola: JS'siz ham ishlaydi va
+   har biri o'z manzilini saqlaydi. */
+.auth__tabs {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  margin-bottom: 22px;
+  background: var(--surface-2);
+  border-radius: var(--radius);
+}
+
+.auth__tab {
+  flex: 1;
+  padding: 8px;
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  font-size: 14px;
+  text-align: center;
+  text-decoration: none;
+}
+
+.auth__tab:hover {
+  color: var(--text-primary);
+}
+
+.auth__tab--active {
+  background: var(--surface-1);
+  color: var(--text-primary);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 8%);
+}
+
+/* Ro'yxatdan o'tishning ikki qadami — hisob, keyin tashkilot. */
+.auth__steps {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 20px;
+}
+
+.auth__step {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--text-muted);
+  font-size: 13.5px;
+}
+
+.auth__step--active {
+  color: var(--text-primary);
+  font-weight: 550;
+}
+
+.auth__step-num {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 1px solid var(--border-strong);
+  font-size: 12px;
+  flex-shrink: 0;
+}
+
+.auth__step--active .auth__step-num {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 700;
+}
+
+.auth__step--done .auth__step-num {
+  border-color: var(--success);
+  color: var(--success);
+}
+
+.auth__step-line {
+  flex: 1;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--border);
 }
 
 .auth__note {
@@ -1060,18 +1167,74 @@ textarea.input {
 
 /* Maydonlar orasidagi nafas — forma zich ko'rinmasligi uchun. */
 .auth__form .field {
-  margin-bottom: 16px;
+  margin-bottom: 15px;
 }
 
 .auth__form .input {
-  padding: 10px 12px;
+  padding: 11px 12px;
   font-size: 15px;
 }
 
 .auth__form .button {
-  padding: 11px 14px;
+  padding: 12px 14px;
   font-size: 15px;
-  margin-top: 4px;
+  margin-top: 5px;
+}
+
+/* Parol kuchi. Rang yolg'iz ma'no tashimasligi uchun yonida so'z ham turadi. */
+.auth__strength {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-top: 2px;
+}
+
+.auth__strength-track {
+  display: flex;
+  flex: 1;
+  gap: 3px;
+}
+
+.auth__strength-seg {
+  flex: 1;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--surface-2);
+}
+
+.auth__strength-seg--on {
+  background: currentColor;
+}
+
+.auth__strength-label {
+  font-size: 12px;
+  font-weight: 550;
+}
+
+.auth__strength--weak {
+  color: var(--danger);
+}
+
+.auth__strength--fair {
+  color: var(--warning);
+}
+
+.auth__strength--good {
+  color: var(--success);
+}
+
+.auth__match {
+  display: block;
+  color: var(--success);
+  font-size: 12px;
+  font-weight: 550;
+}
+
+.auth__footnote {
+  margin: 14px 0 0;
+  color: var(--text-muted);
+  font-size: 12.5px;
+  text-align: center;
 }
 
 .auth__loading {
@@ -1080,10 +1243,19 @@ textarea.input {
   margin: 0;
 }
 
+/* Google/Telegram bloki: ro'yxatdan o'tishda formadan yuqorida,
+   kirishda esa pastda turadi — shuning uchun chetlari alohida beriladi. */
+.auth__external--top {
+  margin-bottom: 18px;
+}
+
+.auth__external--bottom {
+  margin-top: 20px;
+}
+
 .auth__providers {
   display: grid;
-  gap: 10px;
-  margin-bottom: 18px;
+  gap: 9px;
 }
 
 /* Tugma ko'rinishidagi havola — `<a>` bo'lgani uchun tekislashni o'zi qiladi. */
@@ -1091,8 +1263,22 @@ textarea.input {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: 9px;
+  padding: 10px 12px;
   text-decoration: none;
+}
+
+.auth__provider-icon {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  color: var(--text-secondary);
+  font-size: 10px;
+  font-weight: 700;
 }
 
 .auth__telegram {
@@ -1107,7 +1293,7 @@ textarea.input {
   gap: 12px;
   color: var(--text-muted);
   font-size: 12px;
-  margin: 4px 0;
+  margin: 14px 0;
 }
 
 .auth__divider::before,
@@ -1125,6 +1311,10 @@ textarea.input {
   gap: 10px;
   margin-top: 18px;
   font-size: 13px;
+}
+
+.auth__links--center {
+  justify-content: center;
 }
 
 .auth__links a {
@@ -1269,6 +1459,14 @@ textarea.input {
 @media (max-width: 720px) {
   .header {
     padding: 10px 12px;
+  }
+
+  .auth {
+    padding: 20px 12px;
+  }
+
+  .auth__card {
+    padding: 24px 20px 22px;
   }
 
   .content {
