@@ -26,8 +26,34 @@ export function googleEnabled(): boolean {
   return Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET);
 }
 
+/**
+ * Telegram widget'i FAQAT sof bot nomini tushunadi. `@nom`, `t.me/nom` yoki
+ * to'liq havola berilsa u sahifada «Username invalid» deb yozadi — bu xato
+ * brauzerda paydo bo'ladi, log'da ko'rinmaydi va sababini topish qiyin.
+ * Shuning uchun sozlamaga nima yozilganidan qat'i nazar shu yerda tozalanadi.
+ */
+export function telegramBotUsername(): string | null {
+  const raw = process.env.NEXT_PUBLIC_TELEGRAM_BOT_USERNAME?.trim();
+  if (!raw) return null;
+
+  const name = raw
+    .replace(/^https?:\/\//i, '')
+    .replace(/^(?:t|telegram)\.me\//i, '')
+    .replace(/^@/, '')
+    .replace(/[/?#].*$/, '');
+
+  if (!/^[A-Za-z0-9_]{5,32}$/.test(name)) {
+    console.warn(
+      `NEXT_PUBLIC_TELEGRAM_BOT_USERNAME («${raw}») bot nomiga o‘xshamaydi — ` +
+        'faqat nomni yozing, masalan `moliyapro_bot`. Telegram tugmasi ko‘rsatilmaydi.',
+    );
+    return null;
+  }
+  return name;
+}
+
 export function telegramEnabled(): boolean {
-  return Boolean(process.env.TELEGRAM_BOT_TOKEN && process.env.NEXT_PUBLIC_TELEGRAM_BOT_USERNAME);
+  return Boolean(process.env.TELEGRAM_BOT_TOKEN && telegramBotUsername());
 }
 
 export interface ExternalProfile {

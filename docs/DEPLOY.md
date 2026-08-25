@@ -139,8 +139,10 @@ So'ng:
 1. Telegramda [@BotFather](https://t.me/BotFather) → `/newbot` → tokenni oling.
 2. O'sha yerda `/setdomain` → saytingiz domenini kiriting (bu **shart**, aks
    holda widget ishlamaydi).
-3. `TELEGRAM_BOT_TOKEN` va `NEXT_PUBLIC_TELEGRAM_BOT_USERNAME` (bot nomi,
-   `@` siz) ni Vercel'ga qo'ying.
+3. `TELEGRAM_BOT_TOKEN` va `NEXT_PUBLIC_TELEGRAM_BOT_USERNAME` ni Vercel'ga
+   qo'ying. Ikkinchisi — **faqat bot nomi**: `moliyapro_bot`. `@` yoki
+   `https://t.me/...` ko'rinishida yozilsa widget «Username invalid» deydi
+   (kod uni tozalashga urinadi, lekin to'g'ri yozgan ma'qul).
 
 ### Email (Resend)
 
