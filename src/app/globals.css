@@ -146,29 +146,38 @@ h3 {
   letter-spacing: -0.01em;
 }
 
-/* --- Qobiq ---------------------------------------------------------------- */
+/* --- Qobiq: chap yon panel + kontent ------------------------------------- */
 
-.header {
+.app-shell {
+  min-height: 100vh;
+  display: grid;
+  grid-template-columns: 216px 1fr;
+  background: var(--surface-0);
+}
+
+.sidebar {
   display: flex;
-  align-items: center;
-  gap: 16px;
-  flex-wrap: wrap;
-  padding: 10px 20px;
+  flex-direction: column;
+  gap: 18px;
+  padding: 14px 12px;
   background: var(--surface-1);
-  border-bottom: 1px solid var(--border);
+  border-right: 1px solid var(--border);
   position: sticky;
   top: 0;
-  z-index: 20;
+  height: 100vh;
+  overflow-y: auto;
 }
 
-.header__brand {
+.sidebar__brand {
+  width: 100%;
   display: flex;
   align-items: center;
-  gap: 8px;
-  font-weight: 700;
+  gap: 9px;
+  padding: 4px 6px;
+  text-align: left;
 }
 
-.header__logo {
+.sidebar__logo {
   display: grid;
   place-items: center;
   width: 28px;
@@ -177,53 +186,385 @@ h3 {
   background: var(--accent);
   color: var(--accent-ink);
   font-size: 15px;
+  font-weight: 700;
+  flex-shrink: 0;
 }
 
-.header__right {
+.sidebar__brand-text {
   display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-left: auto;
+  flex-direction: column;
+  line-height: 1.2;
+  min-width: 0;
 }
 
-.header__user {
-  color: var(--text-secondary);
+.sidebar__org {
   font-size: 14px;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.nav {
+.sidebar__org-hint {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.sidebar__nav {
   display: flex;
-  gap: 4px;
+  flex-direction: column;
+  gap: 2px;
 }
 
-.nav__item {
-  border: 0;
-  background: transparent;
-  color: var(--text-secondary);
-  padding: 7px 14px;
+.sidebar__link {
+  padding: 8px 12px;
   border-radius: var(--radius-sm);
-  font: inherit;
+  color: var(--text-secondary);
   font-size: 14px;
-  cursor: pointer;
+  text-decoration: none;
 }
 
-.nav__item:hover {
+.sidebar__link:hover {
   background: var(--surface-2);
   color: var(--text-primary);
 }
 
-.nav__item--active {
+.sidebar__link--active {
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 550;
+}
+
+.sidebar__link--active:hover {
   background: var(--accent);
   color: var(--accent-ink);
 }
 
+.sidebar__foot {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sidebar__rates {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 10px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.sidebar__rates-title,
+.sidebar__rates-hint {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.sidebar__rate {
+  font-size: 13px;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.sidebar__user {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 2px;
+}
+
+.sidebar__user-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .content {
-  max-width: 1180px;
-  margin: 0 auto;
-  padding: 20px;
+  min-width: 0;
+  padding: 20px 24px;
   display: flex;
   flex-direction: column;
   gap: 16px;
+}
+
+/* --- Sahifa sarlavhasi va davr almashtirgichi ----------------------------- */
+
+.page-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.page-head__title {
+  margin: 0;
+  font-size: 19px;
+}
+
+.page-head__right {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.segmented {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  background: var(--surface-2);
+  border-radius: var(--radius);
+}
+
+.segmented__item {
+  border: 0;
+  background: transparent;
+  color: var(--text-secondary);
+  padding: 6px 14px;
+  border-radius: var(--radius-sm);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.segmented__item:hover {
+  color: var(--text-primary);
+}
+
+.segmented__item--active {
+  background: var(--surface-1);
+  color: var(--text-primary);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 8%);
+}
+
+/* --- Qoldiq lentasi ------------------------------------------------------- */
+
+.hero {
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.hero__top {
+  display: flex;
+  align-items: flex-end;
+  gap: 32px;
+  flex-wrap: wrap;
+  padding: 18px 20px 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.hero__main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.hero__label {
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.hero__value {
+  font-size: 38px;
+  font-weight: 650;
+  letter-spacing: -0.025em;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+
+.hero__meta {
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.hero__side {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-left: auto;
+  text-align: right;
+}
+
+.hero__side-label,
+.hero__side-hint {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.hero__delta {
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
+}
+
+.hero__delta--up {
+  color: var(--success);
+}
+
+.hero__delta--down {
+  color: var(--danger);
+}
+
+.hero__accounts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+}
+
+.hero__account {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 13px 16px;
+  border-right: 1px solid var(--border);
+  border-top: 1px solid transparent;
+  min-width: 0;
+}
+
+/* Oxirgi ustunning o'ng chizig'i kartaning chekkasiga tushib qolmasin. */
+.hero__account:last-child {
+  border-right: 0;
+}
+
+.hero__account-name,
+.hero__account-note {
+  font-size: 11px;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hero__account-name {
+  font-size: 12px;
+}
+
+.hero__account-value {
+  font-size: 16px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.hero__account-value--negative {
+  color: var(--danger);
+}
+
+.hero__account-track {
+  display: block;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+
+.hero__account-fill {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--accent);
+}
+
+/* --- Panellar ------------------------------------------------------------- */
+
+.panel {
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.panel__head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.panel__title {
+  margin: 0;
+  font-size: 15px;
+}
+
+.panel__action {
+  margin-left: auto;
+  font-size: 13px;
+  color: var(--accent);
+  text-decoration: none;
+}
+
+.panel__action:hover {
+  text-decoration: underline;
+}
+
+.panel__body {
+  padding: 16px;
+}
+
+.panel__empty {
+  margin: 0;
+  padding: 28px 16px;
+  text-align: center;
+  color: var(--text-muted);
+  font-size: 14px;
+}
+
+.panel-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 16px;
+}
+
+/* So'nggi yozuvlar jadvalining chekka ustunlari kartaning ichki chetiga tenglashadi. */
+.panel .table th:first-child,
+.panel .table td:first-child {
+  padding-left: 16px;
+}
+
+.panel .table th:last-child,
+.panel .table td:last-child {
+  padding-right: 16px;
+}
+
+.panel .table tr:last-child td {
+  border-bottom: 0;
+}
+
+.feed__date {
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.kind-tag {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 550;
+  background: var(--surface-2);
+  color: var(--text-secondary);
+}
+
+.kind-tag--income {
+  background: color-mix(in srgb, var(--success) 16%, transparent);
+  color: var(--success);
+}
+
+.kind-tag--expense {
+  background: color-mix(in srgb, var(--viz-expense) 16%, transparent);
+  color: var(--viz-expense);
 }
 
 /* --- Kartalar ------------------------------------------------------------- */
@@ -569,6 +910,10 @@ textarea.input {
   color: var(--danger);
 }
 
+.amount--transfer {
+  color: var(--text-secondary);
+}
+
 .badge {
   display: inline-block;
   padding: 2px 8px;
@@ -636,6 +981,10 @@ textarea.input {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
   gap: 12px;
+}
+
+.stat-grid--4 {
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
 }
 
 .stat {
@@ -835,6 +1184,10 @@ textarea.input {
   height: 100%;
   background: var(--viz-bar);
   border-radius: 4px;
+}
+
+.barlist__fill--expense {
+  background: var(--viz-expense);
 }
 
 /* --- Modal ---------------------------------------------------------------- */
@@ -1456,9 +1809,71 @@ textarea.input {
   }
 }
 
+/* Tor ekranda yon panel yuqoridagi tasmaga aylanadi — JS'siz, faqat tartib
+   o'zgaradi: brend chapda, menyu yonida, pastdagi blok ko'rinmaydi. */
+@media (max-width: 900px) {
+  .app-shell {
+    grid-template-columns: 1fr;
+  }
+
+  .sidebar {
+    /* Tasma o'ralganda 150px'gacha o'sadi — telefonda ekranning oltidan birini
+       doim band qilib turmasligi uchun u yopishib qolmaydi. */
+    position: static;
+    height: auto;
+    flex-direction: row;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding: 8px 12px;
+    border-right: 0;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .sidebar__brand {
+    width: auto;
+  }
+
+  .sidebar__nav {
+    flex-direction: row;
+    gap: 4px;
+  }
+
+  .sidebar__foot {
+    margin-top: 0;
+    margin-left: auto;
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+  }
+
+  /* Kurs kartasi tasmada juda ko'p joy egallaydi — u faqat keng ekranda. */
+  .sidebar__rates {
+    display: none;
+  }
+
+  .content {
+    padding: 14px 12px;
+  }
+
+  .hero__value {
+    font-size: 30px;
+  }
+
+  .hero__side {
+    margin-left: 0;
+    text-align: left;
+  }
+}
+
 @media (max-width: 720px) {
-  .header {
-    padding: 10px 12px;
+  .page-head__right {
+    margin-left: 0;
+    width: 100%;
+  }
+
+  .segmented {
+    overflow-x: auto;
   }
 
   .auth {
@@ -1495,12 +1910,6 @@ textarea.input {
 .field__error {
   font-size: 12px;
   color: var(--danger);
-}
-
-.app-shell {
-  min-height: 100vh;
-  display: flex;
-  flex-direction: column;
 }
 
 .settings__body {

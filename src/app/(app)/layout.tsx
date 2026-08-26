@@ -2,7 +2,7 @@ import { redirect } from 'next/navigation';
 import { readSession } from '@/server/session';
 import { dispatch } from '@/server/rpc';
 import { AppProvider } from '@/components/providers';
-import { AppHeader } from '@/components/app-header';
+import { AppSidebar } from '@/components/app-sidebar';
 import { effectivePermissions } from '@/shared/permissions';
 import { toPublicUser } from '@/server/services/accounts';
 import { listMemberships, toOrganization } from '@/server/services/organizations';
@@ -45,7 +45,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       bootstrap={response.data as Bootstrap}
     >
       <div className="app-shell">
-        <AppHeader />
+        <AppSidebar />
         <main className="content">{children}</main>
       </div>
     </AppProvider>

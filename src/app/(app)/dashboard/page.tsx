@@ -1,7 +1,10 @@
 'use client';
 
 /**
- * Dashboard: KPI plitalari, dinamika grafigi va kesimlar.
+ * Dashboard: qoldiq lentasi, KPI plitalari, dinamika grafigi, kesimlar va
+ * so'nggi yozuvlar. Ketma-ketlik bitta savolga bo'ysunadi — «pul qancha va
+ * qayerda», keyin «davr ichida nima bo'ldi».
+ *
  * Firma tanlovi katalogdan keladi — hech qanday firma nomi kodda yozilmagan.
  */
 
@@ -9,12 +12,13 @@ import { useCallback, useEffect, useState } from 'react';
 import { call, errorMessage } from '@/lib/api';
 import { useApp, useToast } from '@/components/providers';
 import { BarList, StatTile, TrendChart } from '@/components/charts';
-import { Card, EmptyState, Select, Spinner } from '@/components/ui';
-import { PERIOD_PRESETS, previousPeriod, resolvePeriod } from '@/shared/dates';
+import { EmptyState, Select, Spinner } from '@/components/ui';
+import { previousPeriod, resolvePeriod } from '@/shared/dates';
 import type { PeriodPreset } from '@/shared/dates';
 import { growthPercent } from '@/shared/stats';
 import { formatMinor } from '@/shared/money';
-import type { DashboardStats } from '@/shared/types';
+import type { DashboardStats, DateRange, Transaction } from '@/shared/types';
+import { BalanceHero, RecentFeed } from './panels';
 
 const PERIOD_LABELS: Record<PeriodPreset, string> = {
   today: 'Bugun',
@@ -27,8 +31,32 @@ const PERIOD_LABELS: Record<PeriodPreset, string> = {
   custom: 'Boshqa davr',
 };
 
+/** Kundalik to'rtta davr — almashtirgichda. Qolganlari yonidagi ro'yxatda. */
+const TAB_PRESETS: PeriodPreset[] = ['this_month', 'last_month', 'this_quarter', 'this_year'];
+const MORE_PRESETS: PeriodPreset[] = ['today', 'last_year', 'all', 'custom'];
+
+const DELTA_LABELS: Partial<Record<PeriodPreset, string>> = {
+  today: 'Bugungi o‘zgarish',
+  this_month: 'Oy boshidan o‘zgarish',
+  last_month: 'O‘tgan oydagi o‘zgarish',
+  this_quarter: 'Chorak boshidan',
+  this_year: 'Yil boshidan',
+  last_year: 'O‘tgan yildagi o‘zgarish',
+};
+
+/** Foyda marjasi — foydaning kirimdagi ulushi. Kirim bo'lmasa ma'nosi yo'q. */
+function margin(profitMinor: number, incomeMinor: number): number | null {
+  return incomeMinor > 0 ? (profitMinor / incomeMinor) * 100 : null;
+}
+
+function percentText(value: number | null): string {
+  return value === null ? '—' : `${value.toFixed(1).replace('.', ',')}%`;
+}
+
+const FEED_LIMIT = 6;
+
 export default function DashboardPage() {
-  const { catalog, today, baseCurrency, allowed } = useApp();
+  const { catalog, today, baseCurrency, balances, allowed } = useApp();
   const { toast } = useToast();
 
   const [preset, setPreset] = useState<PeriodPreset>('this_month');
@@ -36,17 +64,34 @@ export default function DashboardPage() {
   const [customStart, setCustomStart] = useState(today);
   const [customEnd, setCustomEnd] = useState(today);
   const [stats, setStats] = useState<DashboardStats | null>(null);
+  const [range, setRange] = useState<DateRange | null>(null);
+  const [feed, setFeed] = useState<Transaction[]>([]);
+  const [feedLoading, setFeedLoading] = useState(true);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
   const load = useCallback(async () => {
     setLoading(true);
+    setFeedLoading(true);
     setError('');
-    const range = resolvePeriod(preset, today, { start: customStart, end: customEnd });
+    const resolved = resolvePeriod(preset, today, { start: customStart, end: customEnd });
+    setRange(resolved);
+
+    // So'nggi yozuvlar davrga bog'liq emas — ular «hozir nima bo'lyapti» ni
+    // ko'rsatadi, shuning uchun faqat firma bo'yicha filtrlanadi.
+    const feedPromise = call('tx.list', {
+      filter: firmId ? { firmId } : {},
+      limit: FEED_LIMIT,
+      offset: 0,
+    })
+      .then((page) => setFeed(page.items))
+      .catch(() => setFeed([]))
+      .finally(() => setFeedLoading(false));
+
     try {
       const result = await call('tx.dashboard', {
-        range,
-        previousRange: previousPeriod(preset, range, today),
+        range: resolved,
+        previousRange: previousPeriod(preset, resolved, today),
         firmId: firmId || null,
       });
       setStats(result);
@@ -56,6 +101,7 @@ export default function DashboardPage() {
     } finally {
       setLoading(false);
     }
+    await feedPromise;
   }, [preset, firmId, customStart, customEnd, today, toast]);
 
   useEffect(() => {
@@ -67,48 +113,92 @@ export default function DashboardPage() {
   }
 
   const currency = stats?.baseCurrency || baseCurrency;
+  const visibleBalances = balances.filter((balance) => balance.showInBalance);
+  const totalMinor = visibleBalances.reduce((sum, balance) => sum + balance.baseBalanceMinor, 0);
+
+  // Davr bugun bilan tugamasa, joriy qoldiqqa nisbatan foiz chalg'itadi:
+  // qoldiq «hozirgi», o'zgarish esa o'tmishdagi. Bunday holda foiz berilmaydi.
+  const endsToday = range !== null && range.end >= today;
+  const deltaMinor = stats ? stats.current.profitMinor : null;
+  const opening = totalMinor - (deltaMinor ?? 0);
+  const deltaPercent = endsToday && deltaMinor !== null && opening > 0 ? (deltaMinor / opening) * 100 : null;
+
+  const currentMargin = stats ? margin(stats.current.profitMinor, stats.current.incomeMinor) : null;
+  const previousMargin = stats ? margin(stats.previous.profitMinor, stats.previous.incomeMinor) : null;
 
   return (
     <>
-      <div className="filters">
-        <Select
-          compact
-          value={preset}
-          onChange={(value) => setPreset(value as PeriodPreset)}
-          options={PERIOD_PRESETS.map((item) => ({ value: item, label: PERIOD_LABELS[item] }))}
-        />
-        <Select
-          compact
-          value={firmId}
-          onChange={setFirmId}
-          placeholder="Barcha firmalar"
-          options={catalog.firms.filter((firm) => firm.active).map((firm) => ({ value: firm.id, label: firm.name }))}
-        />
-        {preset === 'custom' ? (
-          <div className="filters__custom">
-            <input
-              className="input input--compact"
-              type="date"
-              value={customStart}
-              onChange={(event) => setCustomStart(event.target.value)}
-            />
-            <span>—</span>
-            <input
-              className="input input--compact"
-              type="date"
-              value={customEnd}
-              onChange={(event) => setCustomEnd(event.target.value)}
-            />
-          </div>
-        ) : null}
+      <div className="page-head">
+        <h1 className="page-head__title">Dashboard</h1>
+
+        <div className="segmented" role="tablist" aria-label="Davr">
+          {TAB_PRESETS.map((item) => (
+            <button
+              key={item}
+              type="button"
+              role="tab"
+              aria-selected={preset === item}
+              className={`segmented__item${preset === item ? ' segmented__item--active' : ''}`}
+              onClick={() => setPreset(item)}
+            >
+              {PERIOD_LABELS[item]}
+            </button>
+          ))}
+        </div>
+
+        <div className="page-head__right">
+          <Select
+            compact
+            value={MORE_PRESETS.includes(preset) ? preset : ''}
+            onChange={(value) => {
+              if (value) setPreset(value as PeriodPreset);
+            }}
+            placeholder="Boshqa davr"
+            options={MORE_PRESETS.map((item) => ({ value: item, label: PERIOD_LABELS[item] }))}
+          />
+          <Select
+            compact
+            value={firmId}
+            onChange={setFirmId}
+            placeholder="Barcha firmalar"
+            options={catalog.firms.filter((firm) => firm.active).map((firm) => ({ value: firm.id, label: firm.name }))}
+          />
+        </div>
       </div>
+
+      {preset === 'custom' ? (
+        <div className="filters__custom">
+          <input
+            className="input input--compact"
+            type="date"
+            value={customStart}
+            onChange={(event) => setCustomStart(event.target.value)}
+          />
+          <span>—</span>
+          <input
+            className="input input--compact"
+            type="date"
+            value={customEnd}
+            onChange={(event) => setCustomEnd(event.target.value)}
+          />
+        </div>
+      ) : null}
+
+      <BalanceHero
+        balances={balances}
+        baseCurrency={baseCurrency}
+        deltaLabel={DELTA_LABELS[preset] ?? 'Davr ichidagi o‘zgarish'}
+        deltaMinor={deltaMinor}
+        deltaPercent={deltaPercent}
+        meta={stats ? `${stats.transactionCount} yozuv` : ''}
+      />
 
       {loading ? <Spinner label="Hisoblanmoqda…" /> : null}
       {!loading && error ? <EmptyState title="Ma’lumotni yuklab bo‘lmadi" hint={error} /> : null}
 
       {!loading && stats ? (
         <div className="dashboard__content">
-          <div className="stat-grid">
+          <div className="stat-grid stat-grid--4">
             <StatTile
               label="Kirim"
               valueMinor={stats.current.incomeMinor}
@@ -128,30 +218,65 @@ export default function DashboardPage() {
               currency={currency}
               deltaPercent={growthPercent(stats.current.profitMinor, stats.previous.profitMinor)}
             />
-            <StatTile label="Yozuvlar soni" text={String(stats.transactionCount)} hint="tanlangan davrda" />
+            <StatTile
+              label="Foyda marjasi"
+              text={percentText(currentMargin)}
+              hint={
+                previousMargin === null
+                  ? 'oldingi davrda kirim yo‘q'
+                  : `oldingi davr ${percentText(previousMargin)}`
+              }
+            />
           </div>
 
-          <Card title="Kirim va chiqim dinamikasi">
-            <TrendChart points={stats.trend} currency={currency} />
-          </Card>
+          <section className="panel">
+            <div className="panel__head">
+              <h2 className="panel__title">Kirim va chiqim dinamikasi</h2>
+            </div>
+            <div className="panel__body">
+              <TrendChart points={stats.trend} currency={currency} />
+            </div>
+          </section>
 
-          <div className="grid grid--2">
-            <Card title="Savdo nuqtalari bo‘yicha kirim">
-              <BarList items={stats.byPoint} currency={currency} />
-            </Card>
-            <Card title="Kategoriyalar bo‘yicha chiqim">
-              <BarList items={stats.byCategory} currency={currency} />
-            </Card>
+          <div className="panel-grid">
+            <section className="panel">
+              <div className="panel__head">
+                <h2 className="panel__title">Savdo nuqtalari bo‘yicha kirim</h2>
+              </div>
+              <div className="panel__body">
+                <BarList items={stats.byPoint} currency={currency} />
+              </div>
+            </section>
+            <section className="panel">
+              <div className="panel__head">
+                <h2 className="panel__title">Kategoriyalar bo‘yicha chiqim</h2>
+              </div>
+              <div className="panel__body">
+                <BarList items={stats.byCategory} currency={currency} variant="expense" />
+              </div>
+            </section>
           </div>
 
-          <div className="grid grid--2">
-            <Card title="Firmalar kesimi">
-              <BarList items={stats.byFirm} currency={currency} emptyText="Firmalar bo‘yicha ma’lumot yo‘q" />
-            </Card>
-            <Card title="Hisoblar bo‘yicha kirim">
-              <BarList items={stats.byAccount} currency={currency} />
-            </Card>
+          <div className="panel-grid">
+            <section className="panel">
+              <div className="panel__head">
+                <h2 className="panel__title">Firmalar kesimi</h2>
+              </div>
+              <div className="panel__body">
+                <BarList items={stats.byFirm} currency={currency} emptyText="Firmalar bo‘yicha ma’lumot yo‘q" />
+              </div>
+            </section>
+            <section className="panel">
+              <div className="panel__head">
+                <h2 className="panel__title">Hisoblar bo‘yicha kirim</h2>
+              </div>
+              <div className="panel__body">
+                <BarList items={stats.byAccount} currency={currency} />
+              </div>
+            </section>
           </div>
+
+          <RecentFeed rows={feed} loading={feedLoading} />
 
           {/* Rang yagona ajratuvchi belgi bo'lib qolmasligi uchun raqamli xulosa matnda ham. */}
           <p className="dashboard__summary">

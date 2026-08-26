@@ -189,11 +189,14 @@ export function BarList({
   currency,
   limit = 8,
   emptyText = 'Ma’lumot yo‘q',
+  variant = 'income',
 }: {
   items: readonly NamedTotal[];
   currency: string;
   limit?: number;
   emptyText?: string;
+  /** Chiqim kesimlari boshqa rangda — kirim bilan yonma-yon turganda ajralsin. */
+  variant?: 'income' | 'expense';
 }) {
   if (items.length === 0) return <p className="viz__empty">{emptyText}</p>;
 
@@ -227,7 +230,7 @@ export function BarList({
           </div>
           <div className="barlist__track">
             <div
-              className="barlist__fill"
+              className={`barlist__fill barlist__fill--${variant}`}
               style={{ width: `${Math.max((Math.abs(item.totalMinor) / max) * 100, 1)}%` }}
             />
           </div>

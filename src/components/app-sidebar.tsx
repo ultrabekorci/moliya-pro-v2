@@ -1,10 +1,19 @@
 'use client';
 
+/**
+ * Chap yon panel — ilovaning asosiy qobig'i.
+ *
+ * Yuqoridagi gorizontal menyu o'rniga: dashboard keng va zich bo'lgani uchun
+ * navigatsiya vertikalda kamroq joy oladi va ekran balandligi bo'ylab tarqaladi.
+ * Tor ekranda (≤900px) panel yuqoridagi tasmaga aylanadi — CSS bilan, JS'siz.
+ */
+
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useApp, useTheme } from './providers';
 import { Button, IconButton } from './ui';
+import { formatHuman } from '@/shared/dates';
 
 interface NavItem {
   href: string;
@@ -60,15 +69,23 @@ function OrganizationSwitcher() {
   return (
     <div className="org-switcher" ref={host}>
       <button
-        className="org-switcher__trigger"
+        className="org-switcher__trigger sidebar__brand"
         type="button"
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen((current) => !current)}
       >
-        <span className="header__title">{organization.name}</span>
-        <span className="org-switcher__caret" aria-hidden="true">
-          ▾
+        <span className="sidebar__logo" aria-hidden="true">
+          ₴
+        </span>
+        <span className="sidebar__brand-text">
+          <strong className="sidebar__org">{organization.name}</strong>
+          <span className="sidebar__org-hint">
+            tashkilot{' '}
+            <span className="org-switcher__caret" aria-hidden="true">
+              ▾
+            </span>
+          </span>
         </span>
       </button>
 
@@ -103,39 +120,68 @@ function OrganizationSwitcher() {
   );
 }
 
-export function AppHeader() {
+/**
+ * Valyuta kursi kartasi. Faqat hisobot valyutasidan boshqa valyuta
+ * ishlatilayotgan bo'lsagina ko'rsatiladi — aks holda aytadigan gapi yo'q.
+ */
+function RateCard() {
+  const { rates, baseCurrency, config, today } = useApp();
+
+  const others = Object.entries(rates)
+    .filter(([currency]) => currency !== baseCurrency)
+    .sort(([a], [b]) => a.localeCompare(b));
+
+  if (others.length === 0) return null;
+
+  return (
+    <div className="sidebar__rates">
+      <span className="sidebar__rates-title">
+        Kurs · {config.fxProvider === 'cbu.uz' ? 'CBU' : "qo'lda"}
+      </span>
+      {others.map(([currency, rate]) => (
+        <span className="sidebar__rate" key={currency}>
+          1 {currency} = {rate.toLocaleString('ru-RU', { maximumFractionDigits: 2 })} {baseCurrency}
+        </span>
+      ))}
+      <span className="sidebar__rates-hint">{formatHuman(today)} holatiga</span>
+    </div>
+  );
+}
+
+export function AppSidebar() {
   const { user, allowed, logout } = useApp();
   const { toggle } = useTheme();
   const pathname = usePathname();
 
   return (
-    <header className="header">
-      <div className="header__brand">
-        <span className="header__logo" aria-hidden="true">
-          ₴
-        </span>
-        <OrganizationSwitcher />
-      </div>
+    <aside className="sidebar">
+      <OrganizationSwitcher />
 
-      <nav className="nav">
+      <nav className="sidebar__nav">
         {NAV.filter((item) => item.visible(allowed)).map((item) => (
           <Link
             key={item.href}
             href={item.href}
-            className={`nav__item${pathname.startsWith(item.href) ? ' nav__item--active' : ''}`}
+            className={`sidebar__link${pathname.startsWith(item.href) ? ' sidebar__link--active' : ''}`}
+            aria-current={pathname.startsWith(item.href) ? 'page' : undefined}
           >
             {item.label}
           </Link>
         ))}
       </nav>
 
-      <div className="header__right">
-        <IconButton label="Mavzuni almashtirish" icon="◐" onClick={toggle} />
-        <span className="header__user">{user.displayName}</span>
-        <Button size="small" onClick={() => void logout()}>
-          Chiqish
-        </Button>
+      <div className="sidebar__foot">
+        <RateCard />
+        <div className="sidebar__user">
+          <span className="sidebar__user-name" title={user.displayName}>
+            {user.displayName}
+          </span>
+          <IconButton label="Mavzuni almashtirish" icon="◐" onClick={toggle} />
+          <Button size="small" onClick={() => void logout()}>
+            Chiqish
+          </Button>
+        </div>
       </div>
-    </header>
+    </aside>
   );
 }
