@@ -12,7 +12,6 @@ import { call, errorMessage } from '@/lib/api';
 import { useApp, useToast } from '@/components/providers';
 import {
   Button,
-  Card,
   ConfirmDialog,
   DataTable,
   EmptyState,
@@ -23,7 +22,7 @@ import {
 import { TransactionForm } from './transaction-form';
 import { formatHuman } from '@/shared/dates';
 import { formatMinor } from '@/shared/money';
-import type { Page, TransactionBatch, TransactionKind } from '@/shared/types';
+import type { TransactionBatch, TransactionKind, TransactionPage } from '@/shared/types';
 
 const KIND_LABELS: Record<TransactionKind, string> = {
   income: 'Kirim',
@@ -48,7 +47,7 @@ export default function TransactionsPage() {
   const [start, setStart] = useState('');
   const [end, setEnd] = useState('');
   const [offset, setOffset] = useState(0);
-  const [page, setPage] = useState<Page<TransactionBatch> | null>(null);
+  const [page, setPage] = useState<TransactionPage | null>(null);
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState<TransactionBatch | null>(null);
   const [creating, setCreating] = useState(false);
@@ -132,28 +131,26 @@ export default function TransactionsPage() {
 
   return (
     <>
-      <Card
-        title="Hisoblar qoldig‘i"
-        actions={
-          <>
-            <span className="card__hint">Sana:</span>
-            <input
-              className="input input--compact"
-              type="date"
-              value={balanceDate}
-              max={app.today}
-              onChange={(event) => {
-                setBalanceDate(event.target.value);
-                void app.refreshBalances(event.target.value || null);
-              }}
-            />
-          </>
-        }
-      >
+      <section className="panel">
+        <div className="panel__head">
+          <h2 className="panel__title">Hisoblar qoldig‘i</h2>
+          <span className="panel__hint">Sana:</span>
+          <input
+            className="input input--compact"
+            type="date"
+            value={balanceDate}
+            max={app.today}
+            aria-label="Qoldiq sanasi"
+            onChange={(event) => {
+              setBalanceDate(event.target.value);
+              void app.refreshBalances(event.target.value || null);
+            }}
+          />
+        </div>
         {app.balances.filter((balance) => balance.showInBalance).length === 0 ? (
           <EmptyState title="Hisoblar yo‘q" hint="Sozlamalar → Hisoblar bo‘limidan qo‘shing." />
         ) : (
-          <div className="balance-grid">
+          <div className="balance-strip">
             {app.balances
               .filter((balance) => balance.showInBalance)
               .map((balance) => (
@@ -168,17 +165,17 @@ export default function TransactionsPage() {
               ))}
           </div>
         )}
-      </Card>
+      </section>
 
       <div className="toolbar">
-        <div className="tabs" role="tablist">
+        <div className="segmented segmented--lg" role="tablist">
           {visibleKinds.map((item) => (
             <button
               key={item}
               type="button"
               role="tab"
               aria-selected={kind === item}
-              className={`tab${kind === item ? ' tab--active' : ''}`}
+              className={`segmented__item${kind === item ? ' segmented__item--active' : ''}`}
               onClick={() => {
                 setKind(item);
                 setOffset(0);
@@ -189,16 +186,19 @@ export default function TransactionsPage() {
           ))}
         </div>
         {app.allowed(kind, 'create') ? (
-          <Button variant="primary" onClick={() => setCreating(true)}>
-            + {KIND_LABELS[kind]}
-          </Button>
+          <span className="toolbar__end">
+            <Button variant="primary" onClick={() => setCreating(true)}>
+              + {KIND_LABELS[kind]}
+            </Button>
+          </span>
         ) : null}
       </div>
 
       <div className="filters">
         <input
-          className="input input--compact"
+          className="input input--compact filters__search"
           type="search"
+          aria-label="Qidiruv"
           placeholder="Izoh, nuqta, kategoriya…"
           value={search}
           onChange={(event) => {
@@ -235,12 +235,21 @@ export default function TransactionsPage() {
         >
           Tozalash
         </Button>
+
+        {/* Yig'indi butun tanlov bo'yicha serverdan keladi — sahifadagi
+            qatorlardan hisoblansa faqat ko'rinib turgan 50 tasi qo'shilardi. */}
+        {page ? (
+          <span className="filters__summary">
+            Topildi: <strong>{page.total}</strong> yozuv · jami{' '}
+            <strong>{formatMinor(page.totalMinor, app.baseCurrency, { maxDecimals: 0 })}</strong>
+          </span>
+        ) : null}
       </div>
 
-      {loading ? (
-        <Spinner />
-      ) : (
-        <>
+      <section className="panel">
+        {loading ? (
+          <Spinner />
+        ) : (
           <DataTable<TransactionBatch>
             rows={page?.items ?? []}
             rowKey={(batch) => batch.batchId}
@@ -265,7 +274,7 @@ export default function TransactionsPage() {
                 ? [
                     {
                       header: '',
-                      width: '90px',
+                      width: '96px',
                       align: 'right' as const,
                       render: (batch: TransactionBatch) => (
                         <div className="row-actions">
@@ -282,9 +291,9 @@ export default function TransactionsPage() {
                 : []),
             ]}
           />
-          <Pager offset={offset} limit={PAGE_SIZE} total={page?.total ?? 0} onChange={setOffset} />
-        </>
-      )}
+        )}
+        <Pager offset={offset} limit={PAGE_SIZE} total={page?.total ?? 0} onChange={setOffset} />
+      </section>
 
       {creating || editing ? (
         <TransactionForm

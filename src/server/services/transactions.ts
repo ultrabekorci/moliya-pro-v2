@@ -30,6 +30,7 @@ import type {
   Transaction,
   TransactionBatch,
   TransactionKind,
+  TransactionPage,
 } from '@/shared/types';
 import { combineBalances, validateTransferShape } from '@/shared/balance';
 import type { AccountMovement } from '@/shared/balance';
@@ -480,13 +481,13 @@ export async function list(organizationId: string, query: ListTransactionsQuery)
 export async function listGrouped(
   organizationId: string,
   query: ListTransactionsQuery,
-): Promise<Page<TransactionBatch>> {
+): Promise<TransactionPage> {
   const paging = normalizePaging(query.offset, query.limit);
   const where = and(...(await buildConditions(organizationId, query)));
 
   // Avval guruh identifikatorlari sahifalanadi, so'ng ularning qatorlari olinadi —
   // shunda bitta guruh ikki sahifaga bo'linib ketmaydi.
-  const [batchRows, counted] = await Promise.all([
+  const [batchRows, counted, summed] = await Promise.all([
     db
       .select({
         batchId: transactions.batchId,
@@ -503,11 +504,19 @@ export async function listGrouped(
       .select({ total: sql<number>`count(distinct ${transactions.batchId})::int` })
       .from(transactions)
       .where(where),
+    // Yig'indi BUTUN tanlov bo'yicha — bitta sahifadagi qatorlardan emas.
+    // `bigint` drayverdan satr bo'lib kelishi mumkin, shuning uchun Number().
+    db
+      .select({ sum: sql<string>`coalesce(sum(${transactions.baseAmountMinor}), 0)::bigint` })
+      .from(transactions)
+      .where(where),
   ]);
+
+  const totalMinor = Number(summed[0]?.sum ?? 0);
 
   const batchIds = batchRows.map((row) => row.batchId);
   if (batchIds.length === 0) {
-    return { items: [], total: counted[0]?.total ?? 0, offset: paging.offset, limit: paging.limit };
+    return { items: [], total: counted[0]?.total ?? 0, totalMinor, offset: paging.offset, limit: paging.limit };
   }
 
   const includeDeleted = query.filter?.includeDeleted === true;
@@ -549,6 +558,7 @@ export async function listGrouped(
   return {
     items: batchIds.map((id) => byBatch.get(id)).filter((batch): batch is TransactionBatch => Boolean(batch)),
     total: counted[0]?.total ?? 0,
+    totalMinor,
     offset: paging.offset,
     limit: paging.limit,
   };
