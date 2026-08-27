@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { combineBalances, computeBalances, totalInBase, validateTransferShape } from '../src/shared/balance';
+import { combineBalances, computeBalances, movementDelta, totalInBase, validateTransferShape } from '../src/shared/balance';
 import type { Account, Transaction } from '../src/shared/types';
 
 function account(id: string, name: string, currency = 'UZS', sortOrder = 0): Account {
@@ -223,5 +223,73 @@ describe('combineBalances — oldindan yig‘ilgan harakatlar', () => {
       options,
     );
     expect(balances[0]?.balanceMinor).toBe(0);
+  });
+});
+
+describe('movementDelta — bitta hisob nuqtai nazaridan', () => {
+  it('kirim hisobga qo‘shiladi, boshqa hisobga tegmaydi', () => {
+    const entry = tx({ kind: 'income', accountId: 'cash', amountMinor: 500 });
+    expect(movementDelta(entry, 'cash')).toBe(500);
+    expect(movementDelta(entry, 'bank')).toBe(0);
+  });
+
+  it('chiqim hisobdan ayiriladi', () => {
+    const entry = tx({ kind: 'expense', accountId: 'cash', amountMinor: 300 });
+    expect(movementDelta(entry, 'cash')).toBe(-300);
+    expect(movementDelta(entry, 'bank')).toBe(0);
+  });
+
+  it('o‘tkazma ikki tomonga ikki xil ta’sir qiladi', () => {
+    const entry = tx({
+      kind: 'transfer',
+      accountId: 'cash',
+      amountMinor: 1_000,
+      counterAccountId: 'bank',
+      counterAmountMinor: 1_000,
+    });
+    expect(movementDelta(entry, 'cash')).toBe(-1_000);
+    expect(movementDelta(entry, 'bank')).toBe(1_000);
+    expect(movementDelta(entry, 'card')).toBe(0);
+  });
+
+  it('valyuta almashtiruvchi o‘tkazmada har tomon o‘z summasini oladi', () => {
+    const entry = tx({
+      kind: 'transfer',
+      accountId: 'cash',
+      amountMinor: 12_500_000,
+      counterAccountId: 'usd',
+      counterAmountMinor: 100_000,
+      counterCurrency: 'USD',
+    });
+    expect(movementDelta(entry, 'cash')).toBe(-12_500_000);
+    expect(movementDelta(entry, 'usd')).toBe(100_000);
+  });
+
+  it('qarshi summa berilmagan o‘tkazmada tushum nol', () => {
+    const entry = tx({
+      kind: 'transfer',
+      accountId: 'cash',
+      amountMinor: 700,
+      counterAccountId: 'bank',
+      counterAmountMinor: null,
+    });
+    expect(movementDelta(entry, 'bank')).toBe(0);
+  });
+
+  it('varaqadagi qoldiq combineBalances bilan bir xil natija beradi', () => {
+    const accounts = [account('cash', 'Naqd'), account('bank', 'Bank')];
+    const entries = [
+      tx({ kind: 'income', accountId: 'cash', amountMinor: 900 }),
+      tx({ kind: 'expense', accountId: 'cash', amountMinor: 250 }),
+      tx({ kind: 'transfer', accountId: 'cash', amountMinor: 400, counterAccountId: 'bank', counterAmountMinor: 400 }),
+    ];
+
+    // Varaqa qoldig'i: har bir harakatning shu hisobga ta'sirini qo'shib chiqamiz.
+    const cashFromDeltas = entries.reduce((sum, entry) => sum + movementDelta(entry, 'cash'), 0);
+    const bankFromDeltas = entries.reduce((sum, entry) => sum + movementDelta(entry, 'bank'), 0);
+
+    const balances = computeBalances(accounts, entries, options);
+    expect(cashFromDeltas).toBe(balances.find((b) => b.accountId === 'cash')?.balanceMinor);
+    expect(bankFromDeltas).toBe(balances.find((b) => b.accountId === 'bank')?.balanceMinor);
   });
 });

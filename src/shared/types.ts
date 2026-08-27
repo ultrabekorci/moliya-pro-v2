@@ -292,6 +292,48 @@ export interface AccountBalance {
   sortOrder: number;
 }
 
+/** Bitta harakat — hisob varaqasidagi qator. */
+export interface AccountLedgerMove {
+  id: string;
+  batchId: string;
+  date: IsoDate;
+  kind: TransactionKind;
+  /** SHU hisob nuqtai nazaridan: kirim musbat, chiqim va o'tkazma manfiy. */
+  deltaMinor: MinorUnits;
+  /** Harakatdan keyingi qoldiq (hisobning o'z valyutasida). */
+  balanceAfterMinor: MinorUnits;
+  pointId: string | null;
+  categoryId: string | null;
+  /** O'tkazmaning ikkinchi tomoni — shu hisob emas, qarshi hisob. */
+  counterAccountId: string | null;
+  note: string;
+}
+
+/**
+ * Bitta hisobning varaqasi: davr boshidagi va oxiridagi qoldiq, kunlik
+ * qoldiq tarixi va so'nggi harakatlar. Barcha summalar hisobning O'Z
+ * valyutasida — bu yerda hisobot valyutasiga o'girish yo'q.
+ */
+export interface AccountLedger {
+  accountId: string;
+  currency: CurrencyCode;
+  /** Davr boshlanishidan oldingi qoldiq. */
+  openingMinor: MinorUnits;
+  /** Davr oxiridagi qoldiq. */
+  closingMinor: MinorUnits;
+  /** Davr ichidagi kirim va chiqim (o'tkazmalar ham hisobga kiradi). */
+  inMinor: MinorUnits;
+  outMinor: MinorUnits;
+  /** Har kun oxiridagi qoldiq — faqat harakat bo'lgan kunlar. */
+  history: { date: IsoDate; balanceMinor: MinorUnits }[];
+  /** Butun tarixdagi birinchi harakat sanasi. */
+  firstDate: IsoDate | null;
+  /** Shu hisobga tegishli yozuvlar soni (butun tarix). */
+  entryCount: number;
+  /** Davrdagi so'nggi harakatlar — eng yangisi birinchi. */
+  moves: AccountLedgerMove[];
+}
+
 export interface PeriodTotals {
   incomeMinor: MinorUnits;
   expenseMinor: MinorUnits;
