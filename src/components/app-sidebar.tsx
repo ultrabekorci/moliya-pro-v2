@@ -28,6 +28,7 @@ const NAV: NavItem[] = [
     label: 'Yozuvlar',
     visible: (allowed) => allowed('income', 'view') || allowed('expense', 'view') || allowed('transfer', 'view'),
   },
+  { href: '/hisoblar', label: 'Hisoblar', visible: (allowed) => allowed('catalog', 'view') },
   {
     href: '/sozlamalar',
     label: 'Sozlamalar',

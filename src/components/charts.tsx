@@ -184,6 +184,104 @@ export function TrendChart({
   );
 }
 
+/**
+ * Qoldiq tarixi — har kun oxiridagi qoldiq.
+ *
+ * Nol chizig'i har doim ko'rinadi: manfiy qoldiq pastga tushadi, shunda
+ * «minusga tushib ketgan kun» ko'zga darhol tashlanadi. Oxirgi kun urg'u
+ * rangida — u hozirgi holat.
+ */
+export function BalanceHistory({
+  points,
+  currency,
+}: {
+  points: readonly { date: string; balanceMinor: number }[];
+  currency: string;
+}) {
+  const [hovered, setHovered] = useState<number | null>(null);
+
+  if (points.length === 0) {
+    return <p className="viz__empty">Bu davrda harakat bo‘lmagan</p>;
+  }
+
+  const values = points.map((point) => point.balanceMinor);
+  const top = niceCeil(Math.max(0, ...values));
+  const bottom = -niceCeil(Math.max(0, ...values.map((value) => -value)));
+  const span = top - bottom || 1;
+
+  const y = (value: number): number => PADDING.top + PLOT_HEIGHT - ((value - bottom) / span) * PLOT_HEIGHT;
+  const zero = y(0);
+  const slotWidth = PLOT_WIDTH / points.length;
+  const barWidth = Math.max(2, Math.min(22, slotWidth * 0.6));
+  const labelEvery = Math.ceil(points.length / 10);
+  const active = hovered !== null ? points[hovered] : null;
+
+  return (
+    <div className="viz">
+      <svg
+        className="viz-svg"
+        viewBox={`0 0 ${SIZE.width} ${SIZE.height}`}
+        preserveAspectRatio="none"
+        role="img"
+        aria-label="Qoldiq tarixi"
+      >
+        {[top, (top + bottom) / 2, bottom].map((value, index) => (
+          <g key={index}>
+            <line className="viz-grid" x1={PADDING.left} x2={SIZE.width - PADDING.right} y1={y(value)} y2={y(value)} />
+            <text className="viz-axis-label" x={PADDING.left - 8} y={y(value) + 4} textAnchor="end">
+              {compact(value, currency)}
+            </text>
+          </g>
+        ))}
+
+        {points.map((point, index) => {
+          const center = PADDING.left + slotWidth * index + slotWidth / 2;
+          const value = y(point.balanceMinor);
+          const height = Math.max(Math.abs(value - zero), 1.5);
+          const last = index === points.length - 1;
+          return (
+            <g key={point.date}>
+              <rect
+                className={`viz-hist${last ? ' viz-hist--last' : ''}${point.balanceMinor < 0 ? ' viz-hist--negative' : ''}`}
+                x={center - barWidth / 2}
+                y={Math.min(value, zero)}
+                width={barWidth}
+                height={height}
+                rx={2}
+              />
+              <rect
+                className="viz-hit"
+                x={PADDING.left + slotWidth * index}
+                y={PADDING.top}
+                width={slotWidth}
+                height={PLOT_HEIGHT}
+                onMouseEnter={() => setHovered(index)}
+                onMouseLeave={() => setHovered(null)}
+              />
+              {index % labelEvery === 0 || last ? (
+                <text className="viz-axis-label" x={center} y={SIZE.height - 8} textAnchor="middle">
+                  {formatShort(point.date)}
+                </text>
+              ) : null}
+            </g>
+          );
+        })}
+
+        <line className="viz-zero" x1={PADDING.left} x2={SIZE.width - PADDING.right} y1={zero} y2={zero} />
+      </svg>
+
+      {active ? (
+        <div className="viz-tooltip" role="tooltip">
+          <div className="viz-tooltip__title">{formatHuman(active.date)}</div>
+          <div className="viz-tooltip__row">
+            <strong>{formatMinor(active.balanceMinor, currency, { withSymbol: true })}</strong>
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 export function BarList({
   items,
   currency,

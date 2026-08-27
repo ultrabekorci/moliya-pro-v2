@@ -132,6 +132,24 @@ export function computeBalances(
   return combineBalances(accounts, movements, options);
 }
 
+/**
+ * Bitta yozuvning BITTA hisobga ta'siri, o'sha hisobning belgisi bilan.
+ * Yuqoridagi belgilar qoidasining bir hisobga qisqartirilgan ko'rinishi —
+ * hisob varaqasi va balans bir xil mantiqdan foydalanishi uchun.
+ */
+export function movementDelta(
+  tx: Pick<Transaction, 'kind' | 'accountId' | 'amountMinor' | 'counterAccountId' | 'counterAmountMinor'>,
+  accountId: string,
+): MinorUnits {
+  if (tx.kind === 'income' && tx.accountId === accountId) return tx.amountMinor;
+  if (tx.kind === 'expense' && tx.accountId === accountId) return -tx.amountMinor;
+  if (tx.kind === 'transfer') {
+    if (tx.accountId === accountId) return -tx.amountMinor;
+    if (tx.counterAccountId === accountId) return tx.counterAmountMinor ?? 0;
+  }
+  return 0;
+}
+
 /** Barcha hisoblarning hisobot valyutasidagi umumiy qiymati. */
 export function totalInBase(balances: readonly AccountBalance[]): MinorUnits {
   let total = 0;

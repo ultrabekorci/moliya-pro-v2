@@ -98,6 +98,7 @@ const GUARDS: Record<ApiMethod, Guard> = {
   'tx.save': ORG,
   'tx.delete': ORG,
   'tx.balances': ORG,
+  'tx.accountLedger': ORG,
   'tx.dashboard': perm('dashboard', 'view'),
 
   'catalog.get': ORG,
@@ -551,6 +552,12 @@ async function handleOrgScoped<M extends ApiMethod>(
 
     case 'tx.balances':
       return (await transactions.balances(organizationId, params as ApiParams<'tx.balances'>)) as ApiResult<M>;
+
+    case 'tx.accountLedger':
+      return (await transactions.accountLedger(
+        organizationId,
+        params as ApiParams<'tx.accountLedger'>,
+      )) as ApiResult<M>;
 
     case 'tx.dashboard':
       return (await transactions.dashboard(organizationId, params as ApiParams<'tx.dashboard'>)) as ApiResult<M>;

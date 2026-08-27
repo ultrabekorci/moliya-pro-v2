@@ -10,6 +10,7 @@
 
 import type {
   AccountBalance,
+  AccountLedger,
   AppConfig,
   AuditEntry,
   AuthProvider,
@@ -167,6 +168,13 @@ export interface BalanceQuery {
   asOf?: IsoDate | null;
 }
 
+export interface AccountLedgerQuery {
+  accountId: string;
+  range: DateRange;
+  /** So'nggi harakatlar soni. */
+  limit?: number;
+}
+
 export interface FxQuery {
   date: IsoDate;
   currency: CurrencyCode;
@@ -245,6 +253,7 @@ export interface ApiContract {
   'tx.save': { params: SaveTransactionInput; result: { batchId: string } };
   'tx.delete': { params: DeleteInput; result: { ok: true } };
   'tx.balances': { params: BalanceQuery; result: AccountBalance[] };
+  'tx.accountLedger': { params: AccountLedgerQuery; result: AccountLedger };
   'tx.dashboard': { params: DashboardQuery; result: DashboardStats };
 
   'catalog.get': { params: Record<string, never>; result: Catalog };

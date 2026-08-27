@@ -11,13 +11,14 @@
  *    yuklanmaydi.
  */
 
-import { and, desc, eq, gte, ilike, inArray, isNull, lte, or, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, ilike, inArray, isNull, lt, lte, or, sql } from 'drizzle-orm';
 import type { SQL } from 'drizzle-orm';
 import { db, transactional } from '@/db';
 import { accounts, categories, points, transactions } from '@/db/schema';
 import type { TransactionRow } from '@/db/schema';
 import { AppError, validationError } from '@/shared/api';
 import type {
+  AccountLedgerQuery,
   BalanceQuery,
   DashboardQuery,
   ListTransactionsQuery,
@@ -25,6 +26,10 @@ import type {
 } from '@/shared/api';
 import type {
   AccountBalance,
+  AccountLedger,
+  AccountLedgerMove,
+  IsoDate,
+  MinorUnits,
   DashboardStats,
   Page,
   Transaction,
@@ -32,12 +37,12 @@ import type {
   TransactionKind,
   TransactionPage,
 } from '@/shared/types';
-import { combineBalances, validateTransferShape } from '@/shared/balance';
+import { combineBalances, movementDelta, validateTransferShape } from '@/shared/balance';
 import type { AccountMovement } from '@/shared/balance';
 import { computeDashboard } from '@/shared/stats';
 import { convertMinor, parseAmountToMinor } from '@/shared/money';
 import { isIsoDate, minIso, maxIso, todayIso } from '@/shared/dates';
-import { normalizePaging, optionalId, requireIsoDate, requireTransactionKind } from '@/shared/validation';
+import { normalizePaging, optionalId, requireId, requireIsoDate, requireTransactionKind } from '@/shared/validation';
 import { getCatalog } from './catalog';
 import { getConfig } from './config';
 import { currentRates, getRate } from './fx';
@@ -627,6 +632,168 @@ export async function balances(organizationId: string, query: BalanceQuery): Pro
     rates,
     ...(asOf ? { asOf } : {}),
   });
+}
+
+// ---------------------------------------------------------------------------
+// Hisob varaqasi
+// ---------------------------------------------------------------------------
+
+/**
+ * Bitta hisobning varaqasi: davr boshidagi qoldiq, kunlik qoldiq tarixi va
+ * so'nggi harakatlar.
+ *
+ * Kunlik yig'indilar SQL'da hisoblanadi — butun tarix xotiraga yuklanmaydi.
+ * Faqat ko'rsatiladigan harakatlar (`limit`) to'liq qator sifatida olinadi.
+ */
+export async function accountLedger(organizationId: string, query: AccountLedgerQuery): Promise<AccountLedger> {
+  const catalog = await getCatalog(organizationId);
+  const accountId = requireId(query.accountId, 'hisob');
+  const account = catalog.accounts.find((item) => item.id === accountId);
+  if (!account) throw new AppError('NOT_FOUND', 'Hisob topilmadi');
+
+  const start = requireIsoDate(query.range?.start, 'boshlanish sanasi');
+  const end = requireIsoDate(query.range?.end, 'tugash sanasi');
+  const limit = Math.min(Math.max(Math.trunc(Number(query.limit) || 20), 1), 100);
+
+  const alive = and(eq(transactions.organizationId, organizationId), isNull(transactions.deletedAt));
+  // Hisobga tegishli yozuv: undan chiqqan YOKI o'tkazma orqali unga tushgan.
+  const touches = or(eq(transactions.accountId, accountId), eq(transactions.counterAccountId, accountId));
+
+  const [priorOut, priorIn, rangeOut, rangeIn, overall, moveRows] = await Promise.all([
+    db
+      .select({ kind: transactions.kind, total: sql<string>`sum(${transactions.amountMinor})::bigint` })
+      .from(transactions)
+      .where(and(alive, eq(transactions.accountId, accountId), lt(transactions.date, start)))
+      .groupBy(transactions.kind),
+    db
+      .select({ total: sql<string>`sum(${transactions.counterAmountMinor})::bigint` })
+      .from(transactions)
+      .where(
+        and(
+          alive,
+          eq(transactions.kind, 'transfer'),
+          eq(transactions.counterAccountId, accountId),
+          lt(transactions.date, start),
+        ),
+      ),
+    db
+      .select({
+        date: transactions.date,
+        kind: transactions.kind,
+        total: sql<string>`sum(${transactions.amountMinor})::bigint`,
+      })
+      .from(transactions)
+      .where(
+        and(
+          alive,
+          eq(transactions.accountId, accountId),
+          gte(transactions.date, start),
+          lte(transactions.date, end),
+        ),
+      )
+      .groupBy(transactions.date, transactions.kind),
+    db
+      .select({ date: transactions.date, total: sql<string>`sum(${transactions.counterAmountMinor})::bigint` })
+      .from(transactions)
+      .where(
+        and(
+          alive,
+          eq(transactions.kind, 'transfer'),
+          eq(transactions.counterAccountId, accountId),
+          gte(transactions.date, start),
+          lte(transactions.date, end),
+        ),
+      )
+      .groupBy(transactions.date),
+    db
+      .select({
+        first: sql<string | null>`min(${transactions.date})`,
+        count: sql<number>`count(*)::int`,
+      })
+      .from(transactions)
+      .where(and(alive, touches)),
+    db
+      .select()
+      .from(transactions)
+      .where(and(alive, touches, gte(transactions.date, start), lte(transactions.date, end)))
+      .orderBy(desc(transactions.date), desc(transactions.createdAt))
+      .limit(limit),
+  ]);
+
+  const num = (value: string | null | undefined): number => Number(value ?? 0);
+
+  let openingMinor = num(priorIn[0]?.total);
+  for (const row of priorOut) {
+    const total = num(row.total);
+    openingMinor += row.kind === 'income' ? total : -total;
+  }
+
+  // Kunlik o'zgarishlar. Harakat bo'lmagan kunlar tarixga kirmaydi —
+  // grafikda ular oldingi kunning qoldig'i bilan bir xil bo'lardi.
+  const deltaByDate = new Map<IsoDate, MinorUnits>();
+  const bump = (date: IsoDate, delta: MinorUnits): void => {
+    deltaByDate.set(date, (deltaByDate.get(date) ?? 0) + delta);
+  };
+
+  let inMinor = 0;
+  let outMinor = 0;
+  for (const row of rangeOut) {
+    const total = num(row.total);
+    if (row.kind === 'income') {
+      inMinor += total;
+      bump(row.date, total);
+    } else {
+      outMinor += total;
+      bump(row.date, -total);
+    }
+  }
+  for (const row of rangeIn) {
+    const total = num(row.total);
+    inMinor += total;
+    bump(row.date, total);
+  }
+
+  const history: { date: IsoDate; balanceMinor: MinorUnits }[] = [];
+  let running = openingMinor;
+  for (const date of Array.from(deltaByDate.keys()).sort()) {
+    running += deltaByDate.get(date) ?? 0;
+    history.push({ date, balanceMinor: running });
+  }
+  const closingMinor = running;
+
+  // Qoldiq har bir harakatdan keyin: davr oxiridan orqaga qarab yuriladi.
+  const moves: AccountLedgerMove[] = [];
+  let after = closingMinor;
+  for (const row of moveRows) {
+    const tx = toDomain(row);
+    const deltaMinor = movementDelta(tx, accountId);
+    moves.push({
+      id: tx.id,
+      batchId: tx.batchId,
+      date: tx.date,
+      kind: tx.kind,
+      deltaMinor,
+      balanceAfterMinor: after,
+      pointId: tx.pointId,
+      categoryId: tx.categoryId,
+      counterAccountId: tx.accountId === accountId ? tx.counterAccountId : tx.accountId,
+      note: tx.note,
+    });
+    after -= deltaMinor;
+  }
+
+  return {
+    accountId,
+    currency: account.currency,
+    openingMinor,
+    closingMinor,
+    inMinor,
+    outMinor,
+    history,
+    firstDate: overall[0]?.first ?? null,
+    entryCount: overall[0]?.count ?? 0,
+    moves,
+  };
 }
 
 // ---------------------------------------------------------------------------
