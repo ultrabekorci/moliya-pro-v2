@@ -21,6 +21,8 @@ import type {
   AccountLedgerQuery,
   BalanceQuery,
   DashboardQuery,
+  ReportQuery,
+  ReportResult,
   ListTransactionsQuery,
   SaveTransactionInput,
 } from '@/shared/api';
@@ -39,7 +41,7 @@ import type {
 } from '@/shared/types';
 import { combineBalances, movementDelta, validateTransferShape } from '@/shared/balance';
 import type { AccountMovement } from '@/shared/balance';
-import { computeDashboard } from '@/shared/stats';
+import { computeDashboard, computeFirmReport } from '@/shared/stats';
 import { convertMinor, parseAmountToMinor } from '@/shared/money';
 import { isIsoDate, minIso, maxIso, todayIso } from '@/shared/dates';
 import { normalizePaging, optionalId, requireId, requireIsoDate, requireTransactionKind } from '@/shared/validation';
@@ -841,4 +843,81 @@ export async function dashboard(organizationId: string, query: DashboardQuery): 
     { range: query.range, firmId: optionalId(query.firmId, 'firmId') },
     previousRange,
   );
+}
+
+// ---------------------------------------------------------------------------
+// Hisobotlar
+// ---------------------------------------------------------------------------
+
+/**
+ * Hisobot konstruktorining yagona chaqiruvi.
+ *
+ * Yozuvlar bir marta yuklanadi va undan hammasi hisoblanadi: KPI'lar,
+ * kesimlar, taqqoslash grafigi va firmalar kesimidagi foyda-zarar jadvali.
+ * Nuqta/hisob filtri shu yerda qo'llanadi — statistika funksiyalari faqat
+ * firma kesimini biladi.
+ */
+export async function report(organizationId: string, query: ReportQuery): Promise<ReportResult> {
+  if (!isIsoDate(query.range?.start) || !isIsoDate(query.range?.end)) {
+    throw validationError('Davr sanalari noto‘g‘ri', 'range');
+  }
+  const previousRange =
+    query.previousRange && isIsoDate(query.previousRange.start) && isIsoDate(query.previousRange.end)
+      ? query.previousRange
+      : query.range;
+
+  const config = await getConfig(organizationId);
+  const catalog = await getCatalog(organizationId);
+
+  const from = minIso(query.range.start, previousRange.start);
+  const to = maxIso(query.range.end, previousRange.end);
+
+  const rows = await db
+    .select()
+    .from(transactions)
+    .where(
+      and(
+        eq(transactions.organizationId, organizationId),
+        isNull(transactions.deletedAt),
+        gte(transactions.date, from),
+        lte(transactions.date, to),
+      ),
+    );
+
+  const pointId = optionalId(query.pointId, 'pointId');
+  const accountId = optionalId(query.accountId, 'accountId');
+  const firmId = optionalId(query.firmId, 'firmId');
+
+  let entries = rows.map(toDomain);
+  if (pointId) entries = entries.filter((tx) => tx.pointId === pointId);
+  if (accountId) {
+    entries = entries.filter((tx) => tx.accountId === accountId || tx.counterAccountId === accountId);
+  }
+
+  const context = {
+    firms: catalog.firms,
+    points: catalog.points,
+    categories: catalog.categories,
+    accounts: catalog.accounts,
+    baseCurrency: config.baseCurrency,
+    sharedExpenseAllocation: config.sharedExpenseAllocation,
+  };
+
+  const stats = computeDashboard(entries, context, { range: query.range, firmId }, previousRange);
+
+  // Taqqoslash grafigi uchun oldingi davrning o'z egri chizig'i kerak —
+  // `computeDashboard` faqat joriy davrnikini qaytaradi.
+  const previousStats = computeDashboard(
+    entries,
+    context,
+    { range: previousRange, firmId },
+    previousRange,
+  );
+
+  return {
+    baseCurrency: config.baseCurrency,
+    stats,
+    previousTrend: previousStats.trend,
+    firmReport: computeFirmReport(entries, context, query.range),
+  };
 }

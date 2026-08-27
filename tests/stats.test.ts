@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { allocateSharedExpense, computeDashboard, firmOf, growthPercent } from '../src/shared/stats';
+import {
+  allocateSharedExpense,
+  computeDashboard,
+  computeFirmReport,
+  firmOf,
+  growthPercent,
+  NO_FIRM,
+} from '../src/shared/stats';
 import type { StatsContext } from '../src/shared/stats';
 import type { Account, Category, Firm, Point, Transaction } from '../src/shared/types';
 
@@ -235,5 +242,104 @@ describe('growthPercent', () => {
   it('oldingi davr nol bo‘lganda nolga bo‘lmaydi', () => {
     expect(growthPercent(100, 0)).toBeNull();
     expect(growthPercent(0, 0)).toBe(0);
+  });
+});
+
+describe('computeFirmReport', () => {
+  it('kirimni firmalar bo‘yicha ajratadi va hisoblar kesimini beradi', () => {
+    const rows = [
+      tx({ kind: 'income', baseAmountMinor: 600, pointId: 'p1' }),
+      tx({ kind: 'income', baseAmountMinor: 400, pointId: 'p2' }),
+    ];
+    const report = computeFirmReport(rows, context, range);
+
+    expect(report.columns.map((c) => c.name)).toEqual(['Firma A', 'Firma B']);
+    expect(report.columns[0]?.incomeMinor).toBe(600);
+    expect(report.columns[1]?.incomeMinor).toBe(400);
+    expect(report.total.incomeMinor).toBe(1_000);
+    expect(report.accountIds).toEqual(['a1']);
+    expect(report.total.incomeByAccount.a1).toBe(1_000);
+  });
+
+  it('daromaddan chiqarilgan nuqta hisobotga kirmaydi', () => {
+    const rows = [
+      tx({ kind: 'income', baseAmountMinor: 600, pointId: 'p1' }),
+      tx({ kind: 'income', baseAmountMinor: 900, pointId: 'p3' }),
+    ];
+    const report = computeFirmReport(rows, context, range);
+    expect(report.total.incomeMinor).toBe(600);
+  });
+
+  it('umumiy xarajatni daromadga proporsional bo‘ladi', () => {
+    const rows = [
+      tx({ kind: 'income', baseAmountMinor: 750, pointId: 'p1' }),
+      tx({ kind: 'income', baseAmountMinor: 250, pointId: 'p2' }),
+      tx({ kind: 'expense', baseAmountMinor: 100, categoryId: 'c1' }), // firmasiz
+    ];
+    const report = computeFirmReport(rows, context, range);
+
+    expect(report.sharedTotalMinor).toBe(100);
+    expect(report.columns[0]?.sharedExpenseMinor).toBe(75);
+    expect(report.columns[1]?.sharedExpenseMinor).toBe(25);
+    // Yaxlitlash qoldig'i yo'qolmaydi.
+    const sum = report.columns.reduce((acc, c) => acc + c.sharedExpenseMinor, 0);
+    expect(sum).toBe(report.sharedTotalMinor);
+  });
+
+  it('ustunlar yig‘indisi «Jami» ustuniga aynan teng', () => {
+    const rows = [
+      tx({ kind: 'income', baseAmountMinor: 700, pointId: 'p1' }),
+      tx({ kind: 'income', baseAmountMinor: 300, pointId: 'p2' }),
+      tx({ kind: 'income', baseAmountMinor: 120 }), // firmasiz kirim
+      tx({ kind: 'expense', baseAmountMinor: 200, pointId: 'p1', categoryId: 'c1' }),
+      tx({ kind: 'expense', baseAmountMinor: 90, categoryId: 'c1' }), // umumiy
+    ];
+    const report = computeFirmReport(rows, context, range);
+
+    const sumOf = (pick: (c: (typeof report.columns)[number]) => number): number =>
+      report.columns.reduce((acc, c) => acc + pick(c), 0);
+
+    expect(sumOf((c) => c.incomeMinor)).toBe(report.total.incomeMinor);
+    expect(sumOf((c) => c.expenseMinor)).toBe(report.total.expenseMinor);
+    expect(sumOf((c) => c.profitMinor)).toBe(report.total.profitMinor);
+    expect(sumOf((c) => c.directExpenseMinor)).toBe(report.total.directExpenseMinor);
+    expect(sumOf((c) => c.sharedExpenseMinor)).toBe(report.total.sharedExpenseMinor);
+  });
+
+  it('firmasiz kirim alohida ustunda ko‘rinadi', () => {
+    const rows = [tx({ kind: 'income', baseAmountMinor: 500 })];
+    const report = computeFirmReport(rows, context, range);
+    const last = report.columns[report.columns.length - 1];
+    expect(last?.name).toBe('Firmasiz');
+    expect(last?.incomeMinor).toBe(500);
+  });
+
+  it('«taqsimlanmasin» rejimida umumiy xarajat firmalarga tarqalmaydi', () => {
+    const rows = [
+      tx({ kind: 'income', baseAmountMinor: 1_000, pointId: 'p1' }),
+      tx({ kind: 'expense', baseAmountMinor: 400, categoryId: 'c1' }),
+    ];
+    const report = computeFirmReport(rows, { ...context, sharedExpenseAllocation: 'direct' }, range);
+
+    expect(report.columns[0]?.sharedExpenseMinor).toBe(0);
+    const noFirm = report.columns.find((c) => c.id === NO_FIRM);
+    expect(noFirm?.expenseMinor).toBe(400);
+    expect(report.total.expenseMinor).toBe(400);
+  });
+
+  it('o‘tkazma hisobotga umuman kirmaydi', () => {
+    const rows = [
+      tx({ kind: 'income', baseAmountMinor: 500, pointId: 'p1' }),
+      tx({ kind: 'transfer', baseAmountMinor: 900, counterAccountId: 'a1', counterAmountMinor: 900 }),
+    ];
+    const report = computeFirmReport(rows, context, range);
+    expect(report.total.incomeMinor).toBe(500);
+    expect(report.total.expenseMinor).toBe(0);
+  });
+
+  it('marja kirim nol bo‘lganda null', () => {
+    const rows = [tx({ kind: 'expense', baseAmountMinor: 300, pointId: 'p1', categoryId: 'c1' })];
+    const report = computeFirmReport(rows, context, range);
+    expect(report.total.marginPercent).toBeNull();
   });
 });

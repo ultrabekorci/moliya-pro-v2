@@ -18,10 +18,12 @@ import type {
   DateRange,
   ExpenseAllocation,
   Firm,
+  FirmReport,
   MinorUnits,
   NamedTotal,
   PeriodTotals,
   Point,
+  ReportColumn,
   Transaction,
   TrendPoint,
 } from './types';
@@ -253,6 +255,138 @@ export function computeDashboard(
     byCategory: toNamedTotals(current.byCategory, nameFrom(idx.categoryById)),
     byAccount: toNamedTotals(current.byAccount, nameFrom(idx.accountById)),
     transactionCount: current.count,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Firmalar kesimidagi foyda va zarar
+// ---------------------------------------------------------------------------
+
+/** Firmasiz kirim/chiqim uchun ustun identifikatori. */
+export const NO_FIRM = '__no_firm__';
+
+function emptyColumn(id: string, name: string): ReportColumn {
+  return {
+    id,
+    name,
+    incomeMinor: 0,
+    incomeByAccount: {},
+    directExpenseMinor: 0,
+    sharedExpenseMinor: 0,
+    expenseMinor: 0,
+    profitMinor: 0,
+    marginPercent: null,
+  };
+}
+
+function seal(column: ReportColumn): ReportColumn {
+  column.expenseMinor = column.directExpenseMinor + column.sharedExpenseMinor;
+  column.profitMinor = column.incomeMinor - column.expenseMinor;
+  column.marginPercent = column.incomeMinor > 0 ? (column.profitMinor / column.incomeMinor) * 100 : null;
+  return column;
+}
+
+/**
+ * Firmalar kesimidagi foyda va zarar.
+ *
+ * Ikki narsa muhim:
+ *  - «Jami» ustuni alohida hisoblanadi, ustunlarni qo'shib chiqarilmaydi —
+ *    firmasiz kirim/chiqim ham unga kiradi va jadval doim to'g'ri yig'iladi;
+ *  - umumiy xarajat `allocateSharedExpense` bilan bo'linadi, ya'ni ulushlar
+ *    yig'indisi aynan umumiy summaga teng (yaxlitlash qoldig'i yo'qolmaydi).
+ */
+export function computeFirmReport(
+  transactions: readonly Transaction[],
+  context: StatsContext,
+  range: DateRange,
+): FirmReport {
+  const idx = index(context);
+
+  const inRange = transactions.filter(
+    (tx) => !tx.deletedAt && tx.kind !== 'transfer' && tx.date >= range.start && tx.date <= range.end,
+  );
+
+  const columns = new Map<string, ReportColumn>();
+  for (const firm of context.firms) {
+    if (firm.active) columns.set(firm.id, emptyColumn(firm.id, firm.name));
+  }
+  const columnFor = (id: string): ReportColumn => {
+    const existing = columns.get(id);
+    if (existing) return existing;
+    const created = emptyColumn(id, id === NO_FIRM ? 'Firmasiz' : (idx.firmById.get(id)?.name ?? '—'));
+    columns.set(id, created);
+    return created;
+  };
+
+  const total = emptyColumn('__total__', 'Jami');
+  const incomeByFirm = new Map<string, MinorUnits>();
+  const usedAccounts = new Set<string>();
+  let sharedTotalMinor = 0;
+
+  for (const tx of inRange) {
+    const firmId = firmOf(tx, idx.pointById);
+
+    if (tx.kind === 'income') {
+      if (!countsAsRevenue(tx, idx.pointById)) continue;
+      const column = columnFor(firmId ?? NO_FIRM);
+      column.incomeMinor += tx.baseAmountMinor;
+      column.incomeByAccount[tx.accountId] = (column.incomeByAccount[tx.accountId] ?? 0) + tx.baseAmountMinor;
+      total.incomeMinor += tx.baseAmountMinor;
+      total.incomeByAccount[tx.accountId] = (total.incomeByAccount[tx.accountId] ?? 0) + tx.baseAmountMinor;
+      usedAccounts.add(tx.accountId);
+      if (firmId) bump(incomeByFirm, firmId, tx.baseAmountMinor);
+      continue;
+    }
+
+    total.directExpenseMinor += tx.baseAmountMinor;
+    if (firmId === null) {
+      sharedTotalMinor += tx.baseAmountMinor;
+    } else {
+      columnFor(firmId).directExpenseMinor += tx.baseAmountMinor;
+    }
+  }
+
+  // Umumiy xarajat faol firmalarga bo'linadi. `direct` rejimida u umuman
+  // bo'linmaydi va «Firmasiz» ustunida qoladi.
+  const activeFirmIds = context.firms.filter((firm) => firm.active).map((firm) => firm.id);
+  const shares = allocateSharedExpense(
+    sharedTotalMinor,
+    activeFirmIds,
+    incomeByFirm,
+    context.sharedExpenseAllocation,
+  );
+
+  let allocated = 0;
+  for (const [firmId, amount] of shares) {
+    columnFor(firmId).sharedExpenseMinor += amount;
+    allocated += amount;
+  }
+  // Taqsimlanmagan qoldiq (masalan `direct` rejimi) ko'zdan yashirilmaydi.
+  const unallocated = sharedTotalMinor - allocated;
+  if (unallocated !== 0) columnFor(NO_FIRM).directExpenseMinor += unallocated;
+
+  // «Jami» ustunidagi bevosita/umumiy ajratmasi.
+  total.sharedExpenseMinor = allocated;
+  total.directExpenseMinor -= allocated;
+
+  const ordered = [
+    ...context.firms.filter((firm) => firm.active && columns.has(firm.id)).map((firm) => columns.get(firm.id)!),
+    ...(columns.has(NO_FIRM) ? [columns.get(NO_FIRM)!] : []),
+  ];
+
+  const accountIds = context.accounts.filter((account) => usedAccounts.has(account.id)).map((a) => a.id);
+
+  return {
+    columns: ordered.map(seal),
+    total: seal(total),
+    accountIds,
+    sharedTotalMinor,
+    allocation: context.sharedExpenseAllocation,
+    sharedShares: Array.from(shares.entries()).map(([id, amount]) => ({
+      id,
+      name: idx.firmById.get(id)?.name ?? '—',
+      percent: sharedTotalMinor > 0 ? (amount / sharedTotalMinor) * 100 : 0,
+    })),
   };
 }
 

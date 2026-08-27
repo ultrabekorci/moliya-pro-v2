@@ -364,6 +364,37 @@ export interface DashboardStats {
   transactionCount: number;
 }
 
+export interface ReportColumn {
+  /** Firma `id` si yoki `NO_FIRM`. */
+  id: string;
+  name: string;
+  incomeMinor: MinorUnits;
+  /** Kirim hisoblar bo'yicha — jadvalning ichki satrlari uchun. */
+  incomeByAccount: Record<string, MinorUnits>;
+  /** Firmaga bevosita bog'langan xarajat. */
+  directExpenseMinor: MinorUnits;
+  /** Umumiy xarajatdan shu firmaga tekkan ulush. */
+  sharedExpenseMinor: MinorUnits;
+  expenseMinor: MinorUnits;
+  profitMinor: MinorUnits;
+  /** Foydaning kirimdagi ulushi. Kirim nol bo'lsa — `null`. */
+  marginPercent: number | null;
+}
+
+export interface FirmReport {
+  /** Ustunlar: faol firmalar, kerak bo'lsa oxirida «Firmasiz». */
+  columns: ReportColumn[];
+  /** «Jami» ustuni — ustunlar yig'indisi bilan AYNAN teng bo'lishi kerak. */
+  total: ReportColumn;
+  /** Kirim satrlarida ko'rsatiladigan hisoblar, katalog tartibida. */
+  accountIds: string[];
+  /** Taqsimlanadigan umumiy xarajatning butun summasi. */
+  sharedTotalMinor: MinorUnits;
+  allocation: ExpenseAllocation;
+  /** Har bir firmaning umumiy xarajatdagi ulushi (foizda) — izoh uchun. */
+  sharedShares: { id: string; name: string; percent: number }[];
+}
+
 export interface DateRange {
   start: IsoDate;
   end: IsoDate;

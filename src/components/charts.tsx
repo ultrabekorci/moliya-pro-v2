@@ -282,6 +282,135 @@ export function BalanceHistory({
   );
 }
 
+/**
+ * Ikki davrni yonma-yon taqqoslash. Nuqtalar TARTIB bo'yicha juftlanadi:
+ * joriy davrning birinchi oyi oldingi davrning birinchi oyi bilan — davrlar
+ * uzunligi bir xil bo'lgani uchun bu to'g'ri taqqoslash beradi.
+ */
+export function CompareChart({
+  current,
+  previous,
+  currency,
+  currentLabel = 'Joriy davr',
+  previousLabel = 'Oldingi davr',
+}: {
+  current: readonly { key: string; valueMinor: number }[];
+  previous: readonly { key: string; valueMinor: number }[];
+  currency: string;
+  currentLabel?: string;
+  previousLabel?: string;
+}) {
+  const [hovered, setHovered] = useState<number | null>(null);
+
+  if (current.length === 0) {
+    return <p className="viz__empty">Bu davr uchun ma’lumot yo‘q</p>;
+  }
+
+  const pairs = current.map((point, index) => ({
+    key: point.key,
+    now: point.valueMinor,
+    then: previous[index]?.valueMinor ?? 0,
+  }));
+
+  const top = niceCeil(Math.max(0, ...pairs.flatMap((p) => [p.now, p.then])));
+  const bottom = -niceCeil(Math.max(0, ...pairs.flatMap((p) => [-p.now, -p.then])));
+  const span = top - bottom || 1;
+  const y = (value: number): number => PADDING.top + PLOT_HEIGHT - ((value - bottom) / span) * PLOT_HEIGHT;
+  const zero = y(0);
+
+  const slotWidth = PLOT_WIDTH / pairs.length;
+  const barWidth = Math.max(4, Math.min(26, slotWidth / 2 - GAP));
+  const labelEvery = Math.ceil(pairs.length / 12);
+  const active = hovered !== null ? pairs[hovered] : null;
+
+  return (
+    <div className="viz">
+      <div className="viz-legend">
+        <span className="viz-legend__item">
+          <span className="viz-legend__swatch viz-legend__swatch--previous" />
+          <span>{previousLabel}</span>
+        </span>
+        <span className="viz-legend__item">
+          <span className="viz-legend__swatch viz-legend__swatch--current" />
+          <span>{currentLabel}</span>
+        </span>
+      </div>
+
+      <svg
+        className="viz-svg"
+        viewBox={`0 0 ${SIZE.width} ${SIZE.height}`}
+        preserveAspectRatio="none"
+        role="img"
+        aria-label={`${currentLabel} va ${previousLabel} taqqoslashi`}
+      >
+        {[top, (top + bottom) / 2, bottom].map((value, index) => (
+          <g key={index}>
+            <line className="viz-grid" x1={PADDING.left} x2={SIZE.width - PADDING.right} y1={y(value)} y2={y(value)} />
+            <text className="viz-axis-label" x={PADDING.left - 8} y={y(value) + 4} textAnchor="end">
+              {compact(value, currency)}
+            </text>
+          </g>
+        ))}
+
+        {pairs.map((pair, index) => {
+          const center = PADDING.left + slotWidth * index + slotWidth / 2;
+          const bar = (value: number, x: number, className: string) => {
+            const edge = y(value);
+            return (
+              <rect
+                className={className}
+                x={x}
+                y={Math.min(edge, zero)}
+                width={barWidth}
+                height={Math.max(Math.abs(edge - zero), 1.5)}
+                rx={3}
+              />
+            );
+          };
+          return (
+            <g key={pair.key}>
+              {bar(pair.then, center - barWidth - GAP / 2, 'viz-pair viz-pair--previous')}
+              {bar(pair.now, center + GAP / 2, 'viz-pair viz-pair--current')}
+              <rect
+                className="viz-hit"
+                x={PADDING.left + slotWidth * index}
+                y={PADDING.top}
+                width={slotWidth}
+                height={PLOT_HEIGHT}
+                onMouseEnter={() => setHovered(index)}
+                onMouseLeave={() => setHovered(null)}
+              />
+              {index % labelEvery === 0 || index === pairs.length - 1 ? (
+                <text className="viz-axis-label" x={center} y={SIZE.height - 8} textAnchor="middle">
+                  {formatShort(pair.key)}
+                </text>
+              ) : null}
+            </g>
+          );
+        })}
+
+        <line className="viz-zero" x1={PADDING.left} x2={SIZE.width - PADDING.right} y1={zero} y2={zero} />
+      </svg>
+
+      {active ? (
+        <div className="viz-tooltip" role="tooltip">
+          <div className="viz-tooltip__title">{formatHuman(active.key)}</div>
+          <div className="viz-tooltip__row">
+            <span className="viz-legend__swatch viz-legend__swatch--current" />
+            <span>{currentLabel}: </span>
+            <strong>{formatMinor(active.now, currency, { maxDecimals: 0 })}</strong>
+          </div>
+          <div className="viz-tooltip__row">
+            <span className="viz-legend__swatch viz-legend__swatch--previous" />
+            <span>{previousLabel}: </span>
+            <strong>{formatMinor(active.then, currency, { maxDecimals: 0 })}</strong>
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 export function BarList({
   items,
   currency,

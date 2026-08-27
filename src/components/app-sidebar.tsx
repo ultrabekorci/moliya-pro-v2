@@ -29,6 +29,7 @@ const NAV: NavItem[] = [
     visible: (allowed) => allowed('income', 'view') || allowed('expense', 'view') || allowed('transfer', 'view'),
   },
   { href: '/hisoblar', label: 'Hisoblar', visible: (allowed) => allowed('catalog', 'view') },
+  { href: '/hisobotlar', label: 'Hisobotlar', visible: (allowed) => allowed('dashboard', 'view') },
   {
     href: '/sozlamalar',
     label: 'Sozlamalar',
