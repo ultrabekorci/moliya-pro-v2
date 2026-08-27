@@ -100,6 +100,7 @@ const GUARDS: Record<ApiMethod, Guard> = {
   'tx.balances': ORG,
   'tx.accountLedger': ORG,
   'tx.dashboard': perm('dashboard', 'view'),
+  'tx.report': perm('dashboard', 'view'),
 
   'catalog.get': ORG,
   'catalog.saveFirm': perm('catalog', 'edit'),
@@ -561,6 +562,9 @@ async function handleOrgScoped<M extends ApiMethod>(
 
     case 'tx.dashboard':
       return (await transactions.dashboard(organizationId, params as ApiParams<'tx.dashboard'>)) as ApiResult<M>;
+
+    case 'tx.report':
+      return (await transactions.report(organizationId, params as ApiParams<'tx.report'>)) as ApiResult<M>;
 
     case 'catalog.get':
       return (await catalog.getCatalog(organizationId)) as ApiResult<M>;

@@ -11,6 +11,7 @@
 import type {
   AccountBalance,
   AccountLedger,
+  FirmReport,
   AppConfig,
   AuditEntry,
   AuthProvider,
@@ -31,6 +32,7 @@ import type {
   TransactionFilter,
   TransactionKind,
   TransactionPage,
+  TrendPoint,
   UserStatus,
 } from './types';
 
@@ -168,6 +170,22 @@ export interface BalanceQuery {
   asOf?: IsoDate | null;
 }
 
+export interface ReportQuery {
+  range: DateRange;
+  previousRange: DateRange;
+  firmId?: string | null;
+  pointId?: string | null;
+  accountId?: string | null;
+}
+
+export interface ReportResult {
+  baseCurrency: CurrencyCode;
+  stats: DashboardStats;
+  /** Taqqoslash grafigi uchun oldingi davrning egri chizig'i. */
+  previousTrend: TrendPoint[];
+  firmReport: FirmReport;
+}
+
 export interface AccountLedgerQuery {
   accountId: string;
   range: DateRange;
@@ -255,6 +273,7 @@ export interface ApiContract {
   'tx.balances': { params: BalanceQuery; result: AccountBalance[] };
   'tx.accountLedger': { params: AccountLedgerQuery; result: AccountLedger };
   'tx.dashboard': { params: DashboardQuery; result: DashboardStats };
+  'tx.report': { params: ReportQuery; result: ReportResult };
 
   'catalog.get': { params: Record<string, never>; result: Catalog };
   'catalog.saveFirm': { params: FirmInput; result: { id: string } };

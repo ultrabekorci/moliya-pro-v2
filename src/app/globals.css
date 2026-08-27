@@ -1070,11 +1070,13 @@ textarea.input {
 
 /* Varaqa ustuni dashboarddan tor — to'rtta plita sig'ishi uchun raqam
    bir pog'ona kichrayadi. */
-.ledger .stat-grid--4 {
+.ledger .stat-grid--4,
+.builder .stat-grid--4 {
   grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
 }
 
-.ledger .stat__value {
+.ledger .stat__value,
+.builder .stat__value {
   font-size: 19px;
 }
 
@@ -1102,6 +1104,181 @@ textarea.input {
 .viz-zero {
   stroke: var(--border-strong);
   stroke-width: 1;
+}
+
+/* --- Hisobot konstruktori ------------------------------------------------- */
+
+.builder {
+  display: grid;
+  grid-template-columns: 296px 1fr;
+  gap: 16px;
+  align-items: start;
+}
+
+.builder__params {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 16px;
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  position: sticky;
+  top: 20px;
+}
+
+.builder__title {
+  margin: 0 0 3px;
+  font-size: 16px;
+}
+
+.builder__hint {
+  display: block;
+  color: var(--text-muted);
+  font-size: 12.5px;
+}
+
+.builder__group {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.builder__legend {
+  font-size: 12px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+/* Tur tanlash: butun qator bosiladi, radio ko'rinmaydi lekin fokus oladi. */
+.builder__type {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 9px 11px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--surface-1);
+  font-size: 13.5px;
+  cursor: pointer;
+}
+
+.builder__type:hover {
+  background: var(--surface-2);
+}
+
+.builder__type--active {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
+.builder__type--active:hover {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+.builder__radio {
+  margin: 2px 0 0;
+  accent-color: var(--accent);
+  flex-shrink: 0;
+}
+
+.builder__type-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.builder__type-about {
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.builder__dates {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.builder__dates .input {
+  flex: 1;
+  min-width: 0;
+}
+
+.builder__note {
+  margin: 0;
+  padding: 11px 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.builder__note strong {
+  color: var(--text-secondary);
+}
+
+.builder__actions {
+  margin-top: auto;
+}
+
+.builder__result {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.builder__head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.builder__result-title {
+  margin: 0;
+  font-size: 19px;
+}
+
+.builder__meta {
+  margin: 4px 0 0;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.builder__head-actions {
+  margin-left: auto;
+  display: flex;
+  gap: 8px;
+}
+
+/* Almashtirgich butun kenglikni egallaydi (tor panel ichida). */
+.segmented--fill .segmented__item {
+  flex: 1;
+  padding: 6px;
+  font-size: 12.5px;
+}
+
+/* Taqqoslash grafigi */
+.viz-pair--current {
+  fill: var(--viz-bar);
+}
+
+.viz-pair--previous {
+  fill: color-mix(in srgb, var(--viz-bar) 32%, transparent);
+}
+
+.viz-legend__swatch--current {
+  background: var(--viz-bar);
+}
+
+.viz-legend__swatch--previous {
+  background: color-mix(in srgb, var(--viz-bar) 32%, transparent);
 }
 
 /* --- Jadval --------------------------------------------------------------- */
@@ -1206,6 +1383,42 @@ textarea.input {
   color: var(--text-muted);
   font-size: 13px;
 }
+
+/* --- Hisobot jadvali ------------------------------------------------------ */
+
+.table.report-table th {
+  border-bottom-color: var(--border-strong);
+}
+
+.report-table .report-table__head-row td {
+  font-weight: 600;
+}
+
+.report-table .report-table__sub td {
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.report-table .report-table__sub td:first-child {
+  padding-left: 32px;
+}
+
+.report-table .report-table__strong td {
+  background: var(--surface-2);
+  border-top: 1px solid var(--border-strong);
+  border-bottom-color: var(--border-strong);
+  font-weight: 650;
+}
+
+.panel__foot {
+  margin: 0;
+  padding: 12px 16px;
+  border-top: 1px solid var(--border);
+  color: var(--text-muted);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
 
 /* --- Balans va statistika ------------------------------------------------- */
 
@@ -2141,8 +2354,17 @@ textarea.input {
   }
 
   /* Varaqa bir ustunga tushadi: avval ro'yxat, keyin tanlangan hisob. */
-  .ledger {
+  .ledger,
+  .builder {
     grid-template-columns: 1fr;
+  }
+
+  .builder__params {
+    position: static;
+  }
+
+  .builder__head-actions {
+    margin-left: 0;
   }
 
   .ledger__list {
@@ -2180,6 +2402,40 @@ textarea.input {
 
   .form--grid {
     grid-template-columns: 1fr;
+  }
+}
+
+/* Bosib chiqarishda faqat hisobotning o'zi qoladi: qobiq, parametrlar
+   paneli va tugmalar qog'ozga tushmaydi. */
+@media print {
+  .sidebar,
+  .builder__params,
+  .builder__head-actions,
+  .toast-host {
+    display: none !important;
+  }
+
+  .app-shell {
+    display: block;
+  }
+
+  .content {
+    padding: 0;
+  }
+
+  .builder {
+    display: block;
+  }
+
+  .panel,
+  .stat {
+    border-color: #999999;
+    box-shadow: none;
+    break-inside: avoid;
+  }
+
+  .viz-svg {
+    height: 200px;
   }
 }
 
