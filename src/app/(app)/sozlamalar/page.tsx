@@ -45,58 +45,122 @@ import type {
   Role,
   UserStatus,
 } from '@/shared/types';
+import type { Column } from '@/components/ui';
 import { ALLOCATION_LABELS, CatalogEditor } from '@/components/catalog-editor';
 import type { CatalogKind, EditorState } from '@/components/catalog-editor';
 import { checkPasswordStrength } from '@/shared/validation';
 
-type Tab = 'catalog' | 'members' | 'general' | 'account' | 'audit';
+type Section =
+  | 'general'
+  | 'fx'
+  | 'firms'
+  | 'accounts'
+  | 'points'
+  | 'categories'
+  | 'members'
+  | 'audit'
+  | 'profile'
+  | 'providers';
 
-const TAB_LABELS: Record<Tab, string> = {
-  catalog: 'Ma’lumotnomalar',
-  members: 'Xodimlar',
-  general: 'Umumiy',
-  account: 'Hisobim',
-  audit: 'Amallar tarixi',
-};
+interface SectionItem {
+  id: Section;
+  label: string;
+  /** Yon menyuda nom yonida turadigan son. */
+  count?: number;
+  visible: boolean;
+}
 
 export default function SettingsPage() {
   const app = useApp();
 
-  const tabs: Tab[] = [];
-  if (app.allowed('catalog', 'view')) tabs.push('catalog');
-  if (app.allowed('members', 'view')) tabs.push('members');
-  if (app.allowed('config', 'view')) tabs.push('general');
-  // Shaxsiy hisob bo'limi har doim ochiq — u tashkilot huquqlariga bog'liq emas.
-  tabs.push('account');
-  if (app.allowed('audit', 'view')) tabs.push('audit');
+  const canConfig = app.allowed('config', 'view');
+  const canCatalog = app.allowed('catalog', 'view');
+  const canMembers = app.allowed('members', 'view');
+  const canAudit = app.allowed('audit', 'view');
 
-  const [tab, setTab] = useState<Tab>(tabs[0] ?? 'account');
+  const groups: { label: string; items: SectionItem[] }[] = [
+    {
+      label: 'Tashkilot',
+      items: [
+        { id: 'general', label: 'Umumiy', visible: canConfig },
+        { id: 'fx', label: 'Valyuta kursi', visible: canConfig },
+      ],
+    },
+    {
+      label: 'Ma’lumotnomalar',
+      items: [
+        { id: 'firms', label: 'Firmalar', count: app.catalog.firms.length, visible: canCatalog },
+        { id: 'accounts', label: 'Hisoblar', count: app.catalog.accounts.length, visible: canCatalog },
+        { id: 'points', label: 'Savdo nuqtalari', count: app.catalog.points.length, visible: canCatalog },
+        { id: 'categories', label: 'Kategoriyalar', count: app.catalog.categories.length, visible: canCatalog },
+      ],
+    },
+    {
+      label: 'Jamoa',
+      items: [
+        { id: 'members', label: 'Xodimlar', visible: canMembers },
+        { id: 'audit', label: 'Amallar tarixi', visible: canAudit },
+      ],
+    },
+    {
+      label: 'Shaxsiy',
+      items: [
+        // Shaxsiy bo'limlar tashkilot huquqlariga bog'liq emas — har doim ochiq.
+        { id: 'profile', label: 'Hisobim', visible: true },
+        { id: 'providers', label: 'Kirish usullari', visible: true },
+      ],
+    },
+  ];
+
+  const available = groups.flatMap((group) => group.items.filter((item) => item.visible));
+  const [section, setSection] = useState<Section>(available[0]?.id ?? 'profile');
 
   return (
-    <>
-      <div className="tabs" role="tablist">
-        {tabs.map((item) => (
-          <button
-            key={item}
-            type="button"
-            role="tab"
-            aria-selected={tab === item}
-            className={`tab${tab === item ? ' tab--active' : ''}`}
-            onClick={() => setTab(item)}
-          >
-            {TAB_LABELS[item]}
-          </button>
-        ))}
-      </div>
+    <div className="settings">
+      <nav className="settings__nav" aria-label="Sozlamalar bo‘limlari">
+        <div className="settings__nav-head">
+          <h1 className="settings__title">Sozlamalar</h1>
+          <span className="settings__subtitle">
+            {app.organization.name} · {ROLE_LABELS[app.role].toLowerCase()}
+          </span>
+        </div>
+
+        {groups.map((group) => {
+          const items = group.items.filter((item) => item.visible);
+          if (items.length === 0) return null;
+          return (
+            <div className="settings__group" key={group.label}>
+              <span className="settings__group-label">{group.label}</span>
+              {items.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  className={`settings__link${section === item.id ? ' settings__link--active' : ''}`}
+                  aria-current={section === item.id ? 'true' : undefined}
+                  onClick={() => setSection(item.id)}
+                >
+                  {item.label}
+                  {item.count === undefined ? null : <span className="settings__count">{item.count}</span>}
+                </button>
+              ))}
+            </div>
+          );
+        })}
+      </nav>
 
       <div className="settings__body">
-        {tab === 'catalog' ? <CatalogTab /> : null}
-        {tab === 'members' ? <MembersTab /> : null}
-        {tab === 'general' ? <GeneralTab /> : null}
-        {tab === 'account' ? <AccountTab /> : null}
-        {tab === 'audit' ? <AuditTab /> : null}
+        {section === 'general' ? <GeneralSection /> : null}
+        {section === 'fx' ? <FxSection /> : null}
+        {section === 'firms' ? <CatalogSection kind="firm" /> : null}
+        {section === 'accounts' ? <CatalogSection kind="account" /> : null}
+        {section === 'points' ? <CatalogSection kind="point" /> : null}
+        {section === 'categories' ? <CatalogSection kind="category" /> : null}
+        {section === 'members' ? <MembersTab /> : null}
+        {section === 'audit' ? <AuditTab /> : null}
+        {section === 'profile' ? <ProfileSection /> : null}
+        {section === 'providers' ? <ProvidersCard /> : null}
       </div>
-    </>
+    </div>
   );
 }
 
@@ -111,127 +175,172 @@ const DELETE_METHOD = {
   category: 'catalog.deleteCategory',
 } as const;
 
-function CatalogTab() {
+const CATEGORY_KIND_LABELS: Record<Category['kind'], string> = {
+  income: 'Kirim',
+  expense: 'Chiqim',
+  both: 'Ikkalasi',
+};
+
+const SECTION_TEXT: Record<CatalogKind, { title: string; add: string; about: string; empty: string }> = {
+  firm: {
+    title: 'Firmalar',
+    add: '+ Firma',
+    about: 'Savdo nuqtalari firmaga bog‘lanadi — hisobotdagi kesim shundan chiqadi.',
+    empty: 'Birinchi firmani qo‘shing — savdo nuqtalari shunga bog‘lanadi.',
+  },
+  account: {
+    title: 'Hisoblar (to‘lov turlari)',
+    add: '+ Hisob',
+    about: 'Naqd, Uzcard, Bank, Dollar kassa… Qoldiqlar Hisoblar bo‘limida ko‘rinadi.',
+    empty: 'Naqd, Uzcard, Bank, Dollar kassa… nechta kerak bo‘lsa.',
+  },
+  point: {
+    title: 'Savdo nuqtalari',
+    add: '+ Nuqta',
+    about: 'Kirim formasida shu ro‘yxat chiqadi. Nuqta tanlansa firma o‘zi aniqlanadi.',
+    empty: 'Kirim yozuvlari savdo nuqtasiga bog‘lanadi — birinchisini qo‘shing.',
+  },
+  category: {
+    title: 'Kategoriyalar',
+    add: '+ Kategoriya',
+    about: 'Chiqim formasida shu ro‘yxat chiqadi. Turi qaysi formada ko‘rinishini belgilaydi.',
+    empty: 'Chiqim yozuvlari kategoriyaga bog‘lanadi — birinchisini qo‘shing.',
+  },
+};
+
+/**
+ * Ma'lumotnoma bo'limi. To'rtala ro'yxat bitta komponentda: tahrirlash oynasi
+ * va o'chirish tasdig'i ular uchun bir xil, faqat ustunlar farq qiladi.
+ */
+function CatalogSection({ kind }: { kind: CatalogKind }) {
   const app = useApp();
   const { toast } = useToast();
   const [editor, setEditor] = useState<EditorState | null>(null);
-  const [removing, setRemoving] = useState<{ kind: CatalogKind; id: string; name: string } | null>(null);
+  const [removing, setRemoving] = useState<{ id: string; name: string } | null>(null);
 
   const canEdit = app.allowed('catalog', 'edit');
   const canDelete = app.allowed('catalog', 'delete');
+  const text = SECTION_TEXT[kind];
 
-  const actions = (kind: CatalogKind, id: string, name: string, open: () => void) => (
+  const actions = (id: string, name: string, open: () => void) => (
     <div className="row-actions">
       {canEdit ? <IconButton label="Tahrirlash" icon="✎" onClick={open} /> : null}
-      {canDelete ? (
-        <IconButton label="O'chirish" icon="🗑" danger onClick={() => setRemoving({ kind, id, name })} />
-      ) : null}
+      {canDelete ? <IconButton label="O'chirish" icon="🗑" danger onClick={() => setRemoving({ id, name })} /> : null}
     </div>
   );
 
-  const addButton = (label: string, kind: CatalogKind) =>
-    canEdit ? (
-      <Button size="small" variant="primary" onClick={() => setEditor({ kind })}>
-        {label}
-      </Button>
-    ) : null;
+  const status = <T extends { active: boolean }>(): Column<T> => ({
+    header: 'Holat',
+    width: '110px',
+    render: (row) => <Badge ok={row.active}>{row.active ? 'Faol' : 'Nofaol'}</Badge>,
+  });
 
   return (
     <>
-      <Card title="Firmalar" actions={addButton('+ Firma', 'firm')}>
-        <DataTable<Firm>
-          rows={app.catalog.firms}
-          rowKey={(firm) => firm.id}
-          empty={
-            <EmptyState title="Firmalar yo‘q" hint="Birinchi firmani qo‘shing — savdo nuqtalari shunga bog‘lanadi." />
-          }
-          columns={[
-            { header: 'Nom', render: (firm) => firm.name },
-            { header: 'Umumiy xarajat', render: (firm) => ALLOCATION_LABELS[firm.expenseAllocation] },
-            { header: 'Holat', render: (firm) => <Badge ok={firm.active}>{firm.active ? 'Faol' : 'Nofaol'}</Badge> },
-            {
-              header: '',
-              align: 'right',
-              width: '90px',
-              render: (firm) => actions('firm', firm.id, firm.name, () => setEditor({ kind: 'firm', firm })),
-            },
-          ]}
-        />
-      </Card>
+      <div className="settings__head">
+        <div>
+          <h2 className="settings__section-title">{text.title}</h2>
+          <p className="settings__section-about">{text.about}</p>
+        </div>
+        {canEdit ? (
+          <Button variant="primary" onClick={() => setEditor({ kind })}>
+            {text.add}
+          </Button>
+        ) : null}
+      </div>
 
-      <Card title="Hisoblar (to‘lov turlari)" actions={addButton('+ Hisob', 'account')}>
-        <DataTable<Account>
-          rows={app.catalog.accounts}
-          rowKey={(account) => account.id}
-          empty={<EmptyState title="Hisoblar yo‘q" hint="Naqd, Uzcard, Bank, Dollar kassa… nechta kerak bo‘lsa." />}
-          columns={[
-            { header: 'Nom', render: (account) => account.name },
-            { header: 'Valyuta', render: (account) => account.currency },
-            { header: 'Balansda', render: (account) => (account.showInBalance ? 'Ha' : "Yo'q") },
-            {
-              header: 'Holat',
-              render: (account) => <Badge ok={account.active}>{account.active ? 'Faol' : 'Nofaol'}</Badge>,
-            },
-            {
-              header: '',
-              align: 'right',
-              width: '90px',
-              render: (account) =>
-                actions('account', account.id, account.name, () => setEditor({ kind: 'account', account })),
-            },
-          ]}
-        />
-      </Card>
+      <section className="panel">
+        {kind === 'firm' ? (
+          <DataTable<Firm>
+            rows={app.catalog.firms}
+            rowKey={(firm) => firm.id}
+            empty={<EmptyState title="Firmalar yo‘q" hint={text.empty} />}
+            columns={[
+              { header: 'Nom', render: (firm) => firm.name },
+              { header: 'Umumiy xarajat', render: (firm) => ALLOCATION_LABELS[firm.expenseAllocation] },
+              {
+                header: 'Nuqtalar',
+                align: 'right',
+                width: '100px',
+                render: (firm) => String(app.catalog.points.filter((point) => point.firmId === firm.id).length),
+              },
+              status<Firm>(),
+              {
+                header: '',
+                align: 'right',
+                width: '90px',
+                render: (firm) => actions(firm.id, firm.name, () => setEditor({ kind: 'firm', firm })),
+              },
+            ]}
+          />
+        ) : null}
 
-      <Card title="Savdo nuqtalari" actions={addButton('+ Nuqta', 'point')}>
-        <DataTable<Point>
-          rows={app.catalog.points}
-          rowKey={(point) => point.id}
-          empty={<EmptyState title="Savdo nuqtalari yo‘q" />}
-          columns={[
-            { header: 'Nom', render: (point) => point.name },
-            { header: 'Firma', render: (point) => app.firmById(point.firmId)?.name ?? '—' },
-            { header: 'Daromadga kiradi', render: (point) => (point.excludeFromRevenue ? "Yo'q" : 'Ha') },
-            {
-              header: 'Holat',
-              render: (point) => <Badge ok={point.active}>{point.active ? 'Faol' : 'Nofaol'}</Badge>,
-            },
-            {
-              header: '',
-              align: 'right',
-              width: '90px',
-              render: (point) => actions('point', point.id, point.name, () => setEditor({ kind: 'point', point })),
-            },
-          ]}
-        />
-      </Card>
+        {kind === 'account' ? (
+          <DataTable<Account>
+            rows={app.catalog.accounts}
+            rowKey={(account) => account.id}
+            empty={<EmptyState title="Hisoblar yo‘q" hint={text.empty} />}
+            columns={[
+              { header: 'Nom', render: (account) => account.name },
+              { header: 'Valyuta', width: '100px', render: (account) => account.currency },
+              { header: 'Balansda', width: '110px', render: (account) => (account.showInBalance ? 'Ha' : "Yo'q") },
+              status<Account>(),
+              {
+                header: '',
+                align: 'right',
+                width: '90px',
+                render: (account) => actions(account.id, account.name, () => setEditor({ kind: 'account', account })),
+              },
+            ]}
+          />
+        ) : null}
 
-      <Card title="Kategoriyalar" actions={addButton('+ Kategoriya', 'category')}>
-        <DataTable<Category>
-          rows={app.catalog.categories}
-          rowKey={(category) => category.id}
-          empty={<EmptyState title="Kategoriyalar yo‘q" />}
-          columns={[
-            { header: 'Nom', render: (category) => category.name },
-            {
-              header: 'Turi',
-              render: (category) =>
-                category.kind === 'income' ? 'Kirim' : category.kind === 'expense' ? 'Chiqim' : 'Ikkalasi',
-            },
-            {
-              header: 'Holat',
-              render: (category) => <Badge ok={category.active}>{category.active ? 'Faol' : 'Nofaol'}</Badge>,
-            },
-            {
-              header: '',
-              align: 'right',
-              width: '90px',
-              render: (category) =>
-                actions('category', category.id, category.name, () => setEditor({ kind: 'category', category })),
-            },
-          ]}
-        />
-      </Card>
+        {kind === 'point' ? (
+          <DataTable<Point>
+            rows={app.catalog.points}
+            rowKey={(point) => point.id}
+            empty={<EmptyState title="Savdo nuqtalari yo‘q" hint={text.empty} />}
+            columns={[
+              { header: 'Nom', render: (point) => point.name },
+              { header: 'Firma', render: (point) => app.firmById(point.firmId)?.name ?? '—' },
+              {
+                header: 'Daromadga kiradi',
+                width: '150px',
+                render: (point) => (point.excludeFromRevenue ? "Yo'q" : 'Ha'),
+              },
+              status<Point>(),
+              {
+                header: '',
+                align: 'right',
+                width: '90px',
+                render: (point) => actions(point.id, point.name, () => setEditor({ kind: 'point', point })),
+              },
+            ]}
+          />
+        ) : null}
+
+        {kind === 'category' ? (
+          <DataTable<Category>
+            rows={app.catalog.categories}
+            rowKey={(category) => category.id}
+            empty={<EmptyState title="Kategoriyalar yo‘q" hint={text.empty} />}
+            columns={[
+              { header: 'Nom', render: (category) => category.name },
+              { header: 'Turi', width: '130px', render: (category) => CATEGORY_KIND_LABELS[category.kind] },
+              status<Category>(),
+              {
+                header: '',
+                align: 'right',
+                width: '90px',
+                render: (category) =>
+                  actions(category.id, category.name, () => setEditor({ kind: 'category', category })),
+              },
+            ]}
+          />
+        ) : null}
+      </section>
+
+      {kind === 'category' ? <CategoryPreview /> : null}
 
       {editor ? <CatalogEditor state={editor} onClose={() => setEditor(null)} /> : null}
 
@@ -247,7 +356,7 @@ function CatalogTab() {
             setRemoving(null);
             void (async () => {
               try {
-                await call(DELETE_METHOD[target.kind], { id: target.id });
+                await call(DELETE_METHOD[kind], { id: target.id });
                 toast('O‘chirildi', 'success');
                 await app.refreshCatalog();
               } catch (error) {
@@ -259,6 +368,33 @@ function CatalogTab() {
         />
       ) : null}
     </>
+  );
+}
+
+/** Kategoriyalar chiqim formasida qanday ko'rinishini ko'rsatadi. */
+function CategoryPreview() {
+  const app = useApp();
+  const visible = app.catalog.categories.filter((category) => category.active && category.kind !== 'income');
+
+  return (
+    <section className="panel">
+      <div className="panel__head">
+        <h3 className="panel__title">Chiqim formasida shunday ko‘rinadi</h3>
+      </div>
+      <div className="panel__body">
+        {visible.length === 0 ? (
+          <p className="settings__section-about">Faol chiqim kategoriyasi yo‘q — forma bo‘sh ro‘yxat ko‘rsatadi.</p>
+        ) : (
+          <div className="chip-row">
+            {visible.map((category) => (
+              <span className="chip" key={category.id}>
+                {category.name}
+              </span>
+            ))}
+          </div>
+        )}
+      </div>
+    </section>
   );
 }
 
@@ -295,6 +431,15 @@ function MembersTab() {
 
   return (
     <>
+      <div className="settings__head">
+        <div>
+          <h2 className="settings__section-title">Xodimlar</h2>
+          <p className="settings__section-about">
+            Rol standart huquqlar to‘plamini beradi. Kerak bo‘lsa har bir xodimga alohida belgilash mumkin.
+          </p>
+        </div>
+      </div>
+
       <Card
         title={`«${app.organization.name}» xodimlari`}
         actions={
@@ -665,7 +810,62 @@ function MemberEditor({
 // Umumiy sozlamalar
 // ---------------------------------------------------------------------------
 
-function GeneralTab() {
+const ALLOCATION_ABOUT: Record<ExpenseAllocation, string> = {
+  direct: 'Umumiy xarajat firmalarga bo‘linmaydi, faqat umumiy hisobotda ko‘rinadi.',
+  proRataIncome: 'Har bir firmaga daromadi ulushiga qarab to‘g‘ri keladi.',
+  equal: 'Barcha faol firmalar orasida teng bo‘linadi.',
+};
+
+const LIMIT_FIELDS: {
+  key: 'sessionTtlMinutes' | 'maxTransactionAmount' | 'maxNoteLength' | 'maxLoginAttempts' | 'loginLockoutMinutes';
+  label: string;
+  unit: string;
+  hint: string;
+  min: number;
+  max?: number;
+}[] = [
+  {
+    key: 'sessionTtlMinutes',
+    label: 'Sessiya muddati',
+    unit: 'daqiqa',
+    hint: 'Shu vaqtdan keyin qaytadan kirish so‘raladi',
+    min: 5,
+    max: 10080,
+  },
+  {
+    key: 'maxTransactionAmount',
+    label: 'Bitta yozuvdagi maksimal summa',
+    unit: '',
+    hint: 'Xatolik bilan kiritilgan ortiqcha nolni ushlaydi',
+    min: 1,
+  },
+  {
+    key: 'maxNoteLength',
+    label: 'Izoh uzunligi',
+    unit: 'belgi',
+    hint: 'Yozuv izohiga sig‘adigan belgilar soni',
+    min: 0,
+    max: 2000,
+  },
+  {
+    key: 'maxLoginAttempts',
+    label: 'Kirish urinishlari',
+    unit: 'marta',
+    hint: 'Shundan keyin hisob vaqtincha bloklanadi',
+    min: 1,
+    max: 50,
+  },
+  {
+    key: 'loginLockoutMinutes',
+    label: 'Blok muddati',
+    unit: 'daqiqa',
+    hint: 'Bloklangan hisob shu vaqtdan keyin ochiladi',
+    min: 1,
+    max: 1440,
+  },
+];
+
+function GeneralSection() {
   const app = useApp();
   const { toast } = useToast();
   const canEdit = app.allowed('config', 'edit');
@@ -674,6 +874,9 @@ function GeneralTab() {
   const update = <K extends keyof AppConfig>(key: K, value: AppConfig[K]): void =>
     setDraft((current) => ({ ...current, [key]: value }));
 
+  // Saqlanmagan o'zgarishlar soni — pastdagi panel shuni aytadi.
+  const changed = (Object.keys(app.config) as (keyof AppConfig)[]).filter((key) => draft[key] !== app.config[key]);
+
   const form = useFormSubmit(async () => {
     await call('config.save', draft);
     toast('Sozlamalar saqlandi', 'success');
@@ -681,10 +884,22 @@ function GeneralTab() {
   });
 
   return (
-    <>
-      <Card title="Umumiy sozlamalar">
-        <form className="form form--grid" onSubmit={form.submit}>
-          <Field label="Tashkilot nomi">
+    <form className="settings__form" id="config-form" onSubmit={form.submit}>
+      <div className="settings__head">
+        <div>
+          <h2 className="settings__section-title">Umumiy</h2>
+          <p className="settings__section-about">
+            Bu sozlamalar faqat shu tashkilotga tegishli. Boshqa tashkilotda alohida.
+          </p>
+        </div>
+      </div>
+
+      <section className="panel">
+        <div className="panel__head">
+          <h3 className="panel__title">Tashkilot</h3>
+        </div>
+        <div className="panel__body settings__grid">
+          <Field label="Tashkilot nomi" hint="Sarlavhada va hisobotlarda ko‘rinadi">
             {(id) => (
               <input
                 id={id}
@@ -710,91 +925,87 @@ function GeneralTab() {
             )}
           </Field>
 
-          <Field label="Umumiy xarajatlarni taqsimlash">
-            {(id) => (
-              <Select
-                id={id}
-                value={draft.sharedExpenseAllocation}
-                disabled={!canEdit}
-                onChange={(value) => update('sharedExpenseAllocation', value as ExpenseAllocation)}
-                options={EXPENSE_ALLOCATIONS.map((value) => ({ value, label: ALLOCATION_LABELS[value] }))}
-              />
-            )}
-          </Field>
+          <div className="settings__wide">
+            <span className="field__label">Umumiy xarajatlarni taqsimlash</span>
+            <div className="option-cards">
+              {EXPENSE_ALLOCATIONS.map((value) => (
+                <label
+                  key={value}
+                  className={`option-card${draft.sharedExpenseAllocation === value ? ' option-card--active' : ''}`}
+                >
+                  <span className="option-card__top">
+                    <input
+                      type="radio"
+                      name="allocation"
+                      className="option-card__radio"
+                      checked={draft.sharedExpenseAllocation === value}
+                      disabled={!canEdit}
+                      onChange={() => update('sharedExpenseAllocation', value)}
+                    />
+                    {ALLOCATION_LABELS[value]}
+                  </span>
+                  <span className="option-card__about">{ALLOCATION_ABOUT[value]}</span>
+                </label>
+              ))}
+            </div>
+          </div>
+        </div>
+      </section>
 
-          <Field label="Valyuta kursi manbasi">
-            {(id) => (
-              <Select
-                id={id}
-                value={draft.fxProvider}
-                disabled={!canEdit}
-                onChange={(value) => update('fxProvider', value as AppConfig['fxProvider'])}
-                options={[
-                  { value: 'cbu.uz', label: 'Markaziy bank (cbu.uz)' },
-                  { value: 'none', label: 'Faqat qo‘lda kiritish' },
-                ]}
-              />
-            )}
-          </Field>
+      <section className="panel">
+        <div className="panel__head">
+          <h3 className="panel__title">Cheklovlar va xavfsizlik</h3>
+        </div>
+        <div className="panel__body settings__grid">
+          {LIMIT_FIELDS.map((item) => (
+            <Field key={item.key} label={item.label} hint={item.hint}>
+              {(id) => (
+                <div className="settings__number">
+                  <input
+                    id={id}
+                    className="input"
+                    type="number"
+                    min={item.min}
+                    {...(item.max === undefined ? {} : { max: item.max })}
+                    value={draft[item.key]}
+                    disabled={!canEdit}
+                    onChange={(event) => update(item.key, Number(event.target.value))}
+                  />
+                  {item.unit ? <span className="settings__unit">{item.unit}</span> : null}
+                </div>
+              )}
+            </Field>
+          ))}
+        </div>
+      </section>
 
-          <Field label="Sessiya muddati (daqiqa)">
-            {(id) => (
-              <input
-                id={id}
-                className="input"
-                type="number"
-                min={5}
-                max={10080}
-                value={draft.sessionTtlMinutes}
-                disabled={!canEdit}
-                onChange={(event) => update('sessionTtlMinutes', Number(event.target.value))}
-              />
-            )}
-          </Field>
+      <FormError message={form.error} />
 
-          <Field label="Maksimal summa">
-            {(id) => (
-              <input
-                id={id}
-                className="input"
-                type="number"
-                min={1}
-                value={draft.maxTransactionAmount}
-                disabled={!canEdit}
-                onChange={(event) => update('maxTransactionAmount', Number(event.target.value))}
-              />
-            )}
-          </Field>
-
-          <Field label="Izoh uzunligi">
-            {(id) => (
-              <input
-                id={id}
-                className="input"
-                type="number"
-                min={0}
-                max={2000}
-                value={draft.maxNoteLength}
-                disabled={!canEdit}
-                onChange={(event) => update('maxNoteLength', Number(event.target.value))}
-              />
-            )}
-          </Field>
-
-          <FormError message={form.error} />
-          <Button variant="primary" type="submit" busy={form.busy} disabled={!canEdit}>
-            Saqlash
-          </Button>
-        </form>
-      </Card>
-
-      <FxCard canEdit={canEdit} />
-    </>
+      {/* Saqlash paneli doim ko'rinib turadi — uzun formada tugmani izlash kerak emas. */}
+      <div className="settings__savebar">
+        <span className="settings__savebar-text">
+          {changed.length === 0 ? 'Hammasi saqlangan' : `${changed.length} ta o‘zgarish saqlanmagan`}
+        </span>
+        <Button onClick={() => setDraft(app.config)} disabled={changed.length === 0}>
+          Bekor qilish
+        </Button>
+        <Button
+          variant="primary"
+          type="submit"
+          form="config-form"
+          busy={form.busy}
+          disabled={!canEdit || changed.length === 0}
+        >
+          Saqlash
+        </Button>
+      </div>
+    </form>
   );
 }
 
-function FxCard({ canEdit }: { canEdit: boolean }) {
+function FxSection() {
   const app = useApp();
+  const canEdit = app.allowed('config', 'edit');
   const { toast } = useToast();
   const [date, setDate] = useState(app.today);
   const [currency, setCurrency] = useState('USD');
@@ -802,7 +1013,15 @@ function FxCard({ canEdit }: { canEdit: boolean }) {
   const [result, setResult] = useState('');
 
   return (
-    <Card title="Valyuta kursi">
+    <>
+      <div className="settings__head">
+        <div>
+          <h2 className="settings__section-title">Valyuta kursi</h2>
+          <p className="settings__section-about">Kurs manbasi Umumiy bo‘limida tanlanadi. Bu yerda kursni tekshirish va qo‘lda kiritish mumkin.</p>
+        </div>
+      </div>
+
+      <Card title="Kursni tekshirish">
       <div className="form form--grid">
         <Field label="Sana">
           {(id) => (
@@ -882,7 +1101,8 @@ function FxCard({ canEdit }: { canEdit: boolean }) {
       </div>
 
       {result ? <p className="field__hint">{result}</p> : null}
-    </Card>
+      </Card>
+    </>
   );
 }
 
@@ -896,12 +1116,21 @@ const PROVIDER_LABELS: Record<AuthProvider, string> = {
   telegram: 'Telegram',
 };
 
-function AccountTab() {
+function ProfileSection() {
   const app = useApp();
 
   return (
     <>
-      <Card title="Hisobim">
+      <div className="settings__head">
+        <div>
+          <h2 className="settings__section-title">Hisobim</h2>
+          <p className="settings__section-about">
+            Bu ma’lumot barcha tashkilotlarga umumiy — tashkilot huquqlariga bog‘liq emas.
+          </p>
+        </div>
+      </div>
+
+      <Card title="Shaxsiy ma’lumot">
         <dl className="detail-list">
           <div>
             <dt>Ism</dt>
@@ -926,7 +1155,6 @@ function AccountTab() {
         {app.user.email && !app.user.emailVerified ? <ResendVerification /> : null}
       </Card>
 
-      <ProvidersCard />
       <PasswordCard />
       <LeaveOrganizationCard />
     </>
@@ -966,7 +1194,15 @@ function ProvidersCard() {
   const providers = app.user.providers;
 
   return (
-    <Card title="Kirish usullari">
+    <>
+      <div className="settings__head">
+        <div>
+          <h2 className="settings__section-title">Kirish usullari</h2>
+          <p className="settings__section-about">Bir hisobga bir nechta usul ulanishi mumkin — email, Google, Telegram.</p>
+        </div>
+      </div>
+
+      <Card title="Ulangan usullar">
       <ul className="detail-list">
         {providers.map((provider) => (
           <li key={provider} className="provider-row">
@@ -993,11 +1229,12 @@ function ProvidersCard() {
         ))}
       </ul>
       {providers.length === 1 ? (
-        <p className="field__hint">
-          Bu yagona kirish usulingiz. Uni uzish uchun avval boshqa usul qo‘shing.
-        </p>
-      ) : null}
-    </Card>
+          <p className="field__hint">
+            Bu yagona kirish usulingiz. Uni uzish uchun avval boshqa usul qo‘shing.
+          </p>
+        ) : null}
+      </Card>
+    </>
   );
 }
 
@@ -1144,7 +1381,17 @@ function AuditTab() {
   if (entries === null) return <Spinner />;
 
   return (
-    <Card title={`Amallar tarixi (jami ${total})`}>
+    <>
+      <div className="settings__head">
+        <div>
+          <h2 className="settings__section-title">Amallar tarixi</h2>
+          <p className="settings__section-about">
+            Kim, qachon, nimani o‘zgartirgan. O‘chirilgan yozuv ham shu yerda qoladi.
+          </p>
+        </div>
+      </div>
+
+      <Card title={`Jami ${total} ta amal`}>
       <DataTable<AuditEntry>
         rows={entries}
         rowKey={(entry) => entry.id}
@@ -1156,7 +1403,8 @@ function AuditTab() {
           { header: 'Obyekt', render: (entry) => entry.entity },
           { header: 'Tafsilot', render: (entry) => entry.details || '—' },
         ]}
-      />
-    </Card>
+        />
+      </Card>
+    </>
   );
 }
