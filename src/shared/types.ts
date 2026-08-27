@@ -345,6 +345,15 @@ export interface Page<T> {
   limit: number;
 }
 
+/**
+ * Yozuvlar ro'yxati. `total` — filtrga tushgan guruhlar SONI, `totalMinor` esa
+ * ularning yig'indisi (hisobot valyutasida). Yig'indi butun tanlov bo'yicha
+ * serverda hisoblanadi — bitta sahifadagi qatorlardan chiqarib bo'lmaydi.
+ */
+export interface TransactionPage extends Page<TransactionBatch> {
+  totalMinor: MinorUnits;
+}
+
 // ---------------------------------------------------------------------------
 // Audit
 // ---------------------------------------------------------------------------

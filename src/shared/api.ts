@@ -27,9 +27,9 @@ import type {
   PublicUser,
   Role,
   Transaction,
-  TransactionBatch,
   TransactionFilter,
   TransactionKind,
+  TransactionPage,
   UserStatus,
 } from './types';
 
@@ -241,7 +241,7 @@ export interface ApiContract {
   'app.bootstrap': { params: Record<string, never>; result: Bootstrap };
 
   'tx.list': { params: ListTransactionsQuery; result: Page<Transaction> };
-  'tx.listGrouped': { params: ListTransactionsQuery; result: Page<TransactionBatch> };
+  'tx.listGrouped': { params: ListTransactionsQuery; result: TransactionPage };
   'tx.save': { params: SaveTransactionInput; result: { batchId: string } };
   'tx.delete': { params: DeleteInput; result: { ok: true } };
   'tx.balances': { params: BalanceQuery; result: AccountBalance[] };
