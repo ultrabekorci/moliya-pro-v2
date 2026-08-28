@@ -47,14 +47,15 @@ import { formatMonth, isIsoMonth, monthOf, shiftMonth } from '@/shared/payroll';
 import { getConfig } from './config';
 import type { Actor } from './audit';
 
-const MAX_BYTES = 8 * 1024 * 1024;
+/** Yo'lakdagi chegara bilan mos: base64 taxminan uchdan bir qism qo'shadi. */
+const MAX_BYTES = 3 * 1024 * 1024;
 
 const key = (name: string): string => name.trim().toLowerCase();
 
 function decode(input: ImportFileInput): Buffer {
   const data = Buffer.from(input.fileBase64, 'base64');
   if (data.length === 0) throw new AppError('VALIDATION', 'Fayl bo‘sh');
-  if (data.length > MAX_BYTES) throw new AppError('VALIDATION', 'Fayl 8 MB dan katta');
+  if (data.length > MAX_BYTES) throw new AppError('VALIDATION', 'Fayl 3 MB dan katta');
   return data;
 }
 
@@ -687,8 +688,9 @@ async function applyTransactions(
     });
   }
 
-  for (let start = 0; start < records.length; start += 500) {
-    await db.insert(transactions).values(records.slice(start, start + 500));
+  // Bir necha ming qator bitta so'rovga sig'maydi — bo'laklab yoziladi.
+  for (let start = 0; start < records.length; start += 1000) {
+    await db.insert(transactions).values(records.slice(start, start + 1000));
   }
 
   return {
