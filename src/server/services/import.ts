@@ -10,11 +10,17 @@
  * yuborsa, buni keyin topish va tuzatish juda qiyin bo'lardi.
  */
 
+import { randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { db, transactional } from '@/db';
 import {
+  accounts,
+  categories,
   deductionTypes,
   employees,
+  firms,
+  points,
+  transactions,
   payrollDeductions,
   payrollEarnings,
   payrollLines,
@@ -33,7 +39,9 @@ import type {
 } from '@/shared/api';
 import { readSheets } from '../import/source';
 import { collectStaff, planSheet } from '../import/payroll';
+import { planTransactions } from '../import/transactions';
 import type { SheetPlan } from '../import/payroll';
+import { parseAmountToMinor } from '@/shared/money';
 import { getConfig } from './config';
 import type { Actor } from './audit';
 
@@ -72,7 +80,7 @@ async function readPayroll(
 
 export async function preview(organizationId: string, input: ImportFileInput): Promise<ImportPreview> {
   if (input.kind === 'payroll') return previewPayroll(organizationId, input);
-  throw new AppError('VALIDATION', 'Bu turdagi import hali qo‘shilmagan');
+  return previewTransactions(organizationId, input);
 }
 
 async function previewPayroll(organizationId: string, input: ImportFileInput): Promise<ImportPreview> {
@@ -147,7 +155,7 @@ export async function apply(
   actor: Actor,
 ): Promise<ImportResult> {
   if (input.kind === 'payroll') return applyPayroll(organizationId, input, actor);
-  throw new AppError('VALIDATION', 'Bu turdagi import hali qo‘shilmagan');
+  return applyTransactions(organizationId, input, actor);
 }
 
 /** Foydalanuvchi tasdiqlagan nomlar to'plami. */
@@ -357,5 +365,280 @@ export function template(kind: string): ImportTemplate {
       ],
     };
   }
-  throw new AppError('VALIDATION', 'Bu turdagi shablon hali yo‘q');
+  const columns = ['Sana', 'Firma', 'Savdo nuqtasi', 'Kategoriya', "To'lov turi", 'Kirim', 'Chiqim', 'Izoh', 'ID'];
+  const examples = [
+    ['2026-08-01', '', 'Chorsu do‘koni', 'Savdo tushumi', 'Naqd', '1500000', '0', 'kunlik tushum', '1001'],
+    ['2026-08-01', '', 'Chorsu do‘koni', 'Savdo tushumi', 'Uzcard', '450000', '0', '', '1001'],
+    ['2026-08-02', '', '', 'Ijara', 'Bank', '0', '8000000', 'avgust uchun', '1002'],
+    ['2026-08-03', '', 'Transfer', "O'tkazma", 'Naqd -> Bank', '5000000', '5000000', '', '1003'],
+  ];
+
+  return {
+    fileName: 'kirim-chiqim-shablon.csv',
+    content: [columns.join(';'), ...examples.map((row) => row.join(';'))].join('\r\n'),
+    notes: [
+      'Faylni Excel bilan oching va to‘ldiring. `.xlsx` qilib saqlasangiz ham bo‘ladi.',
+      '«Firma» ustuni bo‘sh qolsa ham bo‘ladi — firma savdo nuqtasi orqali aniqlanadi.',
+      '«ID» bir xil bo‘lgan satrlar BITTA yozuv: bitta savdo bir necha to‘lov turiga bo‘linsa shunday yoziladi.',
+      'O‘tkazma: «To‘lov turi» ustuniga «Naqd -> Bank» deb yozing. «Chiqim» — chiqqan summa, «Kirim» — tushgan summa (valyuta boshqa bo‘lsa raqamlar ham har xil bo‘ladi).',
+      'Kirim satrida «Chiqim» 0, chiqim satrida «Kirim» 0 bo‘lsin.',
+    ],
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Kirim / chiqim
+// ---------------------------------------------------------------------------
+
+/** Ilovada bor ma'lumotnomalarni nom bo'yicha topish uchun. */
+async function catalogIndex(organizationId: string) {
+  const [firmRows, pointRows, accountRows, categoryRows] = await Promise.all([
+    db.select().from(firms).where(eq(firms.organizationId, organizationId)),
+    db.select().from(points).where(eq(points.organizationId, organizationId)),
+    db.select().from(accounts).where(eq(accounts.organizationId, organizationId)),
+    db.select().from(categories).where(eq(categories.organizationId, organizationId)),
+  ]);
+  return {
+    firmRows,
+    point: new Map(pointRows.map((row) => [key(row.name), row])),
+    account: new Map(accountRows.map((row) => [key(row.name), row])),
+    category: new Map(categoryRows.map((row) => [key(row.name), row])),
+    firm: new Map(firmRows.map((row) => [key(row.name), row])),
+  };
+}
+
+async function previewTransactions(organizationId: string, input: ImportFileInput): Promise<ImportPreview> {
+  const config = await getConfig(organizationId);
+  const sheets = readSheets(input.fileName, decode(input));
+  const plan = planTransactions(sheets, process.env.APP_TIMEZONE || 'UTC');
+
+  if (plan.rows.length === 0) {
+    throw new AppError(
+      'VALIDATION',
+      'Varaqda «Sana» ustuni topilmadi yoki bironta ham yozuv o‘qilmadi. Shablonni yuklab olib solishtiring.',
+    );
+  }
+
+  const index = await catalogIndex(organizationId);
+  const missing: MissingReference[] = [];
+
+  for (const [name, count] of plan.accounts) {
+    if (!index.account.has(key(name))) {
+      missing.push({ kind: 'account', name, count, hint: `valyutasi: ${config.baseCurrency}` });
+    }
+  }
+  for (const [name, count] of plan.points) {
+    if (!index.point.has(key(name))) missing.push({ kind: 'point', name, count });
+  }
+  for (const [name, count] of plan.categories) {
+    if (!index.category.has(key(name))) missing.push({ kind: 'category', name, count });
+  }
+  for (const name of plan.firms) {
+    if (!index.firm.has(key(name))) missing.push({ kind: 'firm', name, count: 1 });
+  }
+
+  const warnings = plan.skipped.slice(0, 50);
+  const foreign = [...plan.accounts.keys()].filter(
+    (name) => !index.account.has(key(name)) && /dollar|usd|\$|eur|evro/i.test(name),
+  );
+  if (foreign.length > 0) {
+    warnings.unshift(
+      `${foreign.join(', ')} — chet el valyutasiga o‘xshaydi. Valyuta kodini quyida to‘g‘rilang, aks holda summalar ${config.baseCurrency} deb yoziladi.`,
+    );
+  }
+
+  const kinds = plan.rows.reduce<Record<string, number>>((acc, row) => {
+    acc[row.kind] = (acc[row.kind] ?? 0) + 1;
+    return acc;
+  }, {});
+
+  return {
+    kind: 'transactions',
+    fileName: input.fileName,
+    needsFirm: missing.some((item) => item.kind === 'point'),
+    firmNames: plan.firms,
+    summary: [
+      { label: 'Davr', value: plan.range ? `${plan.range.start} — ${plan.range.end}` : '—' },
+      { label: 'Yozuvlar', value: `${new Set(plan.rows.map((row) => row.batchKey)).size} ta guruh, ${plan.rows.length} satr` },
+      {
+        label: 'Turlari',
+        value: `kirim ${kinds.income ?? 0} · chiqim ${kinds.expense ?? 0} · o‘tkazma ${kinds.transfer ?? 0}`,
+      },
+      { label: 'O‘qilmagan', value: String(plan.skipped.length) },
+    ],
+    missing,
+    warnings,
+    errors: [],
+  };
+}
+
+async function applyTransactions(
+  organizationId: string,
+  input: ImportApplyInput,
+  actor: Actor,
+): Promise<ImportResult> {
+  const config = await getConfig(organizationId);
+  const sheets = readSheets(input.fileName, decode(input));
+  const plan = planTransactions(sheets, process.env.APP_TIMEZONE || 'UTC');
+  const index = await catalogIndex(organizationId);
+
+  const created: ImportResult['created'] = [];
+  const warnings: string[] = [...plan.skipped.slice(0, 50)];
+  const wanted = (kind: ReferenceKind): Set<string> => approved(input, kind);
+  const currencyOf = (name: string): string =>
+    (input.accountCurrency?.[name] ?? config.baseCurrency).toUpperCase().slice(0, 3);
+
+  // -- Firmalar --------------------------------------------------------------
+  const okFirms = wanted('firm');
+  let newFirms = 0;
+  for (const name of plan.firms) {
+    if (index.firm.has(key(name)) || !okFirms.has(key(name))) continue;
+    const row = (await db.insert(firms).values({ organizationId, name }).returning())[0];
+    if (row) {
+      index.firm.set(key(row.name), row);
+      newFirms += 1;
+    }
+  }
+  if (newFirms > 0) created.push({ label: 'Firma', count: newFirms });
+
+  // Yangi nuqta firmasiz bo'lolmaydi — foydalanuvchi tanlaganini olamiz.
+  const firmForPoints =
+    (input.firmId && index.firmRows.some((row) => row.id === input.firmId) ? input.firmId : null) ??
+    [...index.firm.values()][0]?.id ??
+    null;
+
+  // -- Hisoblar --------------------------------------------------------------
+  const okAccounts = wanted('account');
+  let newAccounts = 0;
+  for (const name of plan.accounts.keys()) {
+    if (index.account.has(key(name)) || !okAccounts.has(key(name))) continue;
+    const row = (
+      await db.insert(accounts).values({ organizationId, name, currency: currencyOf(name) }).returning()
+    )[0];
+    if (row) {
+      index.account.set(key(row.name), row);
+      newAccounts += 1;
+    }
+  }
+  if (newAccounts > 0) created.push({ label: 'Hisob', count: newAccounts });
+
+  // -- Nuqtalar --------------------------------------------------------------
+  const okPoints = wanted('point');
+  let newPoints = 0;
+  for (const name of plan.points.keys()) {
+    if (index.point.has(key(name)) || !okPoints.has(key(name))) continue;
+    if (!firmForPoints) {
+      warnings.push(`«${name}» qo‘shilmadi — avval firma yarating.`);
+      continue;
+    }
+    const row = (
+      await db.insert(points).values({ organizationId, name, firmId: firmForPoints }).returning()
+    )[0];
+    if (row) {
+      index.point.set(key(row.name), row);
+      newPoints += 1;
+    }
+  }
+  if (newPoints > 0) created.push({ label: 'Savdo nuqtasi', count: newPoints });
+
+  // -- Kategoriyalar ---------------------------------------------------------
+  const okCategories = wanted('category');
+  let newCategories = 0;
+  for (const name of plan.categories.keys()) {
+    if (index.category.has(key(name)) || !okCategories.has(key(name))) continue;
+    const row = (
+      await db.insert(categories).values({ organizationId, name, kind: 'both' }).returning()
+    )[0];
+    if (row) {
+      index.category.set(key(row.name), row);
+      newCategories += 1;
+    }
+  }
+  if (newCategories > 0) created.push({ label: 'Kategoriya', count: newCategories });
+
+  // -- Yozuvlar --------------------------------------------------------------
+  // Bir xil `ID` li satrlar bitta guruh: bitta savdodan tushgan pul bir necha
+  // to'lov turiga bo'lingan bo'lishi mumkin.
+  const batchIds = new Map<string, string>();
+  const records: (typeof transactions.$inferInsert)[] = [];
+
+  for (const row of plan.rows) {
+    const account = index.account.get(key(row.accountName));
+    if (!account) {
+      warnings.push(`${row.rowNumber}-qator: «${row.accountName}» hisobi yo‘q — tashlab ketildi`);
+      continue;
+    }
+
+    let batchId = batchIds.get(row.batchKey);
+    if (!batchId) {
+      batchId = randomUUID();
+      batchIds.set(row.batchKey, batchId);
+    }
+
+    const base = {
+      organizationId,
+      batchId,
+      date: row.date,
+      note: row.note,
+      createdBy: actor.id,
+      updatedBy: actor.id,
+    };
+
+    if (row.kind === 'transfer') {
+      const target = index.account.get(key(row.counterAccountName));
+      if (!target) {
+        warnings.push(`${row.rowNumber}-qator: «${row.counterAccountName}» hisobi yo‘q — tashlab ketildi`);
+        continue;
+      }
+      const outMinor = parseAmountToMinor(String(row.outAmount), account.currency);
+      const inMinor = parseAmountToMinor(String(row.inAmount), target.currency);
+      records.push({
+        ...base,
+        kind: 'transfer',
+        accountId: account.id,
+        amountMinor: outMinor,
+        currency: account.currency,
+        counterAccountId: target.id,
+        counterAmountMinor: inMinor,
+        counterCurrency: target.currency,
+        fxRate: 1,
+        // O'tkazma statistikaga kirmaydi, shuning uchun bazaviy summa 0.
+        baseAmountMinor: 0,
+      });
+      continue;
+    }
+
+    const point = row.pointName === '' ? null : (index.point.get(key(row.pointName)) ?? null);
+    const category = row.categoryName === '' ? null : (index.category.get(key(row.categoryName)) ?? null);
+    const amount = row.kind === 'income' ? row.inAmount : row.outAmount;
+    const amountMinor = parseAmountToMinor(String(amount), account.currency);
+
+    records.push({
+      ...base,
+      kind: row.kind,
+      firmId: point?.firmId ?? null,
+      pointId: point?.id ?? null,
+      categoryId: category?.id ?? null,
+      accountId: account.id,
+      amountMinor,
+      currency: account.currency,
+      fxRate: 1,
+      // Valyutasi boshqa bo'lsa kurs keyin qo'lda kiritiladi — jimgina
+      // taxminiy kurs qo'llash hisobotni buzardi.
+      baseAmountMinor: account.currency.toUpperCase() === config.baseCurrency.toUpperCase() ? amountMinor : 0,
+    });
+  }
+
+  for (let start = 0; start < records.length; start += 500) {
+    await db.insert(transactions).values(records.slice(start, start + 500));
+  }
+
+  return {
+    created,
+    imported: [
+      { label: 'Yozuv', count: batchIds.size },
+      { label: 'Satr', count: records.length },
+    ],
+    warnings,
+  };
 }
