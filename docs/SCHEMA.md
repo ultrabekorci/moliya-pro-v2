@@ -240,6 +240,86 @@ sifatida saqlanadi va shunday hisoblanadi.
 
 ---
 
+## Oylik (ish haqi)
+
+Excel'dagi «har oyga bitta list» tartibi shu yettita jadvalga ko'chirilgan.
+Ikki joyi umumlashtirilgan: ushlab qolish ustunlari qotirib yozilmagan
+(`deduction_types`), hisoblangan summa esa ixtiyoriy oyga tegishli bo'lishi
+mumkin (`payroll_earnings.period`) — eski oy uchun kelgan to'lov o'z qatorini
+oladi.
+
+### `employees` — oylik oladigan xodimlar
+
+| Ustun | Tur | Izoh |
+|---|---|---|
+| `id` | uuid | |
+| `organization_id` | uuid | |
+| `name` | text | Takrorlanmas |
+| `kind` | text | `percent` — summa qo'lda kiritiladi; `fixed` — stavka bor |
+| `base_salary_minor` | bigint | Hisobot valyutasida. `percent` da 0 |
+| `active` | boolean | Nofaol xodim yangi jadvalga tushmaydi |
+| `sort_order` | int | Jadvaldagi tartib |
+
+> Bular ilova FOYDALANUVCHILARI emas. `organization_members` — tizimga
+> kiradiganlar; bu jadval esa oylik oladiganlar. Ro'yxatlar kesishishi
+> mumkin, lekin bog'lanmagan.
+
+### `deduction_types` — ushlab qolish turlari
+
+`id`, `organization_id`, `name` (takrorlanmas), `active`, `sort_order`.
+Oylik jadvalidagi har bir ustun shu ro'yxatdan chiqadi.
+
+### `payrolls` — oy jadvali
+
+| Ustun | Tur | Izoh |
+|---|---|---|
+| `period` | text | `YYYY-MM`, tashkilot ichida takrorlanmas |
+| `status` | text | `draft` — tahrirlanadi, `closed` — qulflangan |
+
+### `payroll_lines` — jadvaldagi satr
+
+`payroll_id` + `employee_id` (juftlik takrorlanmas), `note`, `sort_order`.
+
+### `payroll_earnings` — hisoblangan summa
+
+`line_id`, `period` (`YYYY-MM` — qaysi oy uchun), `kind` (`salary`/`bonus`),
+`amount_minor`, `note`. Bir satrda bir nechta qator bo'lishi mumkin.
+
+### `payroll_deductions` — ushlab qolish
+
+`line_id` + `deduction_type_id` (juftlik takrorlanmas), `amount_minor`.
+
+### `payroll_payments` — to'lov
+
+| Ustun | Tur | Izoh |
+|---|---|---|
+| `line_id` | uuid | |
+| `date` | date | |
+| `amount_minor` | bigint | |
+| `account_id` | uuid? | Qaysi hisobdan. `null` — kassadan tashqari manba |
+| `batch_id` | uuid? | Yaratilgan chiqim yozuvi |
+
+> To'lov o'chirilsa `batch_id` bo'yicha chiqim yozuvi ham yumshoq o'chiriladi
+> — aks holda pul ikki marta hisoblanardi.
+
+### Hisob-kitob
+
+Barcha ustunlar `src/shared/payroll.ts` dagi sof funksiyalardan chiqadi,
+server ham klient ham o'shani chaqiradi:
+
+| Excel | Kod |
+|---|---|
+| JAMI OYLIK | `earnedMinor` — barcha `payroll_earnings` |
+| UMUMIY QARZ | `deductedMinor` — barcha `payroll_deductions` |
+| OLISH KERAK OYLIK | `payableMinor` = hisoblangan − ushlab qolingan |
+| QOLGAN | `remainingMinor` = olish kerak − to'langan |
+
+> Oylik faqat hisobot valyutasida yuritiladi. Boshqa valyutali hisobdan
+> to'lash rad etiladi: jimgina kurs qo'llash oylik jadvalini haqiqatdan
+> ajratib yuborardi.
+
+---
+
 ## `fx_rates`
 
 | Ustun | Tur | Izoh |

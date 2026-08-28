@@ -15,6 +15,13 @@
       "when": 1786959449439,
       "tag": "0001_multi_tenant",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1787840282575,
+      "tag": "0002_payroll",
+      "breakpoints": true
     }
   ]
 }

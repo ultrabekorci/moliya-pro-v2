@@ -16,6 +16,7 @@ import {
   Badge,
   Button,
   Card,
+  Checkbox,
   ConfirmDialog,
   DataTable,
   EmptyState,
@@ -28,7 +29,7 @@ import {
   useFormSubmit,
 } from '@/components/ui';
 import { ACTION_LABELS, isOwner, RESOURCE_LABELS, ROLE_DEFAULTS, ROLE_LABELS } from '@/shared/permissions';
-import { ACTIONS, EXPENSE_ALLOCATIONS, RESOURCES, ROLES } from '@/shared/types';
+import { ACTIONS, EMPLOYEE_KINDS, EXPENSE_ALLOCATIONS, RESOURCES, ROLES } from '@/shared/types';
 import type {
   Account,
   Action,
@@ -36,6 +37,9 @@ import type {
   AuditEntry,
   AuthProvider,
   Category,
+  DeductionType,
+  Employee,
+  EmployeeKind,
   ExpenseAllocation,
   Firm,
   OrganizationMember,
@@ -48,6 +52,7 @@ import type {
 import type { Column } from '@/components/ui';
 import { ALLOCATION_LABELS, CatalogEditor } from '@/components/catalog-editor';
 import type { CatalogKind, EditorState } from '@/components/catalog-editor';
+import { formatMinor, minorToMajor, parseAmountToMinor } from '@/shared/money';
 import { checkPasswordStrength } from '@/shared/validation';
 
 type Section =
@@ -57,6 +62,8 @@ type Section =
   | 'accounts'
   | 'points'
   | 'categories'
+  | 'employees'
+  | 'deductions'
   | 'members'
   | 'audit'
   | 'profile'
@@ -77,6 +84,7 @@ export default function SettingsPage() {
   const canCatalog = app.allowed('catalog', 'view');
   const canMembers = app.allowed('members', 'view');
   const canAudit = app.allowed('audit', 'view');
+  const canPayroll = app.allowed('payroll', 'view');
 
   const groups: { label: string; items: SectionItem[] }[] = [
     {
@@ -93,6 +101,13 @@ export default function SettingsPage() {
         { id: 'accounts', label: 'Hisoblar', count: app.catalog.accounts.length, visible: canCatalog },
         { id: 'points', label: 'Savdo nuqtalari', count: app.catalog.points.length, visible: canCatalog },
         { id: 'categories', label: 'Kategoriyalar', count: app.catalog.categories.length, visible: canCatalog },
+      ],
+    },
+    {
+      label: 'Oylik',
+      items: [
+        { id: 'employees', label: 'Xodimlar (oylik)', visible: canPayroll },
+        { id: 'deductions', label: 'Ushlab qolish turlari', visible: canPayroll },
       ],
     },
     {
@@ -155,6 +170,8 @@ export default function SettingsPage() {
         {section === 'accounts' ? <CatalogSection kind="account" /> : null}
         {section === 'points' ? <CatalogSection kind="point" /> : null}
         {section === 'categories' ? <CatalogSection kind="category" /> : null}
+        {section === 'employees' ? <EmployeesSection /> : null}
+        {section === 'deductions' ? <DeductionTypesSection /> : null}
         {section === 'members' ? <MembersTab /> : null}
         {section === 'audit' ? <AuditTab /> : null}
         {section === 'profile' ? <ProfileSection /> : null}
@@ -395,6 +412,427 @@ function CategoryPreview() {
         )}
       </div>
     </section>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Oylik ma'lumotnomalari
+// ---------------------------------------------------------------------------
+
+const EMPLOYEE_KIND_LABELS: Record<EmployeeKind, string> = {
+  percent: 'Foizli',
+  fixed: 'Fiksli',
+};
+
+/** Oylik oladigan xodimlar. Bular ilova FOYDALANUVCHILARI emas. */
+function EmployeesSection() {
+  const app = useApp();
+  const { toast } = useToast();
+  const [rows, setRows] = useState<Employee[] | null>(null);
+  const [editing, setEditing] = useState<Employee | null | undefined>(undefined);
+  const [removing, setRemoving] = useState<Employee | null>(null);
+
+  const canEdit = app.allowed('payroll', 'edit');
+  const canDelete = app.allowed('payroll', 'delete');
+
+  const load = useCallback(async () => {
+    try {
+      setRows(await call('payroll.employees', {}));
+    } catch (error) {
+      toast(errorMessage(error), 'error');
+      setRows([]);
+    }
+  }, [toast]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  return (
+    <>
+      <div className="settings__head">
+        <div>
+          <h2 className="settings__section-title">Xodimlar (oylik)</h2>
+          <p className="settings__section-about">
+            Oylik oladigan odamlar. Bu ro‘yxat ilovaga kiradigan foydalanuvchilardan alohida — ularning ko‘pi
+            tizimga umuman kirmaydi.
+          </p>
+        </div>
+        {canEdit ? (
+          <Button variant="primary" onClick={() => setEditing(null)}>
+            + Xodim
+          </Button>
+        ) : null}
+      </div>
+
+      <section className="panel">
+        {rows === null ? (
+          <Spinner />
+        ) : (
+          <DataTable<Employee>
+            rows={rows}
+            rowKey={(row) => row.id}
+            empty={<EmptyState title="Xodimlar yo‘q" hint="Birinchi xodimni qo‘shing." />}
+            columns={[
+              { header: 'Ism', render: (row) => row.name },
+              { header: 'Turi', width: '110px', render: (row) => EMPLOYEE_KIND_LABELS[row.kind] },
+              {
+                header: 'Stavka',
+                align: 'right',
+                width: '150px',
+                render: (row) =>
+                  row.kind === 'fixed'
+                    ? formatMinor(row.baseSalaryMinor, app.baseCurrency, { maxDecimals: 0 })
+                    : '— (qo‘lda)',
+              },
+              {
+                header: 'Holat',
+                width: '110px',
+                render: (row) => <Badge ok={row.active}>{row.active ? 'Faol' : 'Nofaol'}</Badge>,
+              },
+              {
+                header: '',
+                align: 'right',
+                width: '90px',
+                render: (row) => (
+                  <div className="row-actions">
+                    {canEdit ? <IconButton label="Tahrirlash" icon="✎" onClick={() => setEditing(row)} /> : null}
+                    {canDelete ? (
+                      <IconButton label="O'chirish" icon="🗑" danger onClick={() => setRemoving(row)} />
+                    ) : null}
+                  </div>
+                ),
+              },
+            ]}
+          />
+        )}
+      </section>
+
+      {editing !== undefined ? (
+        <EmployeeEditor
+          employee={editing}
+          onClose={() => setEditing(undefined)}
+          onSaved={async () => {
+            setEditing(undefined);
+            await load();
+          }}
+        />
+      ) : null}
+
+      {removing ? (
+        <ConfirmDialog
+          title="Xodimni o‘chirish"
+          message={`«${removing.name}» o‘chirilsinmi? Oylik jadvalida ishlatilgan bo‘lsa o‘chmaydi — nofaol qiling.`}
+          confirmText="O'chirish"
+          danger
+          onCancel={() => setRemoving(null)}
+          onConfirm={() => {
+            const target = removing;
+            setRemoving(null);
+            void (async () => {
+              try {
+                await call('payroll.deleteEmployee', { id: target.id });
+                toast('O‘chirildi', 'success');
+                await load();
+              } catch (error) {
+                toast(errorMessage(error), 'error');
+              }
+            })();
+          }}
+        />
+      ) : null}
+    </>
+  );
+}
+
+function EmployeeEditor({
+  employee,
+  onClose,
+  onSaved,
+}: {
+  employee: Employee | null;
+  onClose: () => void;
+  onSaved: () => Promise<void>;
+}) {
+  const app = useApp();
+  const { toast } = useToast();
+  const [name, setName] = useState(employee?.name ?? '');
+  const [kind, setKind] = useState<EmployeeKind>(employee?.kind ?? 'fixed');
+  const [salary, setSalary] = useState(
+    employee && employee.baseSalaryMinor !== 0 ? String(minorToMajor(employee.baseSalaryMinor, app.baseCurrency)) : '',
+  );
+  const [active, setActive] = useState(employee?.active ?? true);
+  const [sortOrder, setSortOrder] = useState(String(employee?.sortOrder ?? 0));
+
+  const form = useFormSubmit(async () => {
+    await call('payroll.saveEmployee', {
+      id: employee?.id ?? null,
+      name,
+      kind,
+      baseSalaryMinor: kind === 'fixed' && salary.trim() !== '' ? parseAmountToMinor(salary, app.baseCurrency) : 0,
+      active,
+      sortOrder: Number(sortOrder) || 0,
+    });
+    toast('Saqlandi', 'success');
+    await onSaved();
+  });
+
+  return (
+    <Modal
+      title={employee ? 'Xodimni tahrirlash' : 'Yangi xodim'}
+      onClose={onClose}
+      footer={
+        <>
+          <Button onClick={onClose}>Bekor qilish</Button>
+          <Button variant="primary" type="submit" form="employee-form" busy={form.busy}>
+            Saqlash
+          </Button>
+        </>
+      }
+    >
+      <form className="form" id="employee-form" onSubmit={form.submit}>
+        <Field label="Ism">
+          {(id) => (
+            <input
+              id={id}
+              className="input"
+              value={name}
+              maxLength={80}
+              onChange={(event) => setName(event.target.value)}
+              required
+            />
+          )}
+        </Field>
+
+        <Field
+          label="Turi"
+          hint={
+            kind === 'percent'
+              ? 'Summa har oy qo‘lda kiritiladi — foiz ilovadan tashqarida hisoblanadi'
+              : 'Stavka oylik jadvaliga o‘zi tushadi, ustiga bonus qo‘shsa bo‘ladi'
+          }
+        >
+          {(id) => (
+            <Select
+              id={id}
+              value={kind}
+              onChange={(value) => setKind(value as EmployeeKind)}
+              options={EMPLOYEE_KINDS.map((value) => ({ value, label: EMPLOYEE_KIND_LABELS[value] }))}
+            />
+          )}
+        </Field>
+
+        {kind === 'fixed' ? (
+          <Field label="Oylik stavka" hint={`${app.baseCurrency} da`}>
+            {(id) => (
+              <input
+                id={id}
+                className="input"
+                inputMode="decimal"
+                value={salary}
+                onChange={(event) => setSalary(event.target.value)}
+              />
+            )}
+          </Field>
+        ) : null}
+
+        <Field label="Tartib raqami" hint="Jadvalda shu tartibda ko‘rinadi">
+          {(id) => (
+            <input
+              id={id}
+              className="input"
+              type="number"
+              min={0}
+              value={sortOrder}
+              onChange={(event) => setSortOrder(event.target.value)}
+            />
+          )}
+        </Field>
+
+        <Checkbox label="Faol" checked={active} onChange={setActive} />
+        <FormError message={form.error} />
+      </form>
+    </Modal>
+  );
+}
+
+/** Ushlab qolish turlari — oylik jadvalidagi ustunlar shu ro'yxatdan chiqadi. */
+function DeductionTypesSection() {
+  const app = useApp();
+  const { toast } = useToast();
+  const [rows, setRows] = useState<DeductionType[] | null>(null);
+  const [editing, setEditing] = useState<DeductionType | null | undefined>(undefined);
+  const [removing, setRemoving] = useState<DeductionType | null>(null);
+
+  const canEdit = app.allowed('payroll', 'edit');
+  const canDelete = app.allowed('payroll', 'delete');
+
+  const load = useCallback(async () => {
+    try {
+      setRows(await call('payroll.deductionTypes', {}));
+    } catch (error) {
+      toast(errorMessage(error), 'error');
+      setRows([]);
+    }
+  }, [toast]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  return (
+    <>
+      <div className="settings__head">
+        <div>
+          <h2 className="settings__section-title">Ushlab qolish turlari</h2>
+          <p className="settings__section-about">
+            Oylik jadvalida har biri alohida ustun bo‘ladi: avans, plastik, qarzdorlik… Nomini o‘zingiz qo‘yasiz.
+          </p>
+        </div>
+        {canEdit ? (
+          <Button variant="primary" onClick={() => setEditing(null)}>
+            + Tur
+          </Button>
+        ) : null}
+      </div>
+
+      <section className="panel">
+        {rows === null ? (
+          <Spinner />
+        ) : (
+          <DataTable<DeductionType>
+            rows={rows}
+            rowKey={(row) => row.id}
+            empty={<EmptyState title="Turlar yo‘q" hint="Masalan: Avans, Plastik, Qarzdorlik, Boshqa." />}
+            columns={[
+              { header: 'Nom', render: (row) => row.name },
+              {
+                header: 'Holat',
+                width: '110px',
+                render: (row) => <Badge ok={row.active}>{row.active ? 'Faol' : 'Nofaol'}</Badge>,
+              },
+              {
+                header: '',
+                align: 'right',
+                width: '90px',
+                render: (row) => (
+                  <div className="row-actions">
+                    {canEdit ? <IconButton label="Tahrirlash" icon="✎" onClick={() => setEditing(row)} /> : null}
+                    {canDelete ? (
+                      <IconButton label="O'chirish" icon="🗑" danger onClick={() => setRemoving(row)} />
+                    ) : null}
+                  </div>
+                ),
+              },
+            ]}
+          />
+        )}
+      </section>
+
+      {editing !== undefined ? (
+        <DeductionTypeEditor
+          type={editing}
+          onClose={() => setEditing(undefined)}
+          onSaved={async () => {
+            setEditing(undefined);
+            await load();
+          }}
+        />
+      ) : null}
+
+      {removing ? (
+        <ConfirmDialog
+          title="Turni o‘chirish"
+          message={`«${removing.name}» o‘chirilsinmi? Jadvalda ishlatilgan bo‘lsa o‘chmaydi — nofaol qiling.`}
+          confirmText="O'chirish"
+          danger
+          onCancel={() => setRemoving(null)}
+          onConfirm={() => {
+            const target = removing;
+            setRemoving(null);
+            void (async () => {
+              try {
+                await call('payroll.deleteDeductionType', { id: target.id });
+                toast('O‘chirildi', 'success');
+                await load();
+              } catch (error) {
+                toast(errorMessage(error), 'error');
+              }
+            })();
+          }}
+        />
+      ) : null}
+    </>
+  );
+}
+
+function DeductionTypeEditor({
+  type,
+  onClose,
+  onSaved,
+}: {
+  type: DeductionType | null;
+  onClose: () => void;
+  onSaved: () => Promise<void>;
+}) {
+  const { toast } = useToast();
+  const [name, setName] = useState(type?.name ?? '');
+  const [active, setActive] = useState(type?.active ?? true);
+  const [sortOrder, setSortOrder] = useState(String(type?.sortOrder ?? 0));
+
+  const form = useFormSubmit(async () => {
+    await call('payroll.saveDeductionType', {
+      id: type?.id ?? null,
+      name,
+      active,
+      sortOrder: Number(sortOrder) || 0,
+    });
+    toast('Saqlandi', 'success');
+    await onSaved();
+  });
+
+  return (
+    <Modal
+      title={type ? 'Turni tahrirlash' : 'Yangi tur'}
+      onClose={onClose}
+      footer={
+        <>
+          <Button onClick={onClose}>Bekor qilish</Button>
+          <Button variant="primary" type="submit" form="deduction-form" busy={form.busy}>
+            Saqlash
+          </Button>
+        </>
+      }
+    >
+      <form className="form" id="deduction-form" onSubmit={form.submit}>
+        <Field label="Nom" hint="Masalan: Avans, Plastik, Qarzdorlik">
+          {(id) => (
+            <input
+              id={id}
+              className="input"
+              value={name}
+              maxLength={80}
+              onChange={(event) => setName(event.target.value)}
+              required
+            />
+          )}
+        </Field>
+        <Field label="Tartib raqami" hint="Jadvaldagi ustunlar shu tartibda">
+          {(id) => (
+            <input
+              id={id}
+              className="input"
+              type="number"
+              min={0}
+              value={sortOrder}
+              onChange={(event) => setSortOrder(event.target.value)}
+            />
+          )}
+        </Field>
+        <Checkbox label="Faol" checked={active} onChange={setActive} />
+        <FormError message={form.error} />
+      </form>
+    </Modal>
   );
 }
 

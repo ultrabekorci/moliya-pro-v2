@@ -328,6 +328,160 @@ export const transactions = pgTable(
 );
 
 // ---------------------------------------------------------------------------
+// Oylik (ish haqi)
+// ---------------------------------------------------------------------------
+
+/**
+ * Oylik oladigan xodim. Bu ilova FOYDALANUVCHISI emas — ro'yxatdagi
+ * odamlarning ko'pi tizimga umuman kirmaydi.
+ *
+ * `kind`:
+ *   `percent` — summa har oy qo'lda kiritiladi (o'qituvchilar foizi);
+ *   `fixed`   — `baseSalaryMinor` oylik jadvalga o'zi tushadi, ustiga bonus.
+ */
+export const employees = pgTable(
+  'employees',
+  {
+    id: id(),
+    organizationId: orgId(),
+    name: text('name').notNull(),
+    kind: text('kind').notNull().default('fixed'),
+    /** Hisobot valyutasida, minor birlikda. `percent` uchun ishlatilmaydi. */
+    baseSalaryMinor: bigint('base_salary_minor', { mode: 'number' }).notNull().default(0),
+    active: boolean('active').notNull().default(true),
+    sortOrder: integer('sort_order').notNull().default(0),
+    note: text('note').notNull().default(''),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [uniqueIndex('employees_name_key').on(table.organizationId, sql`lower(${table.name})`)],
+);
+
+/** Ushlab qolish turi: avans, plastik, qarzdorlik… — har tashkilot o'zi belgilaydi. */
+export const deductionTypes = pgTable(
+  'deduction_types',
+  {
+    id: id(),
+    organizationId: orgId(),
+    name: text('name').notNull(),
+    active: boolean('active').notNull().default(true),
+    sortOrder: integer('sort_order').notNull().default(0),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [uniqueIndex('deduction_types_name_key').on(table.organizationId, sql`lower(${table.name})`)],
+);
+
+/** Bir oyning oylik jadvali. Excel'dagi bitta list shunga to'g'ri keladi. */
+export const payrolls = pgTable(
+  'payrolls',
+  {
+    id: id(),
+    organizationId: orgId(),
+    /** `YYYY-MM`. */
+    period: text('period').notNull(),
+    /** `draft` — tahrirlanadi, `closed` — yopilgan. */
+    status: text('status').notNull().default('draft'),
+    note: text('note').notNull().default(''),
+    createdAt: createdAt(),
+    createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+    updatedAt: updatedAt(),
+    updatedBy: uuid('updated_by').references(() => users.id, { onDelete: 'set null' }),
+  },
+  (table) => [uniqueIndex('payrolls_period_key').on(table.organizationId, table.period)],
+);
+
+/** Jadvaldagi bitta satr — bitta xodim. */
+export const payrollLines = pgTable(
+  'payroll_lines',
+  {
+    id: id(),
+    payrollId: uuid('payroll_id')
+      .notNull()
+      .references(() => payrolls.id, { onDelete: 'cascade' }),
+    employeeId: uuid('employee_id')
+      .notNull()
+      .references(() => employees.id, { onDelete: 'restrict' }),
+    note: text('note').notNull().default(''),
+    sortOrder: integer('sort_order').notNull().default(0),
+  },
+  (table) => [
+    uniqueIndex('payroll_lines_employee_key').on(table.payrollId, table.employeeId),
+    index('payroll_lines_payroll_idx').on(table.payrollId),
+  ],
+);
+
+/**
+ * Hisoblangan summa. Bir satrda bir nechta bo'lishi mumkin — o'qituvchiga
+ * eski oy uchun kelgan to'lov alohida qator bo'lib turadi (`period`).
+ */
+export const payrollEarnings = pgTable(
+  'payroll_earnings',
+  {
+    id: id(),
+    lineId: uuid('line_id')
+      .notNull()
+      .references(() => payrollLines.id, { onDelete: 'cascade' }),
+    /** Qaysi oy uchun: `YYYY-MM`. */
+    period: text('period').notNull(),
+    /** `salary` yoki `bonus`. */
+    kind: text('kind').notNull().default('salary'),
+    amountMinor: bigint('amount_minor', { mode: 'number' }).notNull().default(0),
+    note: text('note').notNull().default(''),
+  },
+  (table) => [index('payroll_earnings_line_idx').on(table.lineId)],
+);
+
+/** Ushlab qolish: satr × tur. */
+export const payrollDeductions = pgTable(
+  'payroll_deductions',
+  {
+    id: id(),
+    lineId: uuid('line_id')
+      .notNull()
+      .references(() => payrollLines.id, { onDelete: 'cascade' }),
+    deductionTypeId: uuid('deduction_type_id')
+      .notNull()
+      .references(() => deductionTypes.id, { onDelete: 'restrict' }),
+    amountMinor: bigint('amount_minor', { mode: 'number' }).notNull().default(0),
+  },
+  (table) => [
+    uniqueIndex('payroll_deductions_key').on(table.lineId, table.deductionTypeId),
+    index('payroll_deductions_line_idx').on(table.lineId),
+  ],
+);
+
+/**
+ * To'lov. `batchId` — kassadan yaratilgan chiqim yozuvi; to'lov o'chirilsa
+ * o'sha yozuv ham yumshoq o'chiriladi, aks holda pul ikki marta hisoblanardi.
+ */
+export const payrollPayments = pgTable(
+  'payroll_payments',
+  {
+    id: id(),
+    lineId: uuid('line_id')
+      .notNull()
+      .references(() => payrollLines.id, { onDelete: 'cascade' }),
+    date: date('date').notNull(),
+    amountMinor: bigint('amount_minor', { mode: 'number' }).notNull(),
+    accountId: uuid('account_id').references(() => accounts.id, { onDelete: 'restrict' }),
+    batchId: uuid('batch_id'),
+    note: text('note').notNull().default(''),
+    createdAt: createdAt(),
+    createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+  },
+  (table) => [index('payroll_payments_line_idx').on(table.lineId)],
+);
+
+export type EmployeeRow = typeof employees.$inferSelect;
+export type DeductionTypeRow = typeof deductionTypes.$inferSelect;
+export type PayrollRow = typeof payrolls.$inferSelect;
+export type PayrollLineRow = typeof payrollLines.$inferSelect;
+export type PayrollEarningRow = typeof payrollEarnings.$inferSelect;
+export type PayrollDeductionRow = typeof payrollDeductions.$inferSelect;
+export type PayrollPaymentRow = typeof payrollPayments.$inferSelect;
+
+// ---------------------------------------------------------------------------
 // Kurslar, sozlamalar, audit
 // ---------------------------------------------------------------------------
 

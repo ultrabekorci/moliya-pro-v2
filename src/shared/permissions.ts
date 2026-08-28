@@ -37,6 +37,8 @@ export const ROLE_DEFAULTS: Readonly<Record<Role, Permissions>> = {
     ...grant(['income', 'expense', 'transfer'], ALL_ACTIONS),
     ...grant(['dashboard', 'audit'], ['view']),
     ...grant(['catalog'], ['view', 'create', 'edit']),
+    // Oylik — maosh ma'lumoti. Quyi rollarga standart holda berilmaydi.
+    ...grant(['payroll'], ['view', 'create', 'edit']),
   },
   operator: {
     ...grant(['income', 'expense', 'transfer'], ['view', 'create']),
@@ -136,6 +138,7 @@ export const RESOURCE_LABELS: Readonly<Record<Resource, string>> = {
   members: 'Xodimlar',
   config: 'Sozlamalar',
   audit: 'Amallar tarixi',
+  payroll: 'Oylik',
 };
 
 export const ACTION_LABELS: Readonly<Record<Action, string>> = {

@@ -43,6 +43,7 @@ import * as catalog from './services/catalog';
 import * as configService from './services/config';
 import * as fx from './services/fx';
 import * as orgs from './services/organizations';
+import * as payroll from './services/payroll';
 import * as transactions from './services/transactions';
 
 type Guard =
@@ -117,6 +118,23 @@ const GUARDS: Record<ApiMethod, Guard> = {
 
   'fx.rate': ORG,
   'fx.setManual': perm('config', 'edit'),
+
+  'payroll.employees': perm('payroll', 'view'),
+  'payroll.saveEmployee': perm('payroll', 'edit'),
+  'payroll.deleteEmployee': perm('payroll', 'delete'),
+  'payroll.deductionTypes': perm('payroll', 'view'),
+  'payroll.saveDeductionType': perm('payroll', 'edit'),
+  'payroll.deleteDeductionType': perm('payroll', 'delete'),
+  'payroll.list': perm('payroll', 'view'),
+  'payroll.get': perm('payroll', 'view'),
+  'payroll.create': perm('payroll', 'create'),
+  'payroll.setStatus': perm('payroll', 'edit'),
+  'payroll.delete': perm('payroll', 'delete'),
+  'payroll.saveLine': perm('payroll', 'edit'),
+  'payroll.addLine': perm('payroll', 'edit'),
+  'payroll.removeLine': perm('payroll', 'edit'),
+  'payroll.pay': perm('payroll', 'edit'),
+  'payroll.deletePayment': perm('payroll', 'edit'),
 
   'audit.list': perm('audit', 'view'),
 };
@@ -644,6 +662,94 @@ async function handleOrgScoped<M extends ApiMethod>(
       const result = await fx.setManualRate(input.date, input.currency, input.rate);
       await audit.record(actor, 'fx.setManual', 'fx', `${input.currency}:${input.date}`, input);
       return result as ApiResult<M>;
+    }
+
+    case 'payroll.employees':
+      return (await payroll.listEmployees(organizationId)) as ApiResult<M>;
+
+    case 'payroll.saveEmployee': {
+      const input = params as ApiParams<'payroll.saveEmployee'>;
+      const saved = await payroll.saveEmployee(organizationId, input);
+      await audit.record(actor, 'payroll.saveEmployee', 'employee', saved.id, { name: saved.name });
+      return saved as ApiResult<M>;
+    }
+
+    case 'payroll.deleteEmployee': {
+      const input = params as ApiParams<'payroll.deleteEmployee'>;
+      await payroll.deleteEmployee(organizationId, input.id);
+      await audit.record(actor, 'payroll.deleteEmployee', 'employee', String(input.id), null);
+      return { ok: true } as ApiResult<M>;
+    }
+
+    case 'payroll.deductionTypes':
+      return (await payroll.listDeductionTypes(organizationId)) as ApiResult<M>;
+
+    case 'payroll.saveDeductionType': {
+      const input = params as ApiParams<'payroll.saveDeductionType'>;
+      const saved = await payroll.saveDeductionType(organizationId, input);
+      await audit.record(actor, 'payroll.saveDeductionType', 'deductionType', saved.id, { name: saved.name });
+      return saved as ApiResult<M>;
+    }
+
+    case 'payroll.deleteDeductionType': {
+      const input = params as ApiParams<'payroll.deleteDeductionType'>;
+      await payroll.deleteDeductionType(organizationId, input.id);
+      await audit.record(actor, 'payroll.deleteDeductionType', 'deductionType', String(input.id), null);
+      return { ok: true } as ApiResult<M>;
+    }
+
+    case 'payroll.list':
+      return (await payroll.listPayrolls(organizationId)) as ApiResult<M>;
+
+    case 'payroll.get':
+      return (await payroll.getPayroll(organizationId, (params as ApiParams<'payroll.get'>).id)) as ApiResult<M>;
+
+    case 'payroll.create': {
+      const input = params as ApiParams<'payroll.create'>;
+      const created = await payroll.createPayroll(organizationId, input.period, actor);
+      await audit.record(actor, 'payroll.create', 'payroll', created.id, { period: created.period });
+      return created as ApiResult<M>;
+    }
+
+    case 'payroll.setStatus': {
+      const input = params as ApiParams<'payroll.setStatus'>;
+      const updated = await payroll.setStatus(organizationId, input.id, input.status, actor);
+      await audit.record(actor, 'payroll.setStatus', 'payroll', updated.id, { status: updated.status });
+      return updated as ApiResult<M>;
+    }
+
+    case 'payroll.delete': {
+      const input = params as ApiParams<'payroll.delete'>;
+      await payroll.deletePayroll(organizationId, input.id);
+      await audit.record(actor, 'payroll.delete', 'payroll', String(input.id), null);
+      return { ok: true } as ApiResult<M>;
+    }
+
+    case 'payroll.saveLine':
+      return (await payroll.saveLine(organizationId, params as ApiParams<'payroll.saveLine'>, actor)) as ApiResult<M>;
+
+    case 'payroll.addLine': {
+      const input = params as ApiParams<'payroll.addLine'>;
+      return (await payroll.addLine(organizationId, input.payrollId, input.employeeId)) as ApiResult<M>;
+    }
+
+    case 'payroll.removeLine': {
+      const input = params as ApiParams<'payroll.removeLine'>;
+      return (await payroll.removeLine(organizationId, input.lineId)) as ApiResult<M>;
+    }
+
+    case 'payroll.pay': {
+      const input = params as ApiParams<'payroll.pay'>;
+      const updated = await payroll.pay(organizationId, input, actor);
+      await audit.record(actor, 'payroll.pay', 'payrollPayment', input.lineId, { amountMinor: input.amountMinor });
+      return updated as ApiResult<M>;
+    }
+
+    case 'payroll.deletePayment': {
+      const input = params as ApiParams<'payroll.deletePayment'>;
+      const updated = await payroll.deletePayment(organizationId, input.id, actor);
+      await audit.record(actor, 'payroll.deletePayment', 'payrollPayment', String(input.id), null);
+      return updated as ApiResult<M>;
     }
 
     case 'audit.list': {
