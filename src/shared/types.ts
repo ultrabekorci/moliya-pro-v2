@@ -34,6 +34,7 @@ export const RESOURCES = [
   'members',
   'config',
   'audit',
+  'payroll',
 ] as const;
 
 export type Resource = (typeof RESOURCES)[number];
@@ -425,6 +426,119 @@ export interface Page<T> {
  */
 export interface TransactionPage extends Page<TransactionBatch> {
   totalMinor: MinorUnits;
+}
+
+// ---------------------------------------------------------------------------
+// Oylik (ish haqi)
+// ---------------------------------------------------------------------------
+
+export const EMPLOYEE_KINDS = ['percent', 'fixed'] as const;
+export type EmployeeKind = (typeof EMPLOYEE_KINDS)[number];
+
+export const PAYROLL_STATUSES = ['draft', 'closed'] as const;
+export type PayrollStatus = (typeof PAYROLL_STATUSES)[number];
+
+export const EARNING_KINDS = ['salary', 'bonus'] as const;
+export type EarningKind = (typeof EARNING_KINDS)[number];
+
+/** Oylik oladigan odam. Ilova foydalanuvchisi bo'lishi SHART emas. */
+export interface Employee {
+  id: string;
+  name: string;
+  kind: EmployeeKind;
+  /** `fixed` uchun oylik stavka (hisobot valyutasida). `percent` da 0. */
+  baseSalaryMinor: MinorUnits;
+  active: boolean;
+  sortOrder: number;
+  note: string;
+}
+
+/** Ushlab qolish turi — avans, plastik, qarzdorlik… */
+export interface DeductionType {
+  id: string;
+  name: string;
+  active: boolean;
+  sortOrder: number;
+}
+
+/** `YYYY-MM` ko'rinishidagi oy. */
+export type IsoMonth = string;
+
+export interface PayrollEarning {
+  id: string;
+  /** Qaysi oy uchun hisoblangan. Joriy oydan eski bo'lishi mumkin. */
+  period: IsoMonth;
+  kind: EarningKind;
+  amountMinor: MinorUnits;
+  note: string;
+}
+
+export interface PayrollDeduction {
+  id: string;
+  deductionTypeId: string;
+  amountMinor: MinorUnits;
+}
+
+export interface PayrollPayment {
+  id: string;
+  date: IsoDate;
+  amountMinor: MinorUnits;
+  /** Qaysi hisobdan to'langan. `null` — kassadan tashqari manba. */
+  accountId: string | null;
+  /** Yaratilgan chiqim yozuvi. `null` — chiqim yozuvi yaratilmagan. */
+  batchId: string | null;
+  note: string;
+}
+
+/** Jadvaldagi bitta satr — bitta xodim va uning hisob-kitobi. */
+export interface PayrollLine {
+  id: string;
+  employeeId: string;
+  employeeName: string;
+  employeeKind: EmployeeKind;
+  note: string;
+  sortOrder: number;
+  earnings: PayrollEarning[];
+  deductions: PayrollDeduction[];
+  payments: PayrollPayment[];
+}
+
+/** Bitta oyning oylik jadvali. */
+export interface Payroll {
+  id: string;
+  period: IsoMonth;
+  status: PayrollStatus;
+  note: string;
+  currency: CurrencyCode;
+  lines: PayrollLine[];
+  /** Jadvalda ustun bo'lib chiqadigan ushlab qolish turlari. */
+  deductionTypes: DeductionType[];
+  updatedAt: IsoTimestamp;
+}
+
+/** Ro'yxatdagi qisqa ko'rinish. */
+export interface PayrollSummary {
+  id: string;
+  period: IsoMonth;
+  status: PayrollStatus;
+  currency: CurrencyCode;
+  employeeCount: number;
+  earnedMinor: MinorUnits;
+  deductedMinor: MinorUnits;
+  payableMinor: MinorUnits;
+  paidMinor: MinorUnits;
+  remainingMinor: MinorUnits;
+}
+
+/** Bitta satrning hisob-kitobi — `computeLine` qaytaradi. */
+export interface PayrollLineTotals {
+  earnedMinor: MinorUnits;
+  deductedMinor: MinorUnits;
+  /** Qo'lga tegishi kerak: hisoblangan − ushlab qolingan. */
+  payableMinor: MinorUnits;
+  paidMinor: MinorUnits;
+  /** Hali to'lanmagan qism. Manfiy bo'lsa — ortiqcha to'langan. */
+  remainingMinor: MinorUnits;
 }
 
 // ---------------------------------------------------------------------------

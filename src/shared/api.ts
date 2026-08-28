@@ -11,6 +11,14 @@
 import type {
   AccountBalance,
   AccountLedger,
+  DeductionType,
+  EarningKind,
+  Employee,
+  EmployeeKind,
+  IsoMonth,
+  Payroll,
+  PayrollStatus,
+  PayrollSummary,
   FirmReport,
   AppConfig,
   AuditEntry,
@@ -170,6 +178,42 @@ export interface BalanceQuery {
   asOf?: IsoDate | null;
 }
 
+export interface EmployeeInput {
+  id?: string | null;
+  name: string;
+  kind: EmployeeKind;
+  baseSalaryMinor?: number;
+  active?: boolean;
+  sortOrder?: number;
+  note?: string;
+}
+
+export interface DeductionTypeInput {
+  id?: string | null;
+  name: string;
+  active?: boolean;
+  sortOrder?: number;
+}
+
+export interface PayrollLineInput {
+  lineId: string;
+  note?: string;
+  earnings?: { period: IsoMonth; kind?: EarningKind; amountMinor: number; note?: string }[];
+  deductions?: { deductionTypeId: string; amountMinor: number }[];
+}
+
+export interface PayrollPayInput {
+  lineId: string;
+  date: IsoDate;
+  amountMinor: number;
+  /** Kassadan chiqim yozuvi yaratilsinmi. */
+  postExpense?: boolean;
+  accountId?: string | null;
+  /** `postExpense` bo'lsa majburiy — chiqim kategoriyasi. */
+  categoryId?: string | null;
+  note?: string;
+}
+
 export interface ReportQuery {
   range: DateRange;
   previousRange: DateRange;
@@ -290,6 +334,24 @@ export interface ApiContract {
 
   'fx.rate': { params: FxQuery; result: FxRateResult };
   'fx.setManual': { params: ManualFxInput; result: FxRateResult };
+
+  'payroll.employees': { params: Record<string, never>; result: Employee[] };
+  'payroll.saveEmployee': { params: EmployeeInput; result: Employee };
+  'payroll.deleteEmployee': { params: DeleteInput; result: { ok: true } };
+  'payroll.deductionTypes': { params: Record<string, never>; result: DeductionType[] };
+  'payroll.saveDeductionType': { params: DeductionTypeInput; result: DeductionType };
+  'payroll.deleteDeductionType': { params: DeleteInput; result: { ok: true } };
+
+  'payroll.list': { params: Record<string, never>; result: PayrollSummary[] };
+  'payroll.get': { params: { id: string }; result: Payroll };
+  'payroll.create': { params: { period: IsoMonth }; result: Payroll };
+  'payroll.setStatus': { params: { id: string; status: PayrollStatus }; result: Payroll };
+  'payroll.delete': { params: DeleteInput; result: { ok: true } };
+  'payroll.saveLine': { params: PayrollLineInput; result: Payroll };
+  'payroll.addLine': { params: { payrollId: string; employeeId: string }; result: Payroll };
+  'payroll.removeLine': { params: { lineId: string }; result: Payroll };
+  'payroll.pay': { params: PayrollPayInput; result: Payroll };
+  'payroll.deletePayment': { params: DeleteInput; result: Payroll };
 
   'audit.list': { params: { offset?: number; limit?: number }; result: Page<AuditEntry> };
 }

@@ -386,21 +386,21 @@ export default function ReportsPage() {
                         ))}
                         <td className="align-right">{money(report.total.sharedExpenseMinor)}</td>
                       </tr>
-                      <tr className="report-table__strong">
+                      <tr className="table-total">
                         <td>Jami chiqim</td>
                         {report.columns.map((c) => (
                           <td key={c.id} className="align-right">{money(c.expenseMinor)}</td>
                         ))}
                         <td className="align-right">{money(report.total.expenseMinor)}</td>
                       </tr>
-                      <tr className="report-table__strong">
+                      <tr className="table-total">
                         <td>Foyda</td>
                         {report.columns.map((c) => (
                           <td key={c.id} className="align-right">{money(c.profitMinor)}</td>
                         ))}
                         <td className="align-right">{money(report.total.profitMinor)}</td>
                       </tr>
-                      <tr className="report-table__strong">
+                      <tr className="table-total">
                         <td>Marja</td>
                         {report.columns.map((c) => (
                           <td key={c.id} className="align-right">{percentText(c.marginPercent)}</td>
@@ -438,7 +438,7 @@ export default function ReportsPage() {
                             </td>
                           </tr>
                         ))}
-                        <tr className="report-table__strong">
+                        <tr className="table-total">
                           <td>Jami</td>
                           <td className="align-right">{money(sliceTotal)}</td>
                           <td className="align-right">100,0%</td>
