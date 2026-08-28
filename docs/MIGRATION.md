@@ -173,3 +173,66 @@ quyidagiga aylanadi:
 | `--users <fayl>` | Foydalanuvchilar varag'i CSV'si |
 | `--timezone <zona>` | Sanalarni qaysi mintaqa bo'yicha o'qish (standart: `APP_TIMEZONE`) |
 | `--dry-run` | Hech narsa yozmaydi, faqat hisobot beradi |
+
+## Eski oylik jadvallarini ko'chirish
+
+Excel fayli (har oyga bitta varaq) to'g'ridan-to'g'ri o'qiladi — CSV qilib
+saqlash shart emas:
+
+```bash
+npm run import:payroll -- --file "OYLIK 2026.xlsx" --org smartmiz --year 2026 --dry-run
+npm run import:payroll -- --file "OYLIK 2026.xlsx" --org smartmiz --year 2026
+```
+
+`--org` — tashkilot slug'i yoki `id` si. `--dry-run` hech narsa yozmaydi,
+faqat nima bo'lishini ko'rsatadi. Excel fayli o'zgartirilmaydi.
+
+### Ustunlar qanday topiladi
+
+Nomi bo'yicha, o'rniga qaramasdan — ustun qo'shilsa ham ishlaydi:
+
+| Varaqdagi nom | Nimaga aylanadi |
+|---|---|
+| `F.I.SH` | Xodim |
+| `F.I.SH` bilan `UMUMIY QARZ` orasidagi hamma ustun | Ushlab qolish turlari |
+| `UMUMIY QARZ` bilan `JAMI OYLIK` orasidagilar | Oy ustunlari |
+| `JAMI OYLIK` | Hisoblangan summa |
+| `OLISH KERAK OYLIK` | Faqat tekshirish uchun |
+| `QOLGAN` | To'lov summasi formuladan olinadi |
+
+> Ba'zi varaqlarda ustun `UMUMIY QARZ`, ba'zilarida `UMUMIY QARZDOR` deb
+> yozilgan — nom boshlanishi bo'yicha qidiriladi.
+
+### Xodim turi qayerdan bilinadi
+
+`JAMI OYLIK` katagida **formula** bo'lsa — foizli (summa oy ustunlaridan
+yig'iladi), **qo'lda yozilgan son** bo'lsa — fiksli. Xodim bironta varaqda
+qo'lda yozilgan bo'lsa fiksli hisoblanadi; stavka eng so'nggi shunday
+summadan olinadi.
+
+To'ldirilmagan oyning varag'ida formulalar hammada turadi, shuning uchun
+faqat oxirgi varaqqa qarash yaramaydi.
+
+### Oy ustunlari
+
+Sarlavhadagi oy varaq oyidan **keyin** bo'lsa, u o'tgan yilniki deb
+olinadi — yanvar varag'idagi `DEKABR` shunday.
+
+### To'lovlar
+
+`QOLGAN` ustuni `=K12-8062000` ko'rinishida yozilgan; ayiriluvchi —
+haqiqatda berilgan pul. Shu summa to'lov sifatida yoziladi, sana esa oyning
+oxirgi kuni.
+
+> Eski to'lovlar uchun kassadan chiqim yozuvi **yaratilmaydi**: o'sha pul
+> allaqachon harakat qilgan va yozuvlarda bo'lishi mumkin. Aks holda qoldiq
+> ikki marta kamayardi.
+
+### Tekshiruv
+
+Har bir satr uchun «hisoblangan − ushlab qolingan» varaqdagi
+`OLISH KERAK OYLIK` bilan solishtiriladi. Mos kelmasa ogohlantirish
+chiqadi, lekin satr baribir ko'chiriladi — raqamlar Excel'dagidek yoziladi.
+
+Skript qayta ishga tushirilsa mavjud oy jadvallari o'tkazib yuboriladi, ya'ni
+ikki marta ko'chirilmaydi.
