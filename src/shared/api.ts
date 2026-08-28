@@ -230,6 +230,74 @@ export interface MailTestResult {
   from?: string;
 }
 
+// ---------------------------------------------------------------------------
+// Fayldan import
+// ---------------------------------------------------------------------------
+
+export const IMPORT_KINDS = ['payroll', 'transactions'] as const;
+export type ImportKind = (typeof IMPORT_KINDS)[number];
+
+export const REFERENCE_KINDS = [
+  'employee',
+  'deductionType',
+  'firm',
+  'point',
+  'account',
+  'category',
+] as const;
+export type ReferenceKind = (typeof REFERENCE_KINDS)[number];
+
+/** Faylda uchragan, lekin ilovada hali yo'q ma'lumotnoma yozuvi. */
+export interface MissingReference {
+  kind: ReferenceKind;
+  name: string;
+  /** Faylda necha marta uchradi — qaysi biri muhimligini ko'rsatadi. */
+  count: number;
+  /** Qo'shimcha tafsilot: xodim turi, nuqtaning firmasi va h.k. */
+  hint?: string;
+}
+
+export interface ImportPreview {
+  kind: ImportKind;
+  fileName: string;
+  /** «12 oy, 43 xodim» kabi qisqa xulosa. */
+  summary: { label: string; value: string }[];
+  /** Tasdiqlansa yaratiladigan ma'lumotnoma yozuvlari. */
+  missing: MissingReference[];
+  /** Import qilishga xalaqit bermaydigan, lekin ko'rsatilishi kerak holatlar. */
+  warnings: string[];
+  /** Import qilib bo'lmasligining sabablari. */
+  errors: string[];
+}
+
+export interface ImportFileInput {
+  kind: ImportKind;
+  fileName: string;
+  /** Fayl mazmuni base64 ko'rinishida. */
+  fileBase64: string;
+  /** Oylik uchun: varaq nomlarida yil yo'q, shuning uchun alohida beriladi. */
+  year?: number;
+}
+
+export interface ImportApplyInput extends ImportFileInput {
+  /** Foydalanuvchi yaratishga rozilik bergan yozuvlar. */
+  create: { kind: ReferenceKind; name: string }[];
+}
+
+export interface ImportResult {
+  created: { label: string; count: number }[];
+  imported: { label: string; count: number }[];
+  warnings: string[];
+}
+
+export interface ImportTemplate {
+  fileName: string;
+  /** CSV matni — brauzer uni faylga saqlaydi. */
+  content: string;
+  /** Ustunlar nima uchun kerakligi. */
+  notes: string[];
+}
+
 export interface ReportQuery {
   range: DateRange;
   previousRange: DateRange;
@@ -369,6 +437,10 @@ export interface ApiContract {
   'payroll.removeLine': { params: { lineId: string }; result: Payroll };
   'payroll.pay': { params: PayrollPayInput; result: Payroll };
   'payroll.deletePayment': { params: DeleteInput; result: Payroll };
+
+  'import.template': { params: { kind: ImportKind }; result: ImportTemplate };
+  'import.preview': { params: ImportFileInput; result: ImportPreview };
+  'import.apply': { params: ImportApplyInput; result: ImportResult };
 
   'audit.list': { params: { offset?: number; limit?: number }; result: Page<AuditEntry> };
 }

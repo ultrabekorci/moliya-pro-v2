@@ -43,6 +43,7 @@ import * as catalog from './services/catalog';
 import * as configService from './services/config';
 import * as fx from './services/fx';
 import * as orgs from './services/organizations';
+import * as importer from './services/import';
 import * as payroll from './services/payroll';
 import * as transactions from './services/transactions';
 
@@ -137,6 +138,11 @@ const GUARDS: Record<ApiMethod, Guard> = {
   'payroll.pay': perm('payroll', 'edit'),
   'payroll.deletePayment': perm('payroll', 'edit'),
 
+  // Ruxsat import TURIGA qarab tekshiriladi — oylik va yozuvlar boshqa-boshqa.
+  'import.template': ORG,
+  'import.preview': ORG,
+  'import.apply': ORG,
+
   'audit.list': perm('audit', 'view'),
 };
 
@@ -191,6 +197,18 @@ function requirePermission(membership: MemberRow | null, resource: Resource, act
   if (!can(permissionsOf(membership), resource, action)) {
     throw new AppError('FORBIDDEN', 'Bu amal uchun ruxsatingiz yo‘q');
   }
+}
+
+/** Import turiga qarab kerakli huquqni talab qiladi. */
+function requireImportPermission(membership: MemberRow | null, kind: unknown): void {
+  if (kind === 'payroll') {
+    requirePermission(membership, 'payroll', 'create');
+    return;
+  }
+  // Yozuvlar importi katalogga ham yozadi.
+  requirePermission(membership, 'income', 'create');
+  requirePermission(membership, 'expense', 'create');
+  requirePermission(membership, 'catalog', 'create');
 }
 
 function requireTransactionPermission(membership: MemberRow | null, kind: unknown, action: Action): void {
@@ -791,6 +809,27 @@ async function handleOrgScoped<M extends ApiMethod>(
         ...(result.status === undefined ? {} : { status: result.status }),
         ...(result.error === undefined ? {} : { error: result.error }),
       } as ApiResult<M>;
+    }
+
+    case 'import.template':
+      return importer.template((params as ApiParams<'import.template'>).kind) as ApiResult<M>;
+
+    case 'import.preview': {
+      const input = params as ApiParams<'import.preview'>;
+      requireImportPermission(membership, input.kind);
+      return (await importer.preview(organizationId, input)) as ApiResult<M>;
+    }
+
+    case 'import.apply': {
+      const input = params as ApiParams<'import.apply'>;
+      requireImportPermission(membership, input.kind);
+      const result = await importer.apply(organizationId, input, actor);
+      await audit.record(actor, 'import.apply', 'import', input.kind, {
+        file: input.fileName,
+        created: result.created,
+        imported: result.imported,
+      });
+      return result as ApiResult<M>;
     }
 
     case 'audit.list': {
