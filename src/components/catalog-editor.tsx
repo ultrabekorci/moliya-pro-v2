@@ -39,7 +39,8 @@ export function CatalogEditor({ state, onClose }: { state: EditorState; onClose:
   const [allocation, setAllocation] = useState<ExpenseAllocation>(state.firm?.expenseAllocation ?? 'proRataIncome');
   const [currency, setCurrency] = useState(state.account?.currency ?? app.baseCurrency);
   const [showInBalance, setShowInBalance] = useState(state.account?.showInBalance ?? true);
-  const [firmId, setFirmId] = useState(state.point?.firmId ?? app.catalog.firms[0]?.id ?? '');
+  // Standart holda hech narsa tanlanmaydi — firma ixtiyoriy.
+  const [firmId, setFirmId] = useState(state.point?.firmId ?? '');
   const [excludeFromRevenue, setExcludeFromRevenue] = useState(state.point?.excludeFromRevenue ?? false);
   const [categoryKind, setCategoryKind] = useState<Category['kind']>(state.category?.kind ?? 'expense');
 
@@ -129,13 +130,16 @@ export function CatalogEditor({ state, onClose }: { state: EditorState; onClose:
 
         {state.kind === 'point' ? (
           <>
-            <Field label="Firma">
+            <Field
+              label="Firma"
+              hint="Bo‘sh qoldirsangiz nuqta firmaga bog‘lanmaydi: chiqimi umumiy hisoblanib, sozlamadagi qoidaga ko‘ra firmalar orasida taqsimlanadi"
+            >
               {(id) => (
                 <Select
                   id={id}
                   value={firmId}
                   onChange={setFirmId}
-                  placeholder="Tanlang…"
+                  placeholder="Firmaga bog‘lanmagan"
                   options={app.catalog.firms.map((firm) => ({ value: firm.id, label: firm.name }))}
                 />
               )}

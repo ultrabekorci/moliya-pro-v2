@@ -247,9 +247,12 @@ export const points = pgTable(
     id: id(),
     organizationId: orgId(),
     name: text('name').notNull(),
-    firmId: uuid('firm_id')
-      .notNull()
-      .references(() => firms.id, { onDelete: 'restrict' }),
+    /**
+     * Firma IXTIYORIY. Ba'zi nuqtalar hech qaysi firmaga tegishli emas
+     * (umumiy kassa, direktor xarajati) — ularning chiqimi «umumiy» bo'lib,
+     * sozlamadagi qoidaga ko'ra firmalar orasida taqsimlanadi.
+     */
+    firmId: uuid('firm_id').references(() => firms.id, { onDelete: 'restrict' }),
     active: boolean('active').notNull().default(true),
     excludeFromRevenue: boolean('exclude_from_revenue').notNull().default(false),
     sortOrder: integer('sort_order').notNull().default(0),

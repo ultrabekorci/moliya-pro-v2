@@ -87,7 +87,8 @@ export interface Account {
 export interface Point {
   id: string;
   name: string;
-  firmId: string;
+  /** `null` — firmaga bog'lanmagan: chiqimi umumiy hisoblanadi. */
+  firmId: string | null;
   active: boolean;
   /**
    * `true` bo'lsa bu nuqta tushumi daromad statistikasiga kirmaydi

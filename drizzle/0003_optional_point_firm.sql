@@ -1,0 +1,1 @@
+ALTER TABLE "points" ALTER COLUMN "firm_id" DROP NOT NULL;
