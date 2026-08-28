@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { collectStaff, monthNumber, planSheet } from '../scripts/import-payroll';
-import type { Cell, Sheet } from '../scripts/xlsx';
+import { collectStaff, monthNumber, planSheet } from '../src/server/import/payroll';
+import type { Cell, Sheet } from '../src/server/import/source';
 
 const cell = (value: string | number | null, formula?: string | null, hasFormula?: boolean): Cell => ({
   value,

@@ -50,6 +50,7 @@ import type {
   UserStatus,
 } from '@/shared/types';
 import type { Column } from '@/components/ui';
+import { ImportSection } from './import-section';
 import { ALLOCATION_LABELS, CatalogEditor } from '@/components/catalog-editor';
 import type { CatalogKind, EditorState } from '@/components/catalog-editor';
 import { formatMinor, minorToMajor, parseAmountToMinor } from '@/shared/money';
@@ -59,6 +60,7 @@ import { checkPasswordStrength } from '@/shared/validation';
 type Section =
   | 'general'
   | 'fx'
+  | 'import'
   | 'firms'
   | 'accounts'
   | 'points'
@@ -93,6 +95,7 @@ export default function SettingsPage() {
       items: [
         { id: 'general', label: 'Umumiy', visible: canConfig },
         { id: 'fx', label: 'Valyuta kursi', visible: canConfig },
+        { id: 'import', label: 'Fayldan import', visible: canConfig },
       ],
     },
     {
@@ -167,6 +170,7 @@ export default function SettingsPage() {
       <div className="settings__body">
         {section === 'general' ? <GeneralSection /> : null}
         {section === 'fx' ? <FxSection /> : null}
+        {section === 'import' ? <ImportSection /> : null}
         {section === 'firms' ? <CatalogSection kind="firm" /> : null}
         {section === 'accounts' ? <CatalogSection kind="account" /> : null}
         {section === 'points' ? <CatalogSection kind="point" /> : null}
