@@ -446,7 +446,10 @@ export interface ApiContract {
   'payroll.pay': { params: PayrollPayInput; result: Payroll };
   'payroll.deletePayment': { params: DeleteInput; result: Payroll };
 
-  'import.template': { params: { kind: ImportKind }; result: ImportTemplate };
+  'import.template': {
+    params: { kind: ImportKind; period?: IsoMonth; extraMonths?: number };
+    result: ImportTemplate;
+  };
   'import.preview': { params: ImportFileInput; result: ImportPreview };
   'import.apply': { params: ImportApplyInput; result: ImportResult };
 
