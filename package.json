@@ -1,7 +1,7 @@
 {
   "name": "moliya-pro",
   "version": "3.0.0",
-  "description": "Moliya-Pro \u2014 moliyaviy boshqaruv tizimi (Next.js + PostgreSQL)",
+  "description": "Moliya-Pro — moliyaviy boshqaruv tizimi (Next.js + PostgreSQL)",
   "private": true,
   "license": "MIT",
   "engines": {
