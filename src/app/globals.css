@@ -2828,3 +2828,22 @@ textarea.input {
   margin-bottom: 0;
   font-size: 13.5px;
 }
+
+.import-missing__row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.import-missing__row .checkbox {
+  flex: 1;
+  min-width: 0;
+}
+
+.import-missing__currency {
+  width: 74px;
+  padding: 4px 8px;
+  font-family: ui-monospace, Menlo, monospace;
+  font-size: 12.5px;
+  text-align: center;
+}

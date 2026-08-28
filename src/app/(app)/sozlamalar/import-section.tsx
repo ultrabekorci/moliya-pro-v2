@@ -12,7 +12,7 @@
 
 import { useState } from 'react';
 import { call, errorMessage } from '@/lib/api';
-import { useToast } from '@/components/providers';
+import { useApp, useToast } from '@/components/providers';
 import { Button, Card, Checkbox, EmptyState, Field, Select, Spinner } from '@/components/ui';
 import type { ImportKind, ImportPreview, ImportResult, ReferenceKind } from '@/shared/api';
 
@@ -53,6 +53,7 @@ function download(fileName: string, content: string): void {
 }
 
 export function ImportSection() {
+  const app = useApp();
   const { toast } = useToast();
 
   const [kind, setKind] = useState<ImportKind>('payroll');
@@ -61,6 +62,8 @@ export function ImportSection() {
   const [preview, setPreview] = useState<ImportPreview | null>(null);
   const [chosen, setChosen] = useState<Set<string>>(new Set());
   const [result, setResult] = useState<ImportResult | null>(null);
+  const [firmId, setFirmId] = useState('');
+  const [currencies, setCurrencies] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
 
   const refKey = (item: { kind: string; name: string }): string => `${item.kind}:${item.name}`;
@@ -107,6 +110,8 @@ export function ImportSection() {
         fileName: file.name,
         fileBase64: file.base64,
         year: Number(year) || undefined,
+        firmId: firmId || null,
+        accountCurrency: currencies,
         create: preview.missing.filter((item) => chosen.has(refKey(item))).map((item) => ({
           kind: item.kind,
           name: item.name,
@@ -146,12 +151,16 @@ export function ImportSection() {
                   setFile(null);
                   reset();
                 }}
-                options={[{ value: 'payroll', label: KIND_LABELS.payroll }]}
+                options={[
+                  { value: 'payroll', label: KIND_LABELS.payroll },
+                  { value: 'transactions', label: KIND_LABELS.transactions },
+                ]}
               />
             )}
           </Field>
 
-          <Field label="Qaysi yil" hint="Varaq nomlarida yil bo‘lmaydi">
+          {kind === 'payroll' ? (
+            <Field label="Qaysi yil" hint="Varaq nomlarida yil bo‘lmaydi">
             {(id) => (
               <input
                 id={id}
@@ -161,9 +170,10 @@ export function ImportSection() {
                 max={2100}
                 value={year}
                 onChange={(event) => setYear(event.target.value)}
-              />
-            )}
-          </Field>
+                />
+              )}
+            </Field>
+          ) : null}
         </div>
 
         <Button
@@ -223,21 +233,52 @@ export function ImportSection() {
               </p>
               <div className="import-missing">
                 {preview.missing.map((item) => (
-                  <Checkbox
-                    key={refKey(item)}
-                    label={`${REFERENCE_LABELS[item.kind]}: ${item.name}${item.hint ? ` · ${item.hint}` : ''}`}
-                    checked={chosen.has(refKey(item))}
-                    onChange={(next) =>
-                      setChosen((current) => {
-                        const copy = new Set(current);
-                        if (next) copy.add(refKey(item));
-                        else copy.delete(refKey(item));
-                        return copy;
-                      })
-                    }
-                  />
+                  <div className="import-missing__row" key={refKey(item)}>
+                    <Checkbox
+                      label={`${REFERENCE_LABELS[item.kind]}: ${item.name}${item.count > 1 ? ` · ${item.count} marta` : ''}${item.hint ? ` · ${item.hint}` : ''}`}
+                      checked={chosen.has(refKey(item))}
+                      onChange={(next) =>
+                        setChosen((current) => {
+                          const copy = new Set(current);
+                          if (next) copy.add(refKey(item));
+                          else copy.delete(refKey(item));
+                          return copy;
+                        })
+                      }
+                    />
+                    {/* Hisobning valyutasi fayldan bilinmaydi — chet el
+                        valyutasi bo'lsa shu yerda to'g'rilanadi. */}
+                    {item.kind === 'account' ? (
+                      <input
+                        className="input import-missing__currency"
+                        aria-label={`${item.name} valyutasi`}
+                        value={currencies[item.name] ?? app.baseCurrency}
+                        maxLength={3}
+                        onChange={(event) =>
+                          setCurrencies((current) => ({
+                            ...current,
+                            [item.name]: event.target.value.toUpperCase(),
+                          }))
+                        }
+                      />
+                    ) : null}
+                  </div>
                 ))}
               </div>
+
+              {preview.needsFirm ? (
+                <Field label="Yangi savdo nuqtalari qaysi firmaga" hint="Faylda bu ma’lumot yo‘q">
+                  {(id) => (
+                    <Select
+                      id={id}
+                      value={firmId}
+                      onChange={setFirmId}
+                      placeholder={app.catalog.firms.length === 0 ? 'Avval firma yarating' : 'Tanlang…'}
+                      options={app.catalog.firms.map((firm) => ({ value: firm.id, label: firm.name }))}
+                    />
+                  )}
+                </Field>
+              ) : null}
               <div className="filters">
                 <Button size="small" onClick={() => setChosen(new Set(preview.missing.map(refKey)))}>
                   Hammasini belgilash
