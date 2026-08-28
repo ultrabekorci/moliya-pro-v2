@@ -101,8 +101,7 @@ function paidOf(cell: Cell | undefined, currency: string): number {
 
 export function planSheet(sheet: Sheet, year: number, currency: string): SheetPlan | null {
   const header = findHeader(sheet);
-  const sheetMonth = monthNumber(sheet.name);
-  if (!header || sheetMonth === null) return null;
+  if (!header) return null;
 
   // Ustunlar nomining BOSHLANISHI bo'yicha topiladi: varaqlarda bir xil
   // ustun goh «UMUMIY QARZ», goh «UMUMIY QARZDOR» deb yozilgan.
@@ -120,25 +119,35 @@ export function planSheet(sheet: Sheet, year: number, currency: string): SheetPl
   const remainingColumn = column('QOLGAN');
   if (debtColumn === undefined || totalColumn === undefined) return null;
 
-  const period = periodOf(year, sheetMonth);
   const headerRow = sheet.rows[header.row]!;
+
+  // «UMUMIY QARZ» bilan «JAMI OYLIK» orasidagilar — oy ustunlari.
+  const rawMonths: { index: number; month: number }[] = [];
+  for (let index = debtColumn + 1; index < totalColumn; index += 1) {
+    const month = monthNumber(text(headerRow[index]));
+    if (month !== null) rawMonths.push({ index, month });
+  }
+
+  // Varaq qaysi oyniki: nomidan, bo'lmasa oxirgi oy ustunidan. CSV'da varaq
+  // nomi fayl nomi bo'lib qoladi, shuning uchun ikkinchi yo'l kerak.
+  const sheetMonth = monthNumber(sheet.name) ?? rawMonths[rawMonths.length - 1]?.month ?? null;
+  if (sheetMonth === null) return null;
+
+  const period = periodOf(year, sheetMonth);
 
   // Ism bilan «UMUMIY QARZ» orasidagi hamma narsa — ushlab qolish ustuni.
   const deductionColumns: { index: number; name: string }[] = [];
-  for (let column = nameColumn + 1; column < debtColumn; column += 1) {
-    const label = text(headerRow[column]);
-    if (label !== '') deductionColumns.push({ index: column, name: label });
+  for (let index = nameColumn + 1; index < debtColumn; index += 1) {
+    const label = text(headerRow[index]);
+    if (label !== '') deductionColumns.push({ index, name: label });
   }
 
-  // «UMUMIY QARZ» bilan «JAMI OYLIK» orasidagilar — oy ustunlari.
-  const monthColumns: { index: number; period: string }[] = [];
-  for (let column = debtColumn + 1; column < totalColumn; column += 1) {
-    const month = monthNumber(text(headerRow[column]));
-    if (month === null) continue;
-    // Sarlavhadagi oy varaq oyidan keyin bo'lsa — u o'tgan yilniki
-    // (yanvar varag'idagi «DEKABR» kabi).
-    monthColumns.push({ index: column, period: periodOf(month > sheetMonth ? year - 1 : year, month) });
-  }
+  // Sarlavhadagi oy varaq oyidan keyin bo'lsa — u o'tgan yilniki
+  // (yanvar varag'idagi «DEKABR» kabi).
+  const monthColumns = rawMonths.map((item) => ({
+    index: item.index,
+    period: periodOf(item.month > sheetMonth ? year - 1 : year, item.month),
+  }));
 
   const rows: RowPlan[] = [];
   const mismatches: string[] = [];

@@ -812,7 +812,10 @@ async function handleOrgScoped<M extends ApiMethod>(
     }
 
     case 'import.template':
-      return importer.template((params as ApiParams<'import.template'>).kind) as ApiResult<M>;
+      return (await importer.template(
+        organizationId,
+        params as ApiParams<'import.template'>,
+      )) as ApiResult<M>;
 
     case 'import.preview': {
       const input = params as ApiParams<'import.preview'>;

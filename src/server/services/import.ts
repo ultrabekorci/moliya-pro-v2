@@ -11,7 +11,7 @@
  */
 
 import { randomUUID } from 'node:crypto';
-import { eq } from 'drizzle-orm';
+import { asc, eq } from 'drizzle-orm';
 import { db, transactional } from '@/db';
 import {
   accounts,
@@ -41,7 +41,9 @@ import { readSheets } from '../import/source';
 import { collectStaff, planSheet } from '../import/payroll';
 import { planTransactions } from '../import/transactions';
 import type { SheetPlan } from '../import/payroll';
-import { parseAmountToMinor } from '@/shared/money';
+import { minorToMajor, parseAmountToMinor } from '@/shared/money';
+import { todayIso } from '@/shared/dates';
+import { formatMonth, isIsoMonth, monthOf, shiftMonth } from '@/shared/payroll';
 import { getConfig } from './config';
 import type { Actor } from './audit';
 
@@ -333,38 +335,94 @@ function endOfMonth(period: string): string {
 // ---------------------------------------------------------------------------
 
 /**
- * Bo'sh shablon. Ustun nomlari tahlilchi kutadigan nomlar bilan BIR JOYDAN
- * chiqadi, shuning uchun shablon bilan o'qigich hech qachon ajralib qolmaydi.
+ * Bo'sh shablon.
+ *
+ * Oylik shabloni ILOVADAGI ma'lumotdan yig'iladi: ushlab qolish ustunlari
+ * sozlangan turlardan, satrlar esa faol xodimlardan. Shuning uchun uni
+ * yuklab olishdan oldin Sozlamalar → «Ushlab qolish turlari» va «Xodimlar»
+ * to'ldirilgan bo'lishi kerak — aks holda shablon bo'sh chiqadi.
+ *
+ * Oylar ham qat'iy emas: odatda bitta joriy oy yetadi, lekin o'qituvchiga
+ * eski oy uchun to'lov kelsa, o'sha oy ham ustun bo'lib qo'shiladi.
  */
-export function template(kind: string): ImportTemplate {
-  if (kind === 'payroll') {
-    const columns = [
-      '№',
-      'F.I.SH',
-      'AVANS',
-      'PLASTIK',
-      'BOSHQA',
-      'UMUMIY QARZ',
-      'IYUL',
-      'AVGUST',
-      'JAMI OYLIK',
-      'OLISH KERAK OYLIK',
-      'QOLGAN',
-    ];
-    const example = ['1', 'Familiya Ism', '0', '0', '0', '0', '0', '3000000', '3000000', '3000000', '0'];
+export async function template(
+  organizationId: string,
+  params: { kind: string; period?: string; extraMonths?: number },
+): Promise<ImportTemplate> {
+  if (params.kind !== 'payroll') return transactionsTemplate();
 
-    return {
-      fileName: 'oylik-shablon.csv',
-      content: [columns.join(';'), example.join(';')].join('\r\n'),
-      notes: [
-        'Faylni Excel bilan oching va to‘ldiring. `.xlsx` qilib saqlasangiz ham bo‘ladi.',
-        '«F.I.SH» va «UMUMIY QARZ» orasidagi HAR QANDAY ustun ushlab qolish deb olinadi — nomini o‘zingiz qo‘yasiz.',
-        '«UMUMIY QARZ» va «JAMI OYLIK» orasidagilar oy ustunlari: eski oy uchun kelgan to‘lov ham alohida ustun bo‘ladi.',
-        '«JAMI OYLIK» formula bo‘lsa xodim foizli, qo‘lda yozilgan son bo‘lsa fiksli deb olinadi.',
-        'Har oy uchun alohida varaq oching va varaqni oy nomi bilan atang: Yanvar, Fevral…',
-      ],
-    };
+  const config = await getConfig(organizationId);
+  const period = isIsoMonth(params.period) ? params.period : monthOf(todayIso(process.env.APP_TIMEZONE || 'UTC'));
+  const extra = Math.min(Math.max(Math.trunc(Number(params.extraMonths) || 0), 0), 6);
+
+  const [types, staff] = await Promise.all([
+    db
+      .select()
+      .from(deductionTypes)
+      .where(eq(deductionTypes.organizationId, organizationId))
+      .orderBy(asc(deductionTypes.sortOrder), asc(deductionTypes.name)),
+    db
+      .select()
+      .from(employees)
+      .where(eq(employees.organizationId, organizationId))
+      .orderBy(asc(employees.sortOrder), asc(employees.name)),
+  ]);
+
+  const activeTypes = types.filter((row) => row.active);
+  const activeStaff = staff.filter((row) => row.active);
+
+  // Eng eskisi chapda, joriy oy o'ngda — Excel'dagi tartib shunday.
+  const months: string[] = [];
+  for (let back = extra; back >= 0; back -= 1) months.push(shiftMonth(period, -back));
+
+  const columns = [
+    '№',
+    'F.I.SH',
+    ...activeTypes.map((row) => row.name),
+    'UMUMIY QARZ',
+    ...months.map((item) => formatMonth(item).toUpperCase()),
+    'JAMI OYLIK',
+    'OLISH KERAK OYLIK',
+    'QOLGAN',
+  ];
+
+  const rows = activeStaff.map((person, index) => {
+    const salary = person.kind === 'fixed' ? minorToMajor(person.baseSalaryMinor, config.baseCurrency) : 0;
+    return [
+      String(index + 1),
+      person.name,
+      ...activeTypes.map(() => '0'),
+      '0',
+      // Fiksli stavka joriy oy ustuniga oldindan qo'yiladi, eskilariga nol.
+      ...months.map((_, position) => (position === months.length - 1 ? String(salary) : '0')),
+      String(salary),
+      String(salary),
+      '0',
+    ];
+  });
+
+  const notes = [
+    'Faylni Excel bilan oching va to‘ldiring. `.xlsx` qilib saqlasangiz ham bo‘ladi.',
+    `Ushlab qolish ustunlari — Sozlamalardagi turlaringiz (${activeTypes.length} ta). Yangisi kerak bo‘lsa avval o‘sha yerda qo‘shing yoki shu yerga yangi ustun qo‘shing: nomi bo‘yicha tanib olinadi.`,
+    `Oy ustunlari: ${months.map(formatMonth).join(', ')}. Eski oy uchun to‘lov kelgan bo‘lsa, «Qo‘shimcha oy» ni oshirib qaytadan yuklab oling.`,
+    '«JAMI OYLIK» qo‘lda yozilgan son bo‘lsa xodim fiksli, formula bo‘lsa foizli deb olinadi.',
+    'Bir nechta oyni birdaniga import qilmoqchi bo‘lsangiz, har oyga alohida varaq oching va varaqni oy nomi bilan atang.',
+  ];
+  if (activeTypes.length === 0) {
+    notes.unshift('Diqqat: ushlab qolish turlari sozlanmagan — shablonda o‘sha ustunlar yo‘q.');
   }
+  if (activeStaff.length === 0) {
+    notes.unshift('Diqqat: faol xodim yo‘q — shablonda faqat sarlavha qatori bor.');
+  }
+
+  return {
+    fileName: `oylik-${period}.csv`,
+    content: [columns, ...rows].map((row) => row.join(';')).join('\r\n'),
+    notes,
+  };
+}
+
+function transactionsTemplate(): ImportTemplate {
   const columns = ['Sana', 'Firma', 'Savdo nuqtasi', 'Kategoriya', "To'lov turi", 'Kirim', 'Chiqim', 'Izoh', 'ID'];
   const examples = [
     ['2026-08-01', '', 'Chorsu do‘koni', 'Savdo tushumi', 'Naqd', '1500000', '0', 'kunlik tushum', '1001'],

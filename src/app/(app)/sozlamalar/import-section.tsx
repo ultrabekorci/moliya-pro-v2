@@ -57,7 +57,9 @@ export function ImportSection() {
   const { toast } = useToast();
 
   const [kind, setKind] = useState<ImportKind>('payroll');
-  const [year, setYear] = useState(String(new Date().getFullYear()));
+  const [period, setPeriod] = useState(new Date().toISOString().slice(0, 7));
+  const [extraMonths, setExtraMonths] = useState('0');
+  const [notes, setNotes] = useState<string[]>([]);
   const [file, setFile] = useState<{ name: string; base64: string } | null>(null);
   const [preview, setPreview] = useState<ImportPreview | null>(null);
   const [chosen, setChosen] = useState<Set<string>>(new Set());
@@ -88,7 +90,7 @@ export function ImportSection() {
         kind,
         fileName: picked.name,
         fileBase64: base64,
-        year: Number(year) || undefined,
+        year: Number(period.slice(0, 4)) || undefined,
       });
       setPreview(found);
       // Standart holda hammasi belgilangan — odatda hammasi kerak bo'ladi.
@@ -109,7 +111,7 @@ export function ImportSection() {
         kind,
         fileName: file.name,
         fileBase64: file.base64,
-        year: Number(year) || undefined,
+        year: Number(period.slice(0, 4)) || undefined,
         firmId: firmId || null,
         accountCurrency: currencies,
         create: preview.missing.filter((item) => chosen.has(refKey(item))).map((item) => ({
@@ -160,28 +162,56 @@ export function ImportSection() {
           </Field>
 
           {kind === 'payroll' ? (
-            <Field label="Qaysi yil" hint="Varaq nomlarida yil bo‘lmaydi">
-            {(id) => (
-              <input
-                id={id}
-                className="input"
-                type="number"
-                min={2000}
-                max={2100}
-                value={year}
-                onChange={(event) => setYear(event.target.value)}
-                />
-              )}
-            </Field>
+            <>
+              <Field label="Qaysi oy" hint="Shablon shu oy uchun tayyorlanadi">
+                {(id) => (
+                  <input
+                    id={id}
+                    className="input"
+                    type="month"
+                    value={period}
+                    onChange={(event) => setPeriod(event.target.value)}
+                  />
+                )}
+              </Field>
+
+              <Field label="Qo‘shimcha oy" hint="Eski oy uchun to‘lov kelsa — o‘sha oy ham ustun bo‘ladi">
+                {(id) => (
+                  <Select
+                    id={id}
+                    value={extraMonths}
+                    onChange={setExtraMonths}
+                    options={['0', '1', '2', '3'].map((value) => ({
+                      value,
+                      label: value === '0' ? 'faqat shu oy' : `+${value} oldingi oy`,
+                    }))}
+                  />
+                )}
+              </Field>
+            </>
           ) : null}
         </div>
+
+        {notes.length > 0 ? (
+          <div className="mail-test">
+            <strong>Shablonni to‘ldirish</strong>
+            {notes.map((line) => (
+              <span key={line}>{line}</span>
+            ))}
+          </div>
+        ) : null}
 
         <Button
           onClick={() => {
             void (async () => {
               try {
-                const found = await call('import.template', { kind });
+                const found = await call('import.template', {
+                  kind,
+                  period,
+                  extraMonths: Number(extraMonths),
+                });
                 download(found.fileName, found.content);
+                setNotes(found.notes);
               } catch (error) {
                 toast(errorMessage(error), 'error');
               }
