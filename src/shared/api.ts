@@ -260,10 +260,8 @@ export interface MissingReference {
 export interface ImportPreview {
   kind: ImportKind;
   fileName: string;
-  /** Yangi nuqta yaratish uchun firma tanlash kerakmi. */
-  needsFirm?: boolean;
-  /** Faylda uchragan firma nomlari — tanlovga taklif. */
-  firmNames?: string[];
+  /** Nuqta nomiga qarab taklif qilingan firma: nuqta nomi -> firma `id`. */
+  firmSuggestions?: Record<string, string>;
   /** «12 oy, 43 xodim» kabi qisqa xulosa. */
   summary: { label: string; value: string }[];
   /** Tasdiqlansa yaratiladigan ma'lumotnoma yozuvlari. */
@@ -286,8 +284,12 @@ export interface ImportFileInput {
 export interface ImportApplyInput extends ImportFileInput {
   /** Foydalanuvchi yaratishga rozilik bergan yozuvlar. */
   create: { kind: ReferenceKind; name: string }[];
-  /** Yangi savdo nuqtalari qaysi firmaga biriktiriladi. */
-  firmId?: string | null;
+  /**
+   * Yangi savdo nuqtasi qaysi firmaga: nuqta nomi -> firma `id`.
+   * Berilmagan nuqta FIRMASIZ yaratiladi — bu xato emas, ba'zi nuqtalar
+   * (umumiy kassa, direktor xarajati) hech qaysi firmaga tegishli emas.
+   */
+  pointFirm?: Record<string, string>;
   /** Yangi hisobning valyutasi: nom -> ISO kod. Berilmasa hisobot valyutasi. */
   accountCurrency?: Record<string, string>;
 }

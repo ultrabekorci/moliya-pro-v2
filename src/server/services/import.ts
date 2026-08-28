@@ -506,6 +506,16 @@ async function previewTransactions(organizationId: string, input: ImportFileInpu
     );
   }
 
+  // Nuqta nomining ichida firma nomi turgan bo'lsa (masalan «Smartmiz PODVAL»)
+  // — o'sha firmani taklif qilamiz. Foydalanuvchi baribir tasdiqlaydi.
+  const firmSuggestions: Record<string, string> = {};
+  for (const name of plan.points.keys()) {
+    if (index.point.has(key(name))) continue;
+    const lower = key(name);
+    const match = index.firmRows.find((firm) => lower.includes(key(firm.name)));
+    if (match) firmSuggestions[name] = match.id;
+  }
+
   const kinds = plan.rows.reduce<Record<string, number>>((acc, row) => {
     acc[row.kind] = (acc[row.kind] ?? 0) + 1;
     return acc;
@@ -514,8 +524,7 @@ async function previewTransactions(organizationId: string, input: ImportFileInpu
   return {
     kind: 'transactions',
     fileName: input.fileName,
-    needsFirm: missing.some((item) => item.kind === 'point'),
-    firmNames: plan.firms,
+    firmSuggestions,
     summary: [
       { label: 'Davr', value: plan.range ? `${plan.range.start} — ${plan.range.end}` : '—' },
       { label: 'Yozuvlar', value: `${new Set(plan.rows.map((row) => row.batchKey)).size} ta guruh, ${plan.rows.length} satr` },
@@ -560,12 +569,6 @@ async function applyTransactions(
   }
   if (newFirms > 0) created.push({ label: 'Firma', count: newFirms });
 
-  // Yangi nuqta firmasiz bo'lolmaydi — foydalanuvchi tanlaganini olamiz.
-  const firmForPoints =
-    (input.firmId && index.firmRows.some((row) => row.id === input.firmId) ? input.firmId : null) ??
-    [...index.firm.values()][0]?.id ??
-    null;
-
   // -- Hisoblar --------------------------------------------------------------
   const okAccounts = wanted('account');
   let newAccounts = 0;
@@ -584,15 +587,13 @@ async function applyTransactions(
   // -- Nuqtalar --------------------------------------------------------------
   const okPoints = wanted('point');
   let newPoints = 0;
+  const validFirm = new Set([...index.firm.values()].map((row) => row.id));
   for (const name of plan.points.keys()) {
     if (index.point.has(key(name)) || !okPoints.has(key(name))) continue;
-    if (!firmForPoints) {
-      warnings.push(`«${name}» qo‘shilmadi — avval firma yarating.`);
-      continue;
-    }
-    const row = (
-      await db.insert(points).values({ organizationId, name, firmId: firmForPoints }).returning()
-    )[0];
+    // Firma berilmagan bo'lsa nuqta firmasiz qoladi — chiqimi umumiy bo'ladi.
+    const chosen = input.pointFirm?.[name];
+    const firmId = chosen && validFirm.has(chosen) ? chosen : null;
+    const row = (await db.insert(points).values({ organizationId, name, firmId }).returning())[0];
     if (row) {
       index.point.set(key(row.name), row);
       newPoints += 1;

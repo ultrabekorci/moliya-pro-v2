@@ -64,7 +64,7 @@ export function ImportSection() {
   const [preview, setPreview] = useState<ImportPreview | null>(null);
   const [chosen, setChosen] = useState<Set<string>>(new Set());
   const [result, setResult] = useState<ImportResult | null>(null);
-  const [firmId, setFirmId] = useState('');
+  const [pointFirm, setPointFirm] = useState<Record<string, string>>({});
   const [currencies, setCurrencies] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
 
@@ -74,6 +74,7 @@ export function ImportSection() {
     setPreview(null);
     setResult(null);
     setChosen(new Set());
+    setPointFirm({});
   };
 
   const pick = async (picked: File | null): Promise<void> => {
@@ -112,7 +113,12 @@ export function ImportSection() {
         fileName: file.name,
         fileBase64: file.base64,
         year: Number(period.slice(0, 4)) || undefined,
-        firmId: firmId || null,
+        pointFirm: {
+          // Taklif qilingani ham yuboriladi — foydalanuvchi tegmagan bo'lsa
+          // ekranda ko'rgani bilan yozilgani bir xil bo'lishi kerak.
+          ...(preview.firmSuggestions ?? {}),
+          ...pointFirm,
+        },
         accountCurrency: currencies,
         create: preview.missing.filter((item) => chosen.has(refKey(item))).map((item) => ({
           kind: item.kind,
@@ -292,23 +298,31 @@ export function ImportSection() {
                         }
                       />
                     ) : null}
+
+                    {/* Nuqtaning firmasi — nomiga qarab taklif qilinadi, lekin
+                        bo'sh qoldirish ham to'g'ri: ba'zi nuqtalar hech qaysi
+                        firmaga tegishli emas. */}
+                    {item.kind === 'point' ? (
+                      <select
+                        className="input import-missing__firm"
+                        aria-label={`${item.name} firmasi`}
+                        value={pointFirm[item.name] ?? preview.firmSuggestions?.[item.name] ?? ''}
+                        onChange={(event) =>
+                          setPointFirm((current) => ({ ...current, [item.name]: event.target.value }))
+                        }
+                      >
+                        <option value="">firmasiz</option>
+                        {app.catalog.firms.map((firm) => (
+                          <option key={firm.id} value={firm.id}>
+                            {firm.name}
+                          </option>
+                        ))}
+                      </select>
+                    ) : null}
                   </div>
                 ))}
               </div>
 
-              {preview.needsFirm ? (
-                <Field label="Yangi savdo nuqtalari qaysi firmaga" hint="Faylda bu ma’lumot yo‘q">
-                  {(id) => (
-                    <Select
-                      id={id}
-                      value={firmId}
-                      onChange={setFirmId}
-                      placeholder={app.catalog.firms.length === 0 ? 'Avval firma yarating' : 'Tanlang…'}
-                      options={app.catalog.firms.map((firm) => ({ value: firm.id, label: firm.name }))}
-                    />
-                  )}
-                </Field>
-              ) : null}
               <div className="filters">
                 <Button size="small" onClick={() => setChosen(new Set(preview.missing.map(refKey)))}>
                   Hammasini belgilash

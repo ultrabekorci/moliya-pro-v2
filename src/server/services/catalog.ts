@@ -14,14 +14,7 @@ import { AppError, validationError } from '@/shared/api';
 import type { AccountInput, CategoryInput, FirmInput, PointInput } from '@/shared/api';
 import type { Account, Catalog, Category, ExpenseAllocation, Firm, Point } from '@/shared/types';
 import { CATEGORY_KINDS, EXPENSE_ALLOCATIONS } from '@/shared/types';
-import {
-  LIMITS,
-  requireBoolean,
-  requireCurrency,
-  requireEnum,
-  requireId,
-  requireString,
-} from '@/shared/validation';
+import { LIMITS, optionalId, requireBoolean, requireCurrency, requireEnum, requireId, requireString } from '@/shared/validation';
 
 // ---------------------------------------------------------------------------
 // O'qish
@@ -297,15 +290,17 @@ export async function deleteAccount(organizationId: string, id: string): Promise
 
 export async function savePoint(organizationId: string, input: PointInput): Promise<{ id: string }> {
   const name = requireString(input.name, 'nom', { min: LIMITS.nameMin, max: LIMITS.nameMax });
-  const firmId = requireId(input.firmId, 'firma');
+  const firmId = optionalId(input.firmId, 'firma');
   const id = input.id ? requireId(input.id, 'id') : null;
 
-  const firm = await db
-    .select({ id: firms.id })
-    .from(firms)
-    .where(and(eq(firms.id, firmId), eq(firms.organizationId, organizationId)))
-    .limit(1);
-  if (firm.length === 0) throw validationError('Bunday firma yo‘q', 'firmId');
+  if (firmId) {
+    const firm = await db
+      .select({ id: firms.id })
+      .from(firms)
+      .where(and(eq(firms.id, firmId), eq(firms.organizationId, organizationId)))
+      .limit(1);
+    if (firm.length === 0) throw validationError('Bunday firma yo‘q', 'firmId');
+  }
 
   await assertNameFree(points, organizationId, name, id, 'savdo nuqtasi');
 

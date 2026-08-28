@@ -102,10 +102,16 @@ users ──< identities            (google, telegram)
 | `id` | uuid | |
 | `organization_id` | uuid | |
 | `name` | text | Takrorlanmas |
-| `firm_id` | uuid → `firms` | `ON DELETE RESTRICT` |
+| `firm_id` | uuid → `firms` \| null | `null` — firmaga bog'lanmagan nuqta |
 | `active` | boolean | |
 | `exclude_from_revenue` | boolean | `true` — tushumi daromad statistikasiga kirmaydi |
 | `sort_order` | int | |
+
+> Firma IXTIYORIY. Ba'zi nuqtalar hech qaysi firmaga tegishli emas (umumiy
+> kassa, direktor xarajati). Bunday nuqtaning chiqimi «umumiy» hisoblanadi va
+> `sharedExpenseAllocation` qoidasiga ko'ra firmalar orasida taqsimlanadi.
+> Buni `excludeFromRevenue` bilan aralashtirmaslik kerak: birinchisi «kimniki»,
+> ikkinchisi «daromadga kiradimi» degan boshqa-boshqa savollar.
 
 ## `categories`
 
