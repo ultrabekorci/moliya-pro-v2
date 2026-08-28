@@ -35,7 +35,7 @@ import {
   setActiveOrganization,
 } from './session';
 import type { SessionState } from './session';
-import { emailEnabled } from './auth/mailer';
+import { emailEnabled, sendEmail } from './auth/mailer';
 import { googleEnabled, telegramBotUsername, telegramEnabled } from './auth/oauth';
 import * as accounts from './services/accounts';
 import * as audit from './services/audit';
@@ -118,6 +118,7 @@ const GUARDS: Record<ApiMethod, Guard> = {
 
   'fx.rate': ORG,
   'fx.setManual': perm('config', 'edit'),
+  'mail.test': perm('config', 'edit'),
 
   'payroll.employees': perm('payroll', 'view'),
   'payroll.saveEmployee': perm('payroll', 'edit'),
@@ -750,6 +751,46 @@ async function handleOrgScoped<M extends ApiMethod>(
       const updated = await payroll.deletePayment(organizationId, input.id, actor);
       await audit.record(actor, 'payroll.deletePayment', 'payrollPayment', String(input.id), null);
       return updated as ApiResult<M>;
+    }
+
+    case 'mail.test': {
+      const input = params as ApiParams<'mail.test'>;
+      const to = String(input.to ?? ctx.user.email ?? '').trim();
+      const from = process.env.EMAIL_FROM?.trim();
+
+      if (!emailEnabled()) {
+        return {
+          configured: false,
+          ok: false,
+          error: "RESEND_API_KEY yoki EMAIL_FROM o'rnatilmagan. Vercel'ga qo'shgandan keyin qayta deploy qilish shart.",
+        } as ApiResult<M>;
+      }
+      if (to === '') {
+        return {
+          configured: true,
+          ok: false,
+          error: "Qaysi manzilga yuborishni ko'rsating — hisobingizda email yo'q",
+          ...(from ? { from } : {}),
+        } as ApiResult<M>;
+      }
+
+      const result = await sendEmail({
+        to,
+        subject: 'Moliya-Pro — sinov xati',
+        heading: 'Email sozlamasi ishlayapti',
+        body: "Bu sinov xati. Uni olgan bo'lsangiz, parol tiklash va taklif xatlari ham yetib boradi.",
+        footer: 'Sinov xati Sozlamalar bo‘limidan yuborilgan.',
+      });
+
+      await audit.record(actor, 'mail.test', 'config', to, { ok: result.ok });
+      return {
+        configured: true,
+        ok: result.ok,
+        to,
+        ...(from ? { from } : {}),
+        ...(result.status === undefined ? {} : { status: result.status }),
+        ...(result.error === undefined ? {} : { error: result.error }),
+      } as ApiResult<M>;
     }
 
     case 'audit.list': {

@@ -53,6 +53,7 @@ import type { Column } from '@/components/ui';
 import { ALLOCATION_LABELS, CatalogEditor } from '@/components/catalog-editor';
 import type { CatalogKind, EditorState } from '@/components/catalog-editor';
 import { formatMinor, minorToMajor, parseAmountToMinor } from '@/shared/money';
+import type { MailTestResult } from '@/shared/api';
 import { checkPasswordStrength } from '@/shared/validation';
 
 type Section =
@@ -1441,6 +1442,80 @@ function GeneralSection() {
   );
 }
 
+/**
+ * Email sozlamasini tekshirish.
+ *
+ * Resend'ning xatosi shu yergacha yetkaziladi: «domen tasdiqlanmagan» yoki
+ * «kalit noto'g'ri» kabi sabablar aks holda faqat server jurnalida qolib
+ * ketadi va xat nega kelmayotgani umuman bilinmaydi.
+ */
+function MailCard() {
+  const app = useApp();
+  const { toast } = useToast();
+  const [to, setTo] = useState(app.user.email ?? '');
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<MailTestResult | null>(null);
+
+  const send = async (): Promise<void> => {
+    setBusy(true);
+    setResult(null);
+    try {
+      setResult(await call('mail.test', { to: to.trim() }));
+    } catch (error) {
+      toast(errorMessage(error), 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Card title="Email (Resend)">
+      <p className="settings__section-about">
+        Parolni tiklash, email tasdiqlash va taklif xatlari shu orqali ketadi. Sinov xati yuborib, sozlama
+        ishlayotganini tekshiring.
+      </p>
+
+      <div className="form form--grid">
+        <Field label="Qaysi manzilga" hint="Odatda o‘zingizniki">
+          {(id) => (
+            <input
+              id={id}
+              className="input"
+              type="email"
+              value={to}
+              onChange={(event) => setTo(event.target.value)}
+            />
+          )}
+        </Field>
+      </div>
+
+      <Button variant="primary" busy={busy} onClick={() => void send()}>
+        Sinov xatini yuborish
+      </Button>
+
+      {result ? (
+        <div className={`mail-test${result.ok ? ' mail-test--ok' : ' mail-test--fail'}`}>
+          <strong>
+            {result.ok
+              ? `Yuborildi → ${result.to}`
+              : result.configured
+                ? 'Yuborilmadi'
+                : 'Email sozlanmagan'}
+          </strong>
+          {result.from ? (
+            <span>
+              Jo‘natuvchi: <code>{result.from}</code>
+            </span>
+          ) : null}
+          {result.status ? <span>Resend javobi: {result.status}</span> : null}
+          {result.error ? <span>{result.error}</span> : null}
+          {result.ok ? <span>Xat kelmasa «Spam» papkasini ham qarang.</span> : null}
+        </div>
+      ) : null}
+    </Card>
+  );
+}
+
 function FxSection() {
   const app = useApp();
   const canEdit = app.allowed('config', 'edit');
@@ -1540,6 +1615,8 @@ function FxSection() {
 
       {result ? <p className="field__hint">{result}</p> : null}
       </Card>
+
+      <MailCard />
     </>
   );
 }

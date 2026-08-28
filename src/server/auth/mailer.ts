@@ -63,29 +63,65 @@ ${action}
 </div></body></html>`;
 }
 
+export interface SendResult {
+  ok: boolean;
+  /** Resend qaytargan HTTP holati — tashxis uchun. */
+  status?: number;
+  /** Xatoning o'qiladigan sababi. Sozlamalardagi sinov shuni ko'rsatadi. */
+  error?: string;
+}
+
+/** Resend javobidan tushunarli sabab ajratadi. */
+function explain(status: number, body: string): string {
+  let message = body;
+  try {
+    const parsed: unknown = JSON.parse(body);
+    if (parsed && typeof parsed === 'object' && 'message' in parsed) {
+      message = String((parsed as { message: unknown }).message);
+    }
+  } catch {
+    // Javob JSON bo'lmasa matnning o'zi qoladi.
+  }
+
+  if (status === 401 || status === 403) {
+    if (/domain/i.test(message)) {
+      return `${message} — EMAIL_FROM domeni Resend'da tasdiqlanmagan. resend.com/domains da domenni qo'shing yoki sinov uchun onboarding@resend.dev dan yuboring.`;
+    }
+    return `${message} — RESEND_API_KEY noto'g'ri yoki bekor qilingan.`;
+  }
+  if (status === 422) {
+    return `${message} — EMAIL_FROM formati noto'g'ri. «Nomi <pochta@domen.uz>» yoki «pochta@domen.uz» bo'lsin.`;
+  }
+  return message || `Resend ${status} qaytardi`;
+}
+
 /**
- * Xat yuboradi. Xatolik ilovani to'xtatmaydi — chaqiruvchi uchun `false`
- * qaytadi, foydalanuvchiga esa umumiy xabar ko'rsatiladi.
+ * Xat yuboradi. Xatolik ilovani to'xtatmaydi.
+ *
+ * Sabab ATAYLAB qaytariladi: eng ko'p uchraydigan nosozliklar (domen
+ * tasdiqlanmagan, kalit noto'g'ri, `from` boshqa domenda) faqat Resend
+ * javobida ko'rinadi — ularni server jurnalidan qidirib o'tirmaslik kerak.
  */
-export async function sendEmail(options: SendOptions): Promise<boolean> {
+export async function sendEmail(options: SendOptions): Promise<SendResult> {
   if (!emailEnabled()) {
     console.warn(
-      `[email o‘chirilgan] ${options.to} → ${options.subject}` +
+      `[email o'chirilgan] ${options.to} -> ${options.subject}` +
         (options.actionUrl ? `\n  havola: ${options.actionUrl}` : ''),
     );
-    return false;
+    return { ok: false, error: "RESEND_API_KEY yoki EMAIL_FROM o'rnatilmagan" };
   }
 
   try {
     const response = await fetch('https://api.resend.com/emails', {
       method: 'POST',
       headers: {
-        authorization: `Bearer ${process.env.RESEND_API_KEY}`,
+        authorization: `Bearer ${String(process.env.RESEND_API_KEY).trim()}`,
         'content-type': 'application/json',
       },
       body: JSON.stringify({
-        from: process.env.EMAIL_FROM,
-        to: [options.to],
+        // Ortiqcha bo'shliq qo'shilib qolsa Resend manzilni tanimaydi.
+        from: String(process.env.EMAIL_FROM).trim(),
+        to: [options.to.trim()],
         subject: options.subject,
         html: render(options),
       }),
@@ -93,13 +129,15 @@ export async function sendEmail(options: SendOptions): Promise<boolean> {
     });
 
     if (!response.ok) {
-      console.error('Email yuborilmadi:', response.status, await response.text().catch(() => ''));
-      return false;
+      const body = await response.text().catch(() => '');
+      console.error('Email yuborilmadi:', response.status, body);
+      return { ok: false, status: response.status, error: explain(response.status, body) };
     }
-    return true;
+    return { ok: true, status: response.status };
   } catch (error) {
-    console.error('Email yuborilmadi:', error instanceof Error ? error.message : error);
-    return false;
+    const message = error instanceof Error ? error.message : String(error);
+    console.error('Email yuborilmadi:', message);
+    return { ok: false, error: message };
   }
 }
 
@@ -109,7 +147,7 @@ export async function sendEmail(options: SendOptions): Promise<boolean> {
 
 export async function sendVerificationEmail(to: string, token: string): Promise<boolean> {
   const url = `${await appUrl()}/tasdiqlash?token=${encodeURIComponent(token)}`;
-  return sendEmail({
+  const result = await sendEmail({
     to,
     subject: 'Email manzilingizni tasdiqlang',
     heading: 'Email manzilingizni tasdiqlang',
@@ -117,11 +155,12 @@ export async function sendVerificationEmail(to: string, token: string): Promise<
     actionLabel: 'Tasdiqlash',
     actionUrl: url,
   });
+  return result.ok;
 }
 
 export async function sendPasswordResetEmail(to: string, token: string): Promise<boolean> {
   const url = `${await appUrl()}/parolni-tiklash?token=${encodeURIComponent(token)}`;
-  return sendEmail({
+  const result = await sendEmail({
     to,
     subject: 'Parolni tiklash',
     heading: 'Parolni tiklash',
@@ -130,6 +169,7 @@ export async function sendPasswordResetEmail(to: string, token: string): Promise
     actionUrl: url,
     footer: 'Agar parolni tiklashni so‘ramagan bo‘lsangiz, bu xatni e’tiborsiz qoldiring — parolingiz o‘zgarmaydi.',
   });
+  return result.ok;
 }
 
 export async function sendInviteEmail(
@@ -139,7 +179,7 @@ export async function sendInviteEmail(
   invitedBy: string,
 ): Promise<boolean> {
   const url = `${await appUrl()}/taklif?token=${encodeURIComponent(token)}`;
-  return sendEmail({
+  const result = await sendEmail({
     to,
     subject: `«${organizationName}» tashkilotiga taklif`,
     heading: `Sizni «${organizationName}» tashkilotiga taklif qilishdi`,
@@ -148,4 +188,5 @@ export async function sendInviteEmail(
     actionUrl: url,
     footer: 'Taklif 7 kun amal qiladi.',
   });
+  return result.ok;
 }
