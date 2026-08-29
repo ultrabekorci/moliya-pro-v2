@@ -69,8 +69,16 @@ function score(name: string): number {
   let points = 0;
   // `flash` — matn uchun yetarli, arzon va tez.
   if (name.includes('flash')) points += 1000;
-  // `lite` arzonroq, lekin sifati pastroq — faqat boshqa iloj bo'lmasa.
-  if (name.includes('lite')) points -= 200;
+  /*
+   * `lite` AFZAL, garchi u kichikroq model bo'lsa ham.
+   *
+   * Sababi bepul tarifdagi kvota farqi: kuzatilgan chegaralar bo'yicha
+   * Flash Lite kuniga 500 so'rov va daqiqada 15 tani beradi, oddiy Flash esa
+   * atigi 20 va 5 tani. Bizning vazifamiz — tayyor hisoblangan JSON'ni besh
+   * jumlaga aylantirish; bunda model kuchi ahamiyatsiz, kvota esa hal
+   * qiluvchi. Sifat kerak bo'lsa GEMINI_MODEL bilan aniq nom beriladi.
+   */
+  if (name.includes('lite')) points += 150;
   if (name.includes('thinking')) points -= 400;
   // Versiya raqami: 2.5 > 2.0 > 1.5. Nomni harf bo'yicha saralab bo'lmaydi —
   // «omni» «2.5» dan keyin turadi va noto'g'ri model tanlanadi.
@@ -113,6 +121,14 @@ async function candidates(key: string, refresh = false): Promise<string[]> {
  */
 function noFreeQuota(reason: string): boolean {
   return /limit:\s*0/i.test(reason);
+}
+
+/**
+ * Model vaqtincha band («high demand»). Bu ham kutishga emas, keyingi
+ * modelga o'tishga sabab: zanjirimizda bir nechta nomzod bor.
+ */
+function overloaded(status: number, reason: string): boolean {
+  return status === 503 || status === 500 || /high demand|overloaded/i.test(reason);
 }
 
 /** Eng kattalari — modelga butun ro'yxatni berishning hojati yo'q. */
@@ -247,11 +263,11 @@ export async function summarize(organizationId: string, query: ReportQuery): Pro
     );
   }
 
-  // Uchtadan ortiq urinmaymiz: har bir urinish kvotadan yeydi.
+  // To'rttadan ortiq urinmaymiz: har bir urinish kvotadan yeydi.
   const tried: string[] = [];
   let last: { status: number; reason: string } | null = null;
 
-  for (const model of names.slice(0, 3)) {
+  for (const model of names.slice(0, 4)) {
     tried.push(model);
     const attempt = await generate(key, model, prompt);
 
@@ -263,8 +279,12 @@ export async function summarize(organizationId: string, query: ReportQuery): Pro
 
     last = { status: attempt.status, reason: attempt.reason };
 
-    // Nom yo'q yoki bepul kvotasi nol — kutish foyda bermaydi, keyingisiga.
-    if (attempt.status === 404 || (attempt.status === 429 && noFreeQuota(attempt.reason))) {
+    // Nom yo'q, bepul kvotasi nol yoki model band — kutish foyda bermaydi.
+    if (
+      attempt.status === 404 ||
+      (attempt.status === 429 && noFreeQuota(attempt.reason)) ||
+      overloaded(attempt.status, attempt.reason)
+    ) {
       if (discovered === model) discovered = null;
       continue;
     }
@@ -296,6 +316,12 @@ export async function summarize(organizationId: string, query: ReportQuery): Pro
   }
   if (last?.status === 400 || last?.status === 403) {
     throw new AppError('VALIDATION', `Google «${list}» ni rad etdi: ${reason}`);
+  }
+  if (last && overloaded(last.status, reason)) {
+    throw new AppError(
+      'VALIDATION',
+      `Sinab ko‘rilgan modellar (${list}) hozir band. Bu vaqtinchalik — birozdan keyin urinib ko‘ring.`,
+    );
   }
   throw new AppError('INTERNAL', `Google xatosi (${list}): ${reason}`);
 }
