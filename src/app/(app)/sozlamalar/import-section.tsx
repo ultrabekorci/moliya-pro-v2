@@ -6,8 +6,8 @@
  * Oqim ataylab ikki bosqichli: fayl tanlanganda hech narsa yozilmaydi, avval
  * nima bo'lishi ko'rsatiladi. Ilovada yo'q nomlar (xodim, ushlab qolish turi)
  * alohida ro'yxatda chiqadi va foydalanuvchi qaysilarini qo'shishni o'zi
- * belgilaydi — aks holda fayldagi kichik xato jimgina yangi yozuv yaratib
- * yuborardi.
+ * belgilaydi — aks holda fayldagi kichik xato jimgina yangi xodim yoki
+ * yangi kategoriya yaratib yuborardi.
  */
 
 import { useState } from 'react';
@@ -273,10 +273,10 @@ export function ImportSection() {
           {preview.missing.length > 0 ? (
             <>
               <p className="settings__section-about">
-                Faylda bor, ilovada yo‘q. Har biri uchun uch yo‘l bor: belgilansa yangi yozuv
+                Faylda bor, ilovada yo‘q. Har biri uchun uch yo‘l bor: belgilansa yangisi
                 qo‘shiladi, belgilanmasa o‘sha satrlar o‘tkazib yuboriladi, o‘ngdagi ro‘yxatdan esa{' '}
-                <strong>mavjud yozuvga bog‘lash</strong> mumkin. Bitta narsa ikki xil yozilgan bo‘lsa
-                («Perechislenie» va «Perechisleniya») shu uchinchi yo‘l kerak — ikkita yozuv o‘rniga
+                <strong>mavjudiga bog‘lash</strong> mumkin. Bitta narsa ikki xil yozilgan bo‘lsa
+                («Perechislenie» va «Perechisleniya») shu uchinchi yo‘l kerak — ikkitasi o‘rniga
                 bittasi qoladi.
               </p>
               <div className="import-missing">
@@ -295,7 +295,7 @@ export function ImportSection() {
                     <div className="import-missing__row" key={id}>
                       <Checkbox
                         label={`${REFERENCE_LABELS[item.kind]}: ${item.name}${details.length > 0 ? ` · ${details.join(' · ')}` : ''}`}
-                        // Bog'langan qatorga yangi yozuv kerak emas.
+                        // Bog'langan qatorga yangisi kerak emas.
                         checked={linked === '' && chosen.has(id)}
                         disabled={linked !== ''}
                         onChange={(next) =>
@@ -368,7 +368,7 @@ export function ImportSection() {
                         </select>
                       ) : null}
 
-                      {/* Uchinchi yo'l: yangisini yaratmay, ilovadagi yozuvga
+                      {/* Uchinchi yo'l: yangisini yaratmay, ilovadagi mavjudiga
                           bog'lash. O'xshashlari tepada, qolgani pastda. */}
                       {pool.length > 0 || alike.length > 0 ? (
                         <select
@@ -379,7 +379,7 @@ export function ImportSection() {
                             setMapTo((current) => ({ ...current, [id]: event.target.value }))
                           }
                         >
-                          <option value="">yangi yozuv</option>
+                          <option value="">yangi {REFERENCE_LABELS[item.kind].toLowerCase()}</option>
                           {alike.length > 0 ? (
                             <optgroup label="O‘xshashlari">
                               {alike.map((row) => (
@@ -417,7 +417,7 @@ export function ImportSection() {
               </div>
             </>
           ) : (
-            <p className="settings__section-about">Yangi ma’lumotnoma yozuvi yo‘q — hammasi allaqachon bor.</p>
+            <p className="settings__section-about">Hammasi allaqachon bor — qo‘shiladigan yangi nom yo‘q.</p>
           )}
 
           {preview.warnings.length > 0 ? (
