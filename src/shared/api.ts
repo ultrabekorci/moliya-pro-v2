@@ -247,6 +247,19 @@ export const REFERENCE_KINDS = [
 ] as const;
 export type ReferenceKind = (typeof REFERENCE_KINDS)[number];
 
+/** `mapTo` kaliti: nom turli ma'lumotnomalarda takrorlanishi mumkin. */
+export function referenceKey(kind: ReferenceKind, name: string): string {
+  return `${kind}:${name}`;
+}
+
+/**
+ * `mapTo` qiymati shu prefiks bilan boshlansa — u ilovadagi yozuvning `id` si
+ * emas, SHU FAYLDAGI boshqa nom. Bir faylning o'zida bitta narsa ikki xil
+ * yozilgan bo'lishi odatiy hol («Perechislenie» va «Perechisleniya»); shunda
+ * ikkitasi emas, bitta yozuv ochiladi va satrlar birga tushadi.
+ */
+export const FILE_REFERENCE_PREFIX = 'file:';
+
 /** Faylda uchragan, lekin ilovada hali yo'q ma'lumotnoma yozuvi. */
 export interface MissingReference {
   kind: ReferenceKind;
@@ -255,6 +268,13 @@ export interface MissingReference {
   count: number;
   /** Qo'shimcha tafsilot: xodim turi, nuqtaning firmasi va h.k. */
   hint?: string;
+  /**
+   * Shu nomga o'xshaydigan yozuvlar, eng yaqini birinchi: ilovadagi yozuv
+   * yoki `FILE_REFERENCE_PREFIX` bilan — shu fayldagi boshqa nom.
+   * Bu faqat taklif, oldindan tanlab qo'yilmaydi: noto'g'ri birlashtirishni
+   * keyin sezmay qolish mumkin.
+   */
+  suggestions?: { id: string; name: string }[];
 }
 
 export interface ImportPreview {
@@ -262,6 +282,12 @@ export interface ImportPreview {
   fileName: string;
   /** Nuqta nomiga qarab taklif qilingan firma: nuqta nomi -> firma `id`. */
   firmSuggestions?: Record<string, string>;
+  /**
+   * «Mavjudiga bog'lash» ro'yxati: turi -> ilovadagi yozuvlar. Faqat
+   * yetishmayotgan turlar uchun to'ldiriladi — hisoblar yuztadan oshishi
+   * mumkin, ularni bekorga jo'natishning hojati yo'q.
+   */
+  options?: Partial<Record<ReferenceKind, { id: string; name: string }[]>>;
   /** «12 oy, 43 xodim» kabi qisqa xulosa. */
   summary: { label: string; value: string }[];
   /** Tasdiqlansa yaratiladigan ma'lumotnoma yozuvlari. */
@@ -284,6 +310,12 @@ export interface ImportFileInput {
 export interface ImportApplyInput extends ImportFileInput {
   /** Foydalanuvchi yaratishga rozilik bergan yozuvlar. */
   create: { kind: ReferenceKind; name: string }[];
+  /**
+   * «Mavjudiga bog'lash»: `referenceKey(turi, nom)` -> mavjud yozuv `id`.
+   * Fayldagi nom o'sha yozuvning taxallusiga aylanadi, ya'ni satrlari
+   * mavjud yozuvga tushadi va yangisi YARATILMAYDI — `create` da tursa ham.
+   */
+  mapTo?: Record<string, string>;
   /**
    * Yangi savdo nuqtasi qaysi firmaga: nuqta nomi -> firma `id`.
    * Berilmagan nuqta FIRMASIZ yaratiladi — bu xato emas, ba'zi nuqtalar

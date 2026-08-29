@@ -14,6 +14,7 @@ import { useState } from 'react';
 import { call, errorMessage } from '@/lib/api';
 import { useApp, useToast } from '@/components/providers';
 import { Button, Card, Checkbox, EmptyState, Field, Select, Spinner } from '@/components/ui';
+import { referenceKey } from '@/shared/api';
 import type { ImportKind, ImportPreview, ImportResult, ReferenceKind } from '@/shared/api';
 
 const KIND_LABELS: Record<ImportKind, string> = {
@@ -66,15 +67,20 @@ export function ImportSection() {
   const [result, setResult] = useState<ImportResult | null>(null);
   const [pointFirm, setPointFirm] = useState<Record<string, string>>({});
   const [currencies, setCurrencies] = useState<Record<string, string>>({});
+  const [mapTo, setMapTo] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
 
-  const refKey = (item: { kind: string; name: string }): string => `${item.kind}:${item.name}`;
+  const refKey = (item: { kind: ReferenceKind; name: string }): string => referenceKey(item.kind, item.name);
+
+  /** Shu tur uchun ilovada bor yozuvlar — «mavjudiga bog'lash» ro'yxati. */
+  const optionsFor = (kind: ReferenceKind): { id: string; name: string }[] => preview?.options?.[kind] ?? [];
 
   const reset = (): void => {
     setPreview(null);
     setResult(null);
     setChosen(new Set());
     setPointFirm({});
+    setMapTo({});
   };
 
   const pick = async (picked: File | null): Promise<void> => {
@@ -120,10 +126,12 @@ export function ImportSection() {
           ...pointFirm,
         },
         accountCurrency: currencies,
-        create: preview.missing.filter((item) => chosen.has(refKey(item))).map((item) => ({
-          kind: item.kind,
-          name: item.name,
-        })),
+        mapTo: Object.fromEntries(Object.entries(mapTo).filter(([, id]) => id !== '')),
+        // Mavjudiga bog'langani yaratilmaydi — server ham shunday qiladi,
+        // lekin ro'yxatni shu yerda tozalash natijadagi sanoqni to'g'ri saqlaydi.
+        create: preview.missing
+          .filter((item) => chosen.has(refKey(item)) && !mapTo[refKey(item)])
+          .map((item) => ({ kind: item.kind, name: item.name })),
       });
       setResult(applied);
       setPreview(null);
@@ -264,63 +272,115 @@ export function ImportSection() {
           {preview.missing.length > 0 ? (
             <>
               <p className="settings__section-about">
-                Faylda bor, ilovada yo‘q. Belgilanganlari qo‘shiladi; belgilanmagan xodimning satrlari
-                o‘tkazib yuboriladi.
+                Faylda bor, ilovada yo‘q. Har biri uchun uch yo‘l bor: belgilansa yangi yozuv
+                qo‘shiladi, belgilanmasa o‘sha satrlar o‘tkazib yuboriladi, o‘ngdagi ro‘yxatdan esa{' '}
+                <strong>mavjud yozuvga bog‘lash</strong> mumkin. Bitta narsa ikki xil yozilgan bo‘lsa
+                («Perechislenie» va «Perechisleniya») shu uchinchi yo‘l kerak — ikkita yozuv o‘rniga
+                bittasi qoladi.
               </p>
               <div className="import-missing">
-                {preview.missing.map((item) => (
-                  <div className="import-missing__row" key={refKey(item)}>
-                    <Checkbox
-                      label={`${REFERENCE_LABELS[item.kind]}: ${item.name}${item.count > 1 ? ` · ${item.count} marta` : ''}${item.hint ? ` · ${item.hint}` : ''}`}
-                      checked={chosen.has(refKey(item))}
-                      onChange={(next) =>
-                        setChosen((current) => {
-                          const copy = new Set(current);
-                          if (next) copy.add(refKey(item));
-                          else copy.delete(refKey(item));
-                          return copy;
-                        })
-                      }
-                    />
-                    {/* Hisobning valyutasi fayldan bilinmaydi — chet el
-                        valyutasi bo'lsa shu yerda to'g'rilanadi. */}
-                    {item.kind === 'account' ? (
-                      <input
-                        className="input import-missing__currency"
-                        aria-label={`${item.name} valyutasi`}
-                        value={currencies[item.name] ?? app.baseCurrency}
-                        maxLength={3}
-                        onChange={(event) =>
-                          setCurrencies((current) => ({
-                            ...current,
-                            [item.name]: event.target.value.toUpperCase(),
-                          }))
+                {preview.missing.map((item) => {
+                  const id = refKey(item);
+                  const linked = mapTo[id] ?? '';
+                  const pool = optionsFor(item.kind);
+                  const alike = item.suggestions ?? [];
+                  const details = [
+                    item.count > 1 ? `${item.count} marta` : '',
+                    item.hint ?? '',
+                    alike[0] ? `o‘xshashi: ${alike[0].name}` : '',
+                  ].filter((part) => part !== '');
+
+                  return (
+                    <div className="import-missing__row" key={id}>
+                      <Checkbox
+                        label={`${REFERENCE_LABELS[item.kind]}: ${item.name}${details.length > 0 ? ` · ${details.join(' · ')}` : ''}`}
+                        // Bog'langan qatorga yangi yozuv kerak emas.
+                        checked={linked === '' && chosen.has(id)}
+                        disabled={linked !== ''}
+                        onChange={(next) =>
+                          setChosen((current) => {
+                            const copy = new Set(current);
+                            if (next) copy.add(id);
+                            else copy.delete(id);
+                            return copy;
+                          })
                         }
                       />
-                    ) : null}
+                      {/* Hisobning valyutasi fayldan bilinmaydi — chet el
+                          valyutasi bo'lsa shu yerda to'g'rilanadi. */}
+                      {item.kind === 'account' && linked === '' ? (
+                        <input
+                          className="input import-missing__currency"
+                          aria-label={`${item.name} valyutasi`}
+                          value={currencies[item.name] ?? app.baseCurrency}
+                          maxLength={3}
+                          onChange={(event) =>
+                            setCurrencies((current) => ({
+                              ...current,
+                              [item.name]: event.target.value.toUpperCase(),
+                            }))
+                          }
+                        />
+                      ) : null}
 
-                    {/* Nuqtaning firmasi — nomiga qarab taklif qilinadi, lekin
-                        bo'sh qoldirish ham to'g'ri: ba'zi nuqtalar hech qaysi
-                        firmaga tegishli emas. */}
-                    {item.kind === 'point' ? (
-                      <select
-                        className="input import-missing__firm"
-                        aria-label={`${item.name} firmasi`}
-                        value={pointFirm[item.name] ?? preview.firmSuggestions?.[item.name] ?? ''}
-                        onChange={(event) =>
-                          setPointFirm((current) => ({ ...current, [item.name]: event.target.value }))
-                        }
-                      >
-                        <option value="">firmasiz</option>
-                        {app.catalog.firms.map((firm) => (
-                          <option key={firm.id} value={firm.id}>
-                            {firm.name}
-                          </option>
-                        ))}
-                      </select>
-                    ) : null}
-                  </div>
-                ))}
+                      {/* Nuqtaning firmasi — nomiga qarab taklif qilinadi, lekin
+                          bo'sh qoldirish ham to'g'ri: ba'zi nuqtalar hech qaysi
+                          firmaga tegishli emas. */}
+                      {item.kind === 'point' && linked === '' ? (
+                        <select
+                          className="input import-missing__firm"
+                          aria-label={`${item.name} firmasi`}
+                          value={pointFirm[item.name] ?? preview.firmSuggestions?.[item.name] ?? ''}
+                          onChange={(event) =>
+                            setPointFirm((current) => ({ ...current, [item.name]: event.target.value }))
+                          }
+                        >
+                          <option value="">firmasiz</option>
+                          {app.catalog.firms.map((firm) => (
+                            <option key={firm.id} value={firm.id}>
+                              {firm.name}
+                            </option>
+                          ))}
+                        </select>
+                      ) : null}
+
+                      {/* Uchinchi yo'l: yangisini yaratmay, ilovadagi yozuvga
+                          bog'lash. O'xshashlari tepada, qolgani pastda. */}
+                      {pool.length > 0 || alike.length > 0 ? (
+                        <select
+                          className="input import-missing__link"
+                          aria-label={`${item.name} — mavjudiga bog‘lash`}
+                          value={linked}
+                          onChange={(event) =>
+                            setMapTo((current) => ({ ...current, [id]: event.target.value }))
+                          }
+                        >
+                          <option value="">yangi yozuv</option>
+                          {alike.length > 0 ? (
+                            <optgroup label="O‘xshashlari">
+                              {alike.map((row) => (
+                                <option key={row.id} value={row.id}>
+                                  {row.name}
+                                </option>
+                              ))}
+                            </optgroup>
+                          ) : null}
+                          {pool.length > 0 ? (
+                            <optgroup label="Ilovadagi hammasi">
+                              {pool
+                                .filter((row) => !alike.some((match) => match.id === row.id))
+                                .map((row) => (
+                                  <option key={row.id} value={row.id}>
+                                    {row.name}
+                                  </option>
+                                ))}
+                            </optgroup>
+                          ) : null}
+                        </select>
+                      ) : null}
+                    </div>
+                  );
+                })}
               </div>
 
               <div className="filters">

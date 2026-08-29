@@ -27,7 +27,7 @@ import {
   payrollPayments,
   payrolls,
 } from '@/db/schema';
-import { AppError } from '@/shared/api';
+import { AppError, FILE_REFERENCE_PREFIX } from '@/shared/api';
 import type {
   ImportApplyInput,
   ImportFileInput,
@@ -41,6 +41,8 @@ import { readSheets } from '../import/source';
 import { collectStaff, planSheet } from '../import/payroll';
 import { planTransactions } from '../import/transactions';
 import type { SheetPlan } from '../import/payroll';
+import { similarNames } from '@/shared/match';
+import type { NamedRow } from '@/shared/match';
 import { minorToMajor, parseAmountToMinor } from '@/shared/money';
 import { todayIso } from '@/shared/dates';
 import { formatMonth, isIsoMonth, monthOf, shiftMonth } from '@/shared/payroll';
@@ -81,6 +83,52 @@ async function readPayroll(
   return { plans, currency: config.baseCurrency };
 }
 
+/**
+ * Yetishmayotgan har bir nomga o'xshashlarini biriktiradi va «mavjudiga
+ * bog'lash» uchun ro'yxatni yig'adi.
+ *
+ * `missing` joyida to'ldiriladi: taklif ayni shu qatorga tegishli, uni
+ * alohida jadvalda yuborish keyin ikkalasini moslashtirishni talab qilardi.
+ */
+function attachOptions(
+  missing: MissingReference[],
+  pools: Partial<Record<ReferenceKind, NamedRow[]>>,
+): ImportPreview['options'] {
+  const options: Partial<Record<ReferenceKind, NamedRow[]>> = {};
+
+  for (const item of missing) {
+    const pool = pools[item.kind] ?? [];
+
+    // Fayl ichidagi juftlik. Taklif faqat KATTAROQ guruh tomon beriladi:
+    // 6 satrli «Perechislenie» 136 satrli «Perechisleniya» ga qo'shiladi,
+    // aksincha emas — shunda ikkala qator bir-birini ko'rsatib turmaydi.
+    // Satrlari teng bo'lsa yo'nalish nom tartibi bilan tanlanadi.
+    const mates: NamedRow[] = missing
+      .filter(
+        (other) =>
+          other.kind === item.kind &&
+          (other.count > item.count || (other.count === item.count && other.name < item.name)),
+      )
+      .map((other) => ({ id: `${FILE_REFERENCE_PREFIX}${other.name}`, name: other.name }));
+
+    const alike = similarNames(item.name, [...pool, ...mates]);
+    if (alike.length > 0) item.suggestions = alike;
+    if (pool.length > 0) options[item.kind] = pool;
+  }
+
+  return Object.keys(options).length > 0 ? options : undefined;
+}
+
+/** «O'xshashi bor» ogohlantirishi — dropdown'ni ochmasdan ham ko'rinsin. */
+function alikeWarning(missing: MissingReference[]): string[] {
+  const count = missing.filter((item) => (item.suggestions?.length ?? 0) > 0).length;
+  if (count === 0) return [];
+  return [
+    `${count} ta nom boshqa nomga o‘xshaydi — bitta narsa ikki xil yozilgan bo‘lishi mumkin. ` +
+      'Yangisini qo‘shish o‘rniga ro‘yxatdan mavjudiga bog‘lang.',
+  ];
+}
+
 export async function preview(organizationId: string, input: ImportFileInput): Promise<ImportPreview> {
   if (input.kind === 'payroll') return previewPayroll(organizationId, input);
   return previewTransactions(organizationId, input);
@@ -117,10 +165,15 @@ async function previewPayroll(organizationId: string, input: ImportFileInput): P
     missing.push({ kind: 'deductionType', name, count: plans.length });
   }
 
+  const options = attachOptions(missing, {
+    employee: existingStaff.map((row) => ({ id: row.id, name: row.name })),
+    deductionType: existingTypes.map((row) => ({ id: row.id, name: row.name })),
+  });
+
   const fresh = plans.filter((plan) => !havePeriods.has(plan.period));
   const skipped = plans.filter((plan) => havePeriods.has(plan.period));
 
-  const warnings = plans.flatMap((plan) => plan.mismatches);
+  const warnings = [...alikeWarning(missing), ...plans.flatMap((plan) => plan.mismatches)];
   if (skipped.length > 0) {
     warnings.unshift(
       `${skipped.map((plan) => plan.period).join(', ')} — bu oylar allaqachon bor, ular o‘tkazib yuboriladi.`,
@@ -136,6 +189,7 @@ async function previewPayroll(organizationId: string, input: ImportFileInput): P
   return {
     kind: 'payroll',
     fileName: input.fileName,
+    options,
     summary: [
       { label: 'Oylar', value: fresh.length === 0 ? 'yangi oy yo‘q' : fresh.map((p) => p.period).join(', ') },
       { label: 'Satrlar', value: String(rows) },
@@ -166,6 +220,53 @@ function approved(input: ImportApplyInput, kind: ReferenceKind): Set<string> {
   return new Set((input.create ?? []).filter((item) => item.kind === kind).map((item) => key(item.name)));
 }
 
+/** Shu tur uchun tanlangan «mavjudiga bog'lash» juftliklari. */
+function links(input: ImportApplyInput, kind: ReferenceKind): { name: string; id: string }[] {
+  const prefix = `${kind}:`;
+  return Object.entries(input.mapTo ?? {})
+    .filter(([entry, id]) => entry.startsWith(prefix) && id !== '')
+    .map(([entry, id]) => ({ name: entry.slice(prefix.length), id }));
+}
+
+/** Bog'langan nomlar: bularga yangi yozuv ochilmaydi. */
+function linked(input: ImportApplyInput, kind: ReferenceKind): Set<string> {
+  return new Set(links(input, kind).map((link) => key(link.name)));
+}
+
+/**
+ * Fayldagi nomni MAVJUD yozuvga taxallus qilib indeksga qo'shadi.
+ *
+ * Shundan keyin nom bo'yicha barcha qidiruvlar o'sha yozuvni topadi: satrlari
+ * to'g'ri joyga tushadi. `id` faqat shu tashkilotning o'z yozuvlari orasidan
+ * izlanadi — klient yuborgan begona `id` shunchaki e'tiborsiz qoladi.
+ */
+function linkExisting<T extends { id: string }>(
+  index: Map<string, T>,
+  input: ImportApplyInput,
+  kind: ReferenceKind,
+): void {
+  const byId = new Map([...index.values()].map((row) => [row.id, row]));
+  for (const link of links(input, kind)) {
+    if (link.id.startsWith(FILE_REFERENCE_PREFIX)) continue;
+    const row = byId.get(link.id);
+    if (row) index.set(key(link.name), row);
+  }
+}
+
+/**
+ * Fayl ichidagi bog'lanish: bir nomni o'sha faylning boshqa nomiga qo'shadi.
+ *
+ * Manzil nomi shu importning o'zida yangi yaratilgan bo'lishi mumkin,
+ * shuning uchun bu yaratish tsikllaridan KEYIN chaqiriladi.
+ */
+function linkWithinFile<T>(index: Map<string, T>, input: ImportApplyInput, kind: ReferenceKind): void {
+  for (const link of links(input, kind)) {
+    if (!link.id.startsWith(FILE_REFERENCE_PREFIX)) continue;
+    const target = index.get(key(link.id.slice(FILE_REFERENCE_PREFIX.length)));
+    if (target !== undefined) index.set(key(link.name), target);
+  }
+}
+
 async function applyPayroll(
   organizationId: string,
   input: ImportApplyInput,
@@ -185,8 +286,15 @@ async function applyPayroll(
   const staffId = new Map(existingStaff.map((row) => [key(row.name), row.id]));
   let newStaff = 0;
 
+  // «Mavjudiga bog'lash»: fayldagi nom mavjud xodimning taxallusiga aylanadi.
+  const staffIds = new Set(existingStaff.map((row) => row.id));
+  const mappedStaff = linked(input, 'employee');
+  for (const link of links(input, 'employee')) {
+    if (staffIds.has(link.id)) staffId.set(key(link.name), link.id);
+  }
+
   for (const person of staff) {
-    if (staffId.has(key(person.name))) continue;
+    if (staffId.has(key(person.name)) || mappedStaff.has(key(person.name))) continue;
     if (!okStaff.has(key(person.name))) {
       warnings.push(`«${person.name}» qo‘shilmadi — satrlari o‘tkazib yuborildi.`);
       continue;
@@ -208,6 +316,8 @@ async function applyPayroll(
     }
   }
   if (newStaff > 0) created.push({ label: 'Xodim', count: newStaff });
+  // Fayl ichida ikki xil yozilgan ism endi bitta xodimga tushadi.
+  linkWithinFile(staffId, input, 'employee');
 
   // -- Ushlab qolish turlari -------------------------------------------------
   const existingTypes = await db
@@ -217,8 +327,14 @@ async function applyPayroll(
   const typeId = new Map(existingTypes.map((row) => [key(row.name), row.id]));
   let newTypes = 0;
 
+  const typeIds = new Set(existingTypes.map((row) => row.id));
+  const mappedTypes = linked(input, 'deductionType');
+  for (const link of links(input, 'deductionType')) {
+    if (typeIds.has(link.id)) typeId.set(key(link.name), link.id);
+  }
+
   for (const [index, name] of typeNames.entries()) {
-    if (typeId.has(key(name))) continue;
+    if (typeId.has(key(name)) || mappedTypes.has(key(name))) continue;
     if (!okTypes.has(key(name))) {
       warnings.push(`«${name}» ushlab qolish turi qo‘shilmadi — bu ustun tashlab ketiladi.`);
       continue;
@@ -234,6 +350,7 @@ async function applyPayroll(
     }
   }
   if (newTypes > 0) created.push({ label: 'Ushlab qolish turi', count: newTypes });
+  linkWithinFile(typeId, input, 'deductionType');
 
   // -- Oylik jadvallari ------------------------------------------------------
   const existing = await db
@@ -496,7 +613,14 @@ async function previewTransactions(organizationId: string, input: ImportFileInpu
     if (!index.firm.has(key(name))) missing.push({ kind: 'firm', name, count: 1 });
   }
 
-  const warnings = plan.skipped.slice(0, 50);
+  const options = attachOptions(missing, {
+    account: [...index.account.values()].map((row) => ({ id: row.id, name: row.name })),
+    point: [...index.point.values()].map((row) => ({ id: row.id, name: row.name })),
+    category: [...index.category.values()].map((row) => ({ id: row.id, name: row.name })),
+    firm: index.firmRows.map((row) => ({ id: row.id, name: row.name })),
+  });
+
+  const warnings = [...alikeWarning(missing), ...plan.skipped.slice(0, 50)];
   const foreign = [...plan.accounts.keys()].filter(
     (name) => !index.account.has(key(name)) && /dollar|usd|\$|eur|evro/i.test(name),
   );
@@ -525,6 +649,7 @@ async function previewTransactions(organizationId: string, input: ImportFileInpu
     kind: 'transactions',
     fileName: input.fileName,
     firmSuggestions,
+    options,
     summary: [
       { label: 'Davr', value: plan.range ? `${plan.range.start} — ${plan.range.end}` : '—' },
       { label: 'Yozuvlar', value: `${new Set(plan.rows.map((row) => row.batchKey)).size} ta guruh, ${plan.rows.length} satr` },
@@ -550,6 +675,13 @@ async function applyTransactions(
   const plan = planTransactions(sheets, process.env.APP_TIMEZONE || 'UTC');
   const index = await catalogIndex(organizationId);
 
+  // Bog'lanishlar hamma narsadan oldin: shundan keyin nom «yo'q» emas, ya'ni
+  // quyidagi yaratish tsikllari uni o'zi o'tkazib yuboradi.
+  linkExisting(index.firm, input, 'firm');
+  linkExisting(index.account, input, 'account');
+  linkExisting(index.point, input, 'point');
+  linkExisting(index.category, input, 'category');
+
   const created: ImportResult['created'] = [];
   const warnings: string[] = [...plan.skipped.slice(0, 50)];
   const wanted = (kind: ReferenceKind): Set<string> => approved(input, kind);
@@ -558,9 +690,11 @@ async function applyTransactions(
 
   // -- Firmalar --------------------------------------------------------------
   const okFirms = wanted('firm');
+  const mapped = (kind: ReferenceKind): Set<string> => linked(input, kind);
+  const mappedFirms = mapped('firm');
   let newFirms = 0;
   for (const name of plan.firms) {
-    if (index.firm.has(key(name)) || !okFirms.has(key(name))) continue;
+    if (index.firm.has(key(name)) || mappedFirms.has(key(name)) || !okFirms.has(key(name))) continue;
     const row = (await db.insert(firms).values({ organizationId, name }).returning())[0];
     if (row) {
       index.firm.set(key(row.name), row);
@@ -571,9 +705,10 @@ async function applyTransactions(
 
   // -- Hisoblar --------------------------------------------------------------
   const okAccounts = wanted('account');
+  const mappedAccounts = mapped('account');
   let newAccounts = 0;
   for (const name of plan.accounts.keys()) {
-    if (index.account.has(key(name)) || !okAccounts.has(key(name))) continue;
+    if (index.account.has(key(name)) || mappedAccounts.has(key(name)) || !okAccounts.has(key(name))) continue;
     const row = (
       await db.insert(accounts).values({ organizationId, name, currency: currencyOf(name) }).returning()
     )[0];
@@ -586,10 +721,11 @@ async function applyTransactions(
 
   // -- Nuqtalar --------------------------------------------------------------
   const okPoints = wanted('point');
+  const mappedPoints = mapped('point');
   let newPoints = 0;
   const validFirm = new Set([...index.firm.values()].map((row) => row.id));
   for (const name of plan.points.keys()) {
-    if (index.point.has(key(name)) || !okPoints.has(key(name))) continue;
+    if (index.point.has(key(name)) || mappedPoints.has(key(name)) || !okPoints.has(key(name))) continue;
     // Firma berilmagan bo'lsa nuqta firmasiz qoladi — chiqimi umumiy bo'ladi.
     const chosen = input.pointFirm?.[name];
     const firmId = chosen && validFirm.has(chosen) ? chosen : null;
@@ -603,9 +739,12 @@ async function applyTransactions(
 
   // -- Kategoriyalar ---------------------------------------------------------
   const okCategories = wanted('category');
+  const mappedCategories = mapped('category');
   let newCategories = 0;
   for (const name of plan.categories.keys()) {
-    if (index.category.has(key(name)) || !okCategories.has(key(name))) continue;
+    if (index.category.has(key(name)) || mappedCategories.has(key(name)) || !okCategories.has(key(name))) {
+      continue;
+    }
     const row = (
       await db.insert(categories).values({ organizationId, name, kind: 'both' }).returning()
     )[0];
@@ -615,6 +754,13 @@ async function applyTransactions(
     }
   }
   if (newCategories > 0) created.push({ label: 'Kategoriya', count: newCategories });
+
+  // Fayl ichida ikki xil yozilgan nomlar endi bitta yozuvga tushadi. Bu
+  // yaratishdan keyin: manzil nomi shu importda yangi ochilgan bo'lishi mumkin.
+  linkWithinFile(index.firm, input, 'firm');
+  linkWithinFile(index.account, input, 'account');
+  linkWithinFile(index.point, input, 'point');
+  linkWithinFile(index.category, input, 'category');
 
   // -- Yozuvlar --------------------------------------------------------------
   // Bir xil `ID` li satrlar bitta guruh: bitta savdodan tushgan pul bir necha
