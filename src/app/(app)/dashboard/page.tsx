@@ -11,14 +11,15 @@
 import { useCallback, useEffect, useState } from 'react';
 import { call, errorMessage } from '@/lib/api';
 import { useApp, useToast } from '@/components/providers';
-import { BarList, StatTile, TrendChart } from '@/components/charts';
+import { BarList, ChangeList, StatTile, TrendChart } from '@/components/charts';
 import { EmptyState, Select, Spinner } from '@/components/ui';
 import { previousPeriod, resolvePeriod } from '@/shared/dates';
 import type { PeriodPreset } from '@/shared/dates';
 import { growthPercent } from '@/shared/stats';
+import { buildInsights } from '@/shared/insights';
 import { formatMinor } from '@/shared/money';
 import type { DashboardStats, DateRange, Transaction } from '@/shared/types';
-import { BalanceHero, RecentFeed } from './panels';
+import { BalanceHero, FirmCards, InsightPanel, RecentFeed } from './panels';
 
 const PERIOD_LABELS: Record<PeriodPreset, string> = {
   today: 'Bugun',
@@ -126,6 +127,17 @@ export default function DashboardPage() {
   const currentMargin = stats ? margin(stats.current.profitMinor, stats.current.incomeMinor) : null;
   const previousMargin = stats ? margin(stats.previous.profitMinor, stats.previous.incomeMinor) : null;
 
+  // Xulosalar klientda hisoblanadi: ma'lumot allaqachon kelgan, server bilan
+  // yana bir marta gaplashishning hojati yo'q.
+  const insights =
+    stats && range
+      ? buildInsights(stats, {
+          today,
+          range,
+          money: (minor) => formatMinor(minor, currency, { maxDecimals: 0 }),
+        })
+      : [];
+
   return (
     <>
       <div className="page-head">
@@ -229,6 +241,8 @@ export default function DashboardPage() {
             />
           </div>
 
+          <InsightPanel items={insights} />
+
           <section className="panel">
             <div className="panel__head">
               <h2 className="panel__title">Kirim va chiqim dinamikasi</h2>
@@ -238,43 +252,54 @@ export default function DashboardPage() {
             </div>
           </section>
 
-          <div className="panel-grid">
-            <section className="panel">
-              <div className="panel__head">
-                <h2 className="panel__title">Savdo nuqtalari bo‘yicha kirim</h2>
-              </div>
-              <div className="panel__body">
-                <BarList items={stats.byPoint} currency={currency} />
-              </div>
-            </section>
-            <section className="panel">
-              <div className="panel__head">
-                <h2 className="panel__title">Kategoriyalar bo‘yicha chiqim</h2>
-              </div>
-              <div className="panel__body">
-                <BarList items={stats.byCategory} currency={currency} variant="expense" />
-              </div>
-            </section>
-          </div>
+          <section className="panel">
+            <div className="panel__head">
+              <h2 className="panel__title">Firmalar yakuni</h2>
+              <span className="panel__hint">umumiy xarajat taqsimlangan holda</span>
+            </div>
+            <div className="panel__body">
+              <FirmCards cards={stats.firmCards} currency={currency} />
+            </div>
+          </section>
 
           <div className="panel-grid">
             <section className="panel">
               <div className="panel__head">
-                <h2 className="panel__title">Firmalar kesimi</h2>
+                <h2 className="panel__title">Savdo nuqtalari — o‘zgarish</h2>
               </div>
               <div className="panel__body">
-                <BarList items={stats.byFirm} currency={currency} emptyText="Firmalar bo‘yicha ma’lumot yo‘q" />
+                <ChangeList
+                  current={stats.byPoint}
+                  previous={stats.previousByPoint}
+                  currency={currency}
+                  emptyText="Savdo nuqtalari bo‘yicha ma’lumot yo‘q"
+                />
               </div>
             </section>
             <section className="panel">
               <div className="panel__head">
-                <h2 className="panel__title">Hisoblar bo‘yicha kirim</h2>
+                <h2 className="panel__title">Chiqim kategoriyalari — o‘zgarish</h2>
               </div>
               <div className="panel__body">
-                <BarList items={stats.byAccount} currency={currency} />
+                <ChangeList
+                  current={stats.byCategory}
+                  previous={stats.previousByCategory}
+                  currency={currency}
+                  emptyText="Kategoriyalar bo‘yicha ma’lumot yo‘q"
+                  inverse
+                />
               </div>
             </section>
           </div>
+
+          <section className="panel">
+            <div className="panel__head">
+              <h2 className="panel__title">To‘lov usullari bo‘yicha kirim</h2>
+            </div>
+            <div className="panel__body">
+              <BarList items={stats.byAccount} currency={currency} />
+            </div>
+          </section>
 
           <RecentFeed rows={feed} loading={feedLoading} />
 

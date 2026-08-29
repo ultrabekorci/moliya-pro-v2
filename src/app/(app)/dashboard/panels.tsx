@@ -10,7 +10,8 @@ import Link from 'next/link';
 import { useApp } from '@/components/providers';
 import { formatMinor } from '@/shared/money';
 import { formatHuman } from '@/shared/dates';
-import type { AccountBalance, Transaction, TransactionKind } from '@/shared/types';
+import type { AccountBalance, FirmCard, Transaction, TransactionKind } from '@/shared/types';
+import type { Insight } from '@/shared/insights';
 
 const KIND_LABELS: Record<TransactionKind, string> = {
   income: 'Kirim',
@@ -170,5 +171,86 @@ export function RecentFeed({ rows, loading }: { rows: readonly Transaction[]; lo
         </div>
       )}
     </section>
+  );
+}
+
+/**
+ * «Diqqat» — avtomatik xulosalar.
+ *
+ * Har bir qatorda xulosa va uning raqamli asosi turadi: foydalanuvchi
+ * «−34%» ni ko'rib, yonidagi ikkala summadan uni o'zi tekshira oladi.
+ * Hech narsa topilmasa blok umuman ko'rsatilmaydi — bo'sh quti shovqin.
+ */
+export function InsightPanel({ items }: { items: readonly Insight[] }) {
+  if (items.length === 0) return null;
+
+  const mark: Record<Insight['tone'], string> = { good: '▲', warning: '!', neutral: '•' };
+
+  return (
+    <section className="panel">
+      <div className="panel__head">
+        <h2 className="panel__title">Diqqat</h2>
+        <span className="panel__hint">Davr ma’lumotidan avtomatik</span>
+      </div>
+      <ul className="insights">
+        {items.map((item) => (
+          <li className={`insight insight--${item.tone}`} key={item.id}>
+            <span className="insight__mark" aria-hidden="true">
+              {mark[item.tone]}
+            </span>
+            <span className="insight__body">
+              <strong className="insight__title">{item.title}</strong>
+              <span className="insight__detail">{item.detail}</span>
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/**
+ * Firma kartalari — bitta ustunli ro'yxat o'rniga.
+ *
+ * Firmaning kirimi o'zi bir narsani aytmaydi: xarajati katta bo'lsa, katta
+ * kirim ham zarar bo'lishi mumkin. Shuning uchun kartada foyda va marja ham
+ * bor — hisobotdagi jadval bilan bir xil hisobdan (umumiy xarajat
+ * taqsimlangan holda).
+ */
+export function FirmCards({ cards, currency }: { cards: readonly FirmCard[]; currency: string }) {
+  if (cards.length === 0) return <p className="viz__empty">Firmalar bo‘yicha ma’lumot yo‘q</p>;
+
+  return (
+    <div className="firm-cards">
+      {cards.map((card) => (
+        <div className="firm-card" key={card.id}>
+          <span className="firm-card__name">{card.name}</span>
+          <strong
+            className={`firm-card__profit${card.profitMinor < 0 ? ' firm-card__profit--negative' : ''}`}
+          >
+            {formatMinor(card.profitMinor, currency, { maxDecimals: 0 })}
+          </strong>
+          <span className="firm-card__label">foyda</span>
+          <dl className="firm-card__rows">
+            <div>
+              <dt>Kirim</dt>
+              <dd>{formatMinor(card.incomeMinor, currency, { maxDecimals: 0 })}</dd>
+            </div>
+            <div>
+              <dt>Chiqim</dt>
+              <dd>{formatMinor(card.expenseMinor, currency, { maxDecimals: 0 })}</dd>
+            </div>
+            <div>
+              <dt>Marja</dt>
+              <dd>
+                {card.marginPercent === null
+                  ? '—'
+                  : `${card.marginPercent.toFixed(1).replace('.', ',')}%`}
+              </dd>
+            </div>
+          </dl>
+        </div>
+      ))}
+    </div>
   );
 }

@@ -18,6 +18,7 @@ import type {
   DateRange,
   ExpenseAllocation,
   Firm,
+  FirmCard,
   FirmReport,
   MinorUnits,
   NamedTotal,
@@ -245,6 +246,21 @@ export function computeDashboard(
   const nameFrom = <T extends { name: string }>(map: ReadonlyMap<string, T>) => (id: string): string =>
     map.get(id)?.name ?? '—';
 
+  // Firma kartalari uchun to'liq P&L — umumiy xarajat taqsimlangani bilan.
+  // Hisobotdagi jadval bilan bir xil funksiyadan, ya'ni ikki joyda ikki xil
+  // raqam chiqishi mumkin emas.
+  const report = computeFirmReport(transactions, context, query.range);
+  const firmCards: FirmCard[] = report.columns
+    .filter((column) => query.firmId === null || column.id === query.firmId)
+    .map((column) => ({
+      id: column.id,
+      name: column.name,
+      incomeMinor: column.incomeMinor,
+      expenseMinor: column.expenseMinor,
+      profitMinor: column.profitMinor,
+      marginPercent: column.marginPercent,
+    }));
+
   return {
     baseCurrency: context.baseCurrency,
     current: current.totals,
@@ -254,6 +270,9 @@ export function computeDashboard(
     byPoint: toNamedTotals(current.byPoint, nameFrom(idx.pointById)),
     byCategory: toNamedTotals(current.byCategory, nameFrom(idx.categoryById)),
     byAccount: toNamedTotals(current.byAccount, nameFrom(idx.accountById)),
+    previousByPoint: toNamedTotals(previous.byPoint, nameFrom(idx.pointById)),
+    previousByCategory: toNamedTotals(previous.byCategory, nameFrom(idx.categoryById)),
+    firmCards,
     transactionCount: current.count,
   };
 }

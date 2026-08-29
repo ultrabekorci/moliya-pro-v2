@@ -381,6 +381,19 @@ export interface NamedTotal {
   totalMinor: MinorUnits;
 }
 
+/**
+ * Bitta firmaning davr yakuni — taqsimlangan umumiy xarajat bilan.
+ * Dashboarddagi firma kartalari uchun: faqat kirim emas, foyda ham ko'rinadi.
+ */
+export interface FirmCard {
+  id: string;
+  name: string;
+  incomeMinor: MinorUnits;
+  expenseMinor: MinorUnits;
+  profitMinor: MinorUnits;
+  marginPercent: number | null;
+}
+
 export interface DashboardStats {
   baseCurrency: CurrencyCode;
   current: PeriodTotals;
@@ -390,6 +403,14 @@ export interface DashboardStats {
   byPoint: NamedTotal[];
   byCategory: NamedTotal[];
   byAccount: NamedTotal[];
+  /**
+   * Oldingi davrning o'sha kesimlari. Jamlanmaning o'zi «nima bo'ldi» ni
+   * aytadi, lekin «nima O'ZGARDI» ni aytmaydi — eng qiziq savol esa shu.
+   */
+  previousByPoint: NamedTotal[];
+  previousByCategory: NamedTotal[];
+  /** Firmalar bo'yicha to'liq yakun (umumiy xarajat taqsimlangan holda). */
+  firmCards: FirmCard[];
   transactionCount: number;
 }
 
