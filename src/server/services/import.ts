@@ -11,7 +11,7 @@
  */
 
 import { randomUUID } from 'node:crypto';
-import { asc, eq } from 'drizzle-orm';
+import { and, asc, eq } from 'drizzle-orm';
 import { db, transactional } from '@/db';
 import {
   accounts,
@@ -27,6 +27,7 @@ import {
   payrollPayments,
   payrolls,
 } from '@/db/schema';
+import type { AccountRow } from '@/db/schema';
 import { AppError, FILE_REFERENCE_PREFIX } from '@/shared/api';
 import type {
   ImportApplyInput,
@@ -39,15 +40,22 @@ import type {
 } from '@/shared/api';
 import { readSheets } from '../import/source';
 import { collectStaff, planSheet } from '../import/payroll';
-import { planTransactions } from '../import/transactions';
+import { planTransactions, usageFromRows } from '../import/transactions';
 import type { SheetPlan } from '../import/payroll';
 import { similarNames } from '@/shared/match';
 import type { NamedRow } from '@/shared/match';
 import { minorToMajor, parseAmountToMinor } from '@/shared/money';
 import { todayIso } from '@/shared/dates';
 import { formatMonth, isIsoMonth, monthOf, shiftMonth } from '@/shared/payroll';
+import type { AccountUsage } from '@/shared/types';
 import { getConfig } from './config';
 import type { Actor } from './audit';
+
+const USAGE_HINT: Record<AccountUsage, string> = {
+  income: 'faqat kirimda',
+  expense: 'faqat chiqimda',
+  both: 'kirim va chiqimda',
+};
 
 /** Yo'lakdagi chegara bilan mos: base64 taxminan uchdan bir qism qo'shadi. */
 const MAX_BYTES = 3 * 1024 * 1024;
@@ -598,9 +606,16 @@ async function previewTransactions(organizationId: string, input: ImportFileInpu
   const index = await catalogIndex(organizationId);
   const missing: MissingReference[] = [];
 
+  const usage = usageFromRows(plan.rows);
   for (const [name, count] of plan.accounts) {
     if (!index.account.has(key(name))) {
-      missing.push({ kind: 'account', name, count, hint: `valyutasi: ${config.baseCurrency}` });
+      const where = usage.get(key(name)) ?? 'both';
+      missing.push({
+        kind: 'account',
+        name,
+        count,
+        hint: `${config.baseCurrency} · ${USAGE_HINT[where]}`,
+      });
     }
   }
   for (const [name, count] of plan.points) {
@@ -621,6 +636,20 @@ async function previewTransactions(organizationId: string, input: ImportFileInpu
   });
 
   const warnings = [...alikeWarning(missing), ...plan.skipped.slice(0, 50)];
+
+  // Faqat kirimda uchragan usullar odatda bitta bank hisobiga tushadi
+  // (Uzcard, Humo, Perechisleniya). Buni taxmin qilmaymiz — aytamiz.
+  const inflowOnly = [...plan.accounts.keys()].filter(
+    (name) => !index.account.has(key(name)) && usage.get(key(name)) === 'income',
+  );
+  if (inflowOnly.length > 1) {
+    warnings.unshift(
+      `${inflowOnly.join(', ')} — faylda faqat kirimda uchradi. Agar bu pullar bitta bank hisobiga ` +
+        'tushsa, quyida «qayerga tushadi» ustunidan o‘sha hisobni tanlang: balans bo‘linib ketmaydi, ' +
+        'lekin qaysi yo‘l bilan qancha kelgani saqlanadi.',
+    );
+  }
+
   const foreign = [...plan.accounts.keys()].filter(
     (name) => !index.account.has(key(name)) && /dollar|usd|\$|eur|evro/i.test(name),
   );
@@ -640,6 +669,17 @@ async function previewTransactions(organizationId: string, input: ImportFileInpu
     if (match) firmSuggestions[name] = match.id;
   }
 
+  // «Qayerga tushadi» ro'yxati: ilovadagi mustaqil hisoblar va shu fayldagi
+  // boshqa hisob nomlari — Bank ham hali yaratilmagan bo'lishi mumkin.
+  const settleTargets = [
+    ...[...index.account.values()]
+      .filter((row) => row.settlesIntoId === null)
+      .map((row) => ({ id: row.id, name: row.name })),
+    ...[...plan.accounts.keys()]
+      .filter((name) => !index.account.has(key(name)))
+      .map((name) => ({ id: `${FILE_REFERENCE_PREFIX}${name}`, name })),
+  ];
+
   const kinds = plan.rows.reduce<Record<string, number>>((acc, row) => {
     acc[row.kind] = (acc[row.kind] ?? 0) + 1;
     return acc;
@@ -650,6 +690,7 @@ async function previewTransactions(organizationId: string, input: ImportFileInpu
     fileName: input.fileName,
     firmSuggestions,
     options,
+    settleTargets,
     summary: [
       { label: 'Davr', value: plan.range ? `${plan.range.start} — ${plan.range.end}` : '—' },
       { label: 'Yozuvlar', value: `${new Set(plan.rows.map((row) => row.batchKey)).size} ta guruh, ${plan.rows.length} satr` },
@@ -706,11 +747,22 @@ async function applyTransactions(
   // -- Hisoblar --------------------------------------------------------------
   const okAccounts = wanted('account');
   const mappedAccounts = mapped('account');
+  const usage = usageFromRows(plan.rows);
   let newAccounts = 0;
   for (const name of plan.accounts.keys()) {
     if (index.account.has(key(name)) || mappedAccounts.has(key(name)) || !okAccounts.has(key(name))) continue;
     const row = (
-      await db.insert(accounts).values({ organizationId, name, currency: currencyOf(name) }).returning()
+      await db
+        .insert(accounts)
+        .values({
+          organizationId,
+          name,
+          currency: currencyOf(name),
+          // Kirim va chiqim ro'yxatlari fayldagi haqiqiy ishlatilishdan
+          // olinadi — keyin Sozlamalardan o'zgartirsa bo'ladi.
+          usage: usage.get(key(name)) ?? 'both',
+        })
+        .returning()
     )[0];
     if (row) {
       index.account.set(key(row.name), row);
@@ -718,6 +770,32 @@ async function applyTransactions(
     }
   }
   if (newAccounts > 0) created.push({ label: 'Hisob', count: newAccounts });
+
+  // Kanal ulanishi hisoblar yaratilgandan KEYIN: «Uzcard → Bank» dagi Bank
+  // ham shu importda ochilgan bo'lishi mumkin.
+  let channels = 0;
+  for (const [name, raw] of Object.entries(input.accountSettlesInto ?? {})) {
+    const account = index.account.get(key(name));
+    if (!account || raw === '' || account.settlesIntoId) continue;
+
+    const target = raw.startsWith(FILE_REFERENCE_PREFIX)
+      ? index.account.get(key(raw.slice(FILE_REFERENCE_PREFIX.length)))
+      : [...index.account.values()].find((row) => row.id === raw);
+
+    if (!target || target.id === account.id || target.settlesIntoId) continue;
+    if (target.currency.toUpperCase() !== account.currency.toUpperCase()) {
+      warnings.push(`«${name}» → «${target.name}»: valyutalari har xil, ulanmadi.`);
+      continue;
+    }
+
+    await db
+      .update(accounts)
+      .set({ settlesIntoId: target.id, updatedAt: new Date() })
+      .where(and(eq(accounts.id, account.id), eq(accounts.organizationId, organizationId)));
+    index.account.set(key(name), { ...account, settlesIntoId: target.id });
+    channels += 1;
+  }
+  if (channels > 0) created.push({ label: 'Kanal ulanishi', count: channels });
 
   // -- Nuqtalar --------------------------------------------------------------
   const okPoints = wanted('point');
@@ -768,12 +846,19 @@ async function applyTransactions(
   const batchIds = new Map<string, string>();
   const records: (typeof transactions.$inferInsert)[] = [];
 
+  // Kanal orqali kelgan pul o'sha kanalda turmaydi: summa maqsad hisobiga
+  // yoziladi, kanal esa «qaysi yo'l bilan» degan savol uchun saqlanadi.
+  const byId = new Map([...index.account.values()].map((row) => [row.id, row]));
+  const settle = (row: AccountRow): AccountRow => (row.settlesIntoId ? (byId.get(row.settlesIntoId) ?? row) : row);
+
   for (const row of plan.rows) {
-    const account = index.account.get(key(row.accountName));
-    if (!account) {
+    const chosen = index.account.get(key(row.accountName));
+    if (!chosen) {
       warnings.push(`${row.rowNumber}-qator: «${row.accountName}» hisobi yo‘q — tashlab ketildi`);
       continue;
     }
+    const account = settle(chosen);
+    const channelId = chosen.id === account.id ? null : chosen.id;
 
     let batchId = batchIds.get(row.batchKey);
     if (!batchId) {
@@ -791,17 +876,19 @@ async function applyTransactions(
     };
 
     if (row.kind === 'transfer') {
-      const target = index.account.get(key(row.counterAccountName));
-      if (!target) {
+      const counter = index.account.get(key(row.counterAccountName));
+      if (!counter) {
         warnings.push(`${row.rowNumber}-qator: «${row.counterAccountName}» hisobi yo‘q — tashlab ketildi`);
         continue;
       }
+      const target = settle(counter);
       const outMinor = parseAmountToMinor(String(row.outAmount), account.currency);
       const inMinor = parseAmountToMinor(String(row.inAmount), target.currency);
       records.push({
         ...base,
         kind: 'transfer',
         accountId: account.id,
+        channelId,
         amountMinor: outMinor,
         currency: account.currency,
         counterAccountId: target.id,
@@ -826,6 +913,7 @@ async function applyTransactions(
       pointId: point?.id ?? null,
       categoryId: category?.id ?? null,
       accountId: account.id,
+      channelId,
       amountMinor,
       currency: account.currency,
       fxRate: 1,

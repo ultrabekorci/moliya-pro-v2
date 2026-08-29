@@ -26,6 +26,7 @@ import {
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
+import type { AnyPgColumn } from 'drizzle-orm/pg-core';
 import type { Permissions } from '@/shared/types';
 
 const id = () => uuid('id').primaryKey().defaultRandom();
@@ -234,6 +235,20 @@ export const accounts = pgTable(
     currency: text('currency').notNull(),
     active: boolean('active').notNull().default(true),
     showInBalance: boolean('show_in_balance').notNull().default(true),
+    /**
+     * To'ldirilgan bo'lsa bu HISOB emas, KANAL: puli shu yerda turmaydi,
+     * ko'rsatilgan hisobga tushadi (Uzcard/Humo/Perechisleniya → Bank).
+     * Kanalning o'z balansi bo'lmaydi va u kanalga ulanmaydi — zanjir yo'q.
+     */
+    settlesIntoId: uuid('settles_into_id').references((): AnyPgColumn => accounts.id, {
+      onDelete: 'restrict',
+    }),
+    /**
+     * Qaysi formada ko'rinadi: `income` | `expense` | `both`. Kirim va chiqim
+     * yo'llari bir xil emas — pul Uzcard orqali KELADI, lekin Uzcard orqali
+     * CHIQMAYDI: chiqim to'g'ridan-to'g'ri Bankdan bo'ladi.
+     */
+    usage: text('usage').notNull().default('both'),
     sortOrder: integer('sort_order').notNull().default(0),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -297,9 +312,16 @@ export const transactions = pgTable(
     pointId: uuid('point_id').references(() => points.id, { onDelete: 'restrict' }),
     categoryId: uuid('category_id').references(() => categories.id, { onDelete: 'restrict' }),
 
+    /** DOIM haqiqiy hisob — pul aynan shu yerda turadi. Balans shundan. */
     accountId: uuid('account_id')
       .notNull()
       .references(() => accounts.id, { onDelete: 'restrict' }),
+    /**
+     * Pul qaysi yo'l bilan kelgani/ketgani (Uzcard, Humo, Perechisleniya).
+     * `null` — foydalanuvchi hisobning o'zini tanlagan. Balansga ta'sir
+     * qilmaydi, faqat «qancha qaysi kanal orqali» savoliga javob beradi.
+     */
+    channelId: uuid('channel_id').references(() => accounts.id, { onDelete: 'restrict' }),
     /** Hisobning O'Z valyutasida, minor birlikda (tiyin/cent). */
     amountMinor: bigint('amount_minor', { mode: 'number' }).notNull(),
     currency: text('currency').notNull(),

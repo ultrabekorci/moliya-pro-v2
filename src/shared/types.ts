@@ -72,7 +72,21 @@ export interface Firm {
   sortOrder: number;
 }
 
-/** Hisob / to'lov turi (Naqd, P2P, Uzcard, Bank, USD kassa, ...). */
+/** To'lov usuli qaysi formada ko'rinadi. */
+export const ACCOUNT_USAGES = ['income', 'expense', 'both'] as const;
+export type AccountUsage = (typeof ACCOUNT_USAGES)[number];
+
+/**
+ * To'lov usuli — hisob yoki kanal.
+ *
+ * `settlesIntoId` bo'sh bo'lsa bu HISOB: pul shu yerda turadi va balansi bor
+ * (Naqd, Bank, Dollar). To'ldirilgan bo'lsa bu KANAL: puli o'zida qolmaydi,
+ * ko'rsatilgan hisobga tushadi (Uzcard, Humo, Perechisleniya → Bank).
+ *
+ * Ikkisi bitta jadvalda, chunki formada ular bitta ro'yxat bo'lib chiqadi:
+ * foydalanuvchi «qaysi yo'l bilan» deb tanlaydi, dastur esa pulni to'g'ri
+ * hisobga yozadi.
+ */
 export interface Account {
   id: string;
   name: string;
@@ -80,7 +94,15 @@ export interface Account {
   active: boolean;
   /** `false` bo'lsa hisob balans panelida ko'rsatilmaydi (lekin hisoblanadi). */
   showInBalance: boolean;
+  /** `null` — bu haqiqiy hisob. Aks holda puli tushadigan hisob `id` si. */
+  settlesIntoId: string | null;
+  usage: AccountUsage;
   sortOrder: number;
+}
+
+/** Kanalmi (puli boshqa hisobga tushadimi). */
+export function isChannel(account: Pick<Account, 'settlesIntoId'>): boolean {
+  return account.settlesIntoId !== null;
 }
 
 /** Savdo nuqtasi. Firma bilan bog'lanish nom ichidagi matn orqali emas, `firmId` orqali. */
@@ -213,6 +235,11 @@ export interface Transaction {
 
   /** income: pul kirgan hisob. expense/transfer: pul chiqqan hisob. */
   accountId: string;
+  /**
+   * Pul qaysi yo'l bilan kelgani/ketgani. `null` — hisobning o'zi tanlangan.
+   * Balansga ta'sir qilmaydi: pul baribir `accountId` da turadi.
+   */
+  channelId: string | null;
   amountMinor: MinorUnits;
   currency: CurrencyCode;
 

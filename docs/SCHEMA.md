@@ -90,10 +90,30 @@ users ──< identities            (google, telegram)
 | `currency` | text | ISO 4217: `UZS`, `USD`, `EUR`… |
 | `active` | boolean | |
 | `show_in_balance` | boolean | Balans panelida ko'rinsinmi |
+| `settles_into_id` | uuid \| null | To'ldirilgan bo'lsa bu **kanal**: puli shu hisobga tushadi |
+| `usage` | text | `income` \| `expense` \| `both` — qaysi formada ko'rinadi |
 | `sort_order` | int | |
 
 > Hisob valyutasini o'zgartirish faqat unda yozuvlar bo'lmaganda mumkin —
 > aks holda mavjud qoldiq ma'nosini yo'qotadi.
+
+### Hisob va kanal
+
+Uzcard, Humo, Perechisleniya — bular joy emas, **yo'l**: pul ular orqali
+keladi, lekin bitta bank hisobida turadi. Shuning uchun ularning
+`settles_into_id` si o'sha bank hisobini ko'rsatadi.
+
+| | `settles_into_id` | Balansi | Yozuvda |
+|---|---|---|---|
+| Hisob (Naqd, Bank, Dollar) | `null` | bor | `account_id` |
+| Kanal (Uzcard, Humo…) | bank hisobi | **yo'q** | `channel_id` |
+
+Qoidalar: kanal faqat mustaqil hisobga ulanadi (zanjir yo'q), valyutasi
+maqsad hisob valyutasi bilan bir xil bo'ladi.
+
+`usage` kirim va chiqim ro'yxatlarini ajratadi: pul Uzcard orqali KELADI,
+lekin chiqim to'g'ridan-to'g'ri Bankdan bo'ladi. Importda bu qiymat fayldagi
+haqiqiy ishlatilishdan olinadi.
 
 ## `points` — savdo nuqtalari
 
@@ -199,7 +219,8 @@ users ──< identities            (google, telegram)
 | `firm_id` | uuid \| null | Odatda nuqta orqali aniqlanadi |
 | `point_id` | uuid \| null | |
 | `category_id` | uuid \| null | Chiqim uchun majburiy |
-| `account_id` | uuid | Kirim: pul kirgan hisob. Chiqim/o'tkazma: pul chiqqan hisob |
+| `account_id` | uuid | Kirim: pul kirgan hisob. Chiqim/o'tkazma: pul chiqqan hisob. **Doim haqiqiy hisob** — balans shundan |
+| `channel_id` | uuid \| null | Pul qaysi yo'l bilan kelgani (Uzcard, Humo…). Balansga ta'sir qilmaydi |
 | `amount_minor` | bigint | **`account_id` hisobining o'z valyutasida**, minor birlikda |
 | `currency` | text | `account_id` valyutasi |
 | `counter_account_id` | uuid \| null | Faqat o'tkazma: pul tushgan hisob |

@@ -126,7 +126,11 @@ export default function TransactionsPage() {
       if (!entry) return '—';
       return `${app.accountById(entry.accountId)?.name ?? '—'} → ${app.accountById(entry.counterAccountId)?.name ?? '—'}`;
     }
-    return batch.entries.map((entry) => app.accountById(entry.accountId)?.name ?? '—').join(', ');
+    // Foydalanuvchi tanlagan yo'l ko'rsatiladi: «Uzcard» deb kiritganini
+    // ro'yxatda «Bank» bo'lib turishi chalkashtirardi.
+    return batch.entries
+      .map((entry) => app.accountById(entry.channelId ?? entry.accountId)?.name ?? '—')
+      .join(', ');
   };
 
   return (

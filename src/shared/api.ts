@@ -10,6 +10,7 @@
 
 import type {
   AccountBalance,
+  AccountUsage,
   AccountLedger,
   DeductionType,
   EarningKind,
@@ -157,6 +158,9 @@ export interface FirmInput extends CatalogItemInput {
 export interface AccountInput extends CatalogItemInput {
   currency: CurrencyCode;
   showInBalance?: boolean;
+  /** Bo'sh — haqiqiy hisob. To'ldirilgan — puli shu hisobga tushadigan kanal. */
+  settlesIntoId?: string | null;
+  usage?: AccountUsage;
 }
 
 export interface PointInput extends CatalogItemInput {
@@ -288,6 +292,11 @@ export interface ImportPreview {
    * mumkin, ularni bekorga jo'natishning hojati yo'q.
    */
   options?: Partial<Record<ReferenceKind, { id: string; name: string }[]>>;
+  /**
+   * Yangi hisob «qayerga tushadi» uchun tanlov: ilovadagi mustaqil hisoblar
+   * va shu fayldagi boshqa hisob nomlari (`FILE_REFERENCE_PREFIX` bilan).
+   */
+  settleTargets?: { id: string; name: string }[];
   /** «12 oy, 43 xodim» kabi qisqa xulosa. */
   summary: { label: string; value: string }[];
   /** Tasdiqlansa yaratiladigan ma'lumotnoma yozuvlari. */
@@ -324,6 +333,12 @@ export interface ImportApplyInput extends ImportFileInput {
   pointFirm?: Record<string, string>;
   /** Yangi hisobning valyutasi: nom -> ISO kod. Berilmasa hisobot valyutasi. */
   accountCurrency?: Record<string, string>;
+  /**
+   * Yangi hisob qaysi hisobga tushadi: nom -> mavjud hisob `id` si yoki
+   * `FILE_REFERENCE_PREFIX` bilan shu fayldagi boshqa hisob nomi.
+   * Berilgan hisob KANALGA aylanadi: puli o'zida turmaydi.
+   */
+  accountSettlesInto?: Record<string, string>;
 }
 
 export interface ImportResult {

@@ -10,8 +10,8 @@ import { useState } from 'react';
 import { call } from '@/lib/api';
 import { useApp, useToast } from '@/components/providers';
 import { Button, Checkbox, Field, FormError, Modal, Select, useFormSubmit } from '@/components/ui';
-import { EXPENSE_ALLOCATIONS } from '@/shared/types';
-import type { Account, Category, ExpenseAllocation, Firm, Point } from '@/shared/types';
+import { ACCOUNT_USAGES, EXPENSE_ALLOCATIONS } from '@/shared/types';
+import type { Account, AccountUsage, Category, ExpenseAllocation, Firm, Point } from '@/shared/types';
 
 export type CatalogKind = 'firm' | 'account' | 'point' | 'category';
 
@@ -29,6 +29,12 @@ export const ALLOCATION_LABELS: Record<ExpenseAllocation, string> = {
   equal: 'Firmalar orasida teng',
 };
 
+export const USAGE_LABELS: Record<AccountUsage, string> = {
+  income: 'Faqat kirimda',
+  expense: 'Faqat chiqimda',
+  both: 'Kirimda ham, chiqimda ham',
+};
+
 export function CatalogEditor({ state, onClose }: { state: EditorState; onClose: () => void }) {
   const app = useApp();
   const { toast } = useToast();
@@ -39,10 +45,21 @@ export function CatalogEditor({ state, onClose }: { state: EditorState; onClose:
   const [allocation, setAllocation] = useState<ExpenseAllocation>(state.firm?.expenseAllocation ?? 'proRataIncome');
   const [currency, setCurrency] = useState(state.account?.currency ?? app.baseCurrency);
   const [showInBalance, setShowInBalance] = useState(state.account?.showInBalance ?? true);
+  const [settlesIntoId, setSettlesIntoId] = useState(state.account?.settlesIntoId ?? '');
+  const [usage, setUsage] = useState<AccountUsage>(state.account?.usage ?? 'both');
   // Standart holda hech narsa tanlanmaydi — firma ixtiyoriy.
   const [firmId, setFirmId] = useState(state.point?.firmId ?? '');
   const [excludeFromRevenue, setExcludeFromRevenue] = useState(state.point?.excludeFromRevenue ?? false);
   const [categoryKind, setCategoryKind] = useState<Category['kind']>(state.category?.kind ?? 'expense');
+
+  // Kanal faqat MUSTAQIL hisobga ulanadi va valyutasi bir xil bo'ladi —
+  // zanjir ham, valyuta aralashuvi ham balansni jimgina buzardi.
+  const settleTargets = app.catalog.accounts.filter(
+    (account) =>
+      account.id !== state.account?.id &&
+      account.settlesIntoId === null &&
+      account.currency.toUpperCase() === currency.toUpperCase(),
+  );
 
   const titles: Record<CatalogKind, string> = {
     firm: existing ? 'Firmani tahrirlash' : 'Yangi firma',
@@ -56,7 +73,15 @@ export function CatalogEditor({ state, onClose }: { state: EditorState; onClose:
     if (state.kind === 'firm') {
       await call('catalog.saveFirm', { id, name, active, expenseAllocation: allocation });
     } else if (state.kind === 'account') {
-      await call('catalog.saveAccount', { id, name, active, currency, showInBalance });
+      await call('catalog.saveAccount', {
+        id,
+        name,
+        active,
+        currency,
+        showInBalance,
+        settlesIntoId: settlesIntoId || null,
+        usage,
+      });
     } else if (state.kind === 'point') {
       await call('catalog.savePoint', { id, name, active, firmId, excludeFromRevenue });
     } else {
@@ -124,7 +149,36 @@ export function CatalogEditor({ state, onClose }: { state: EditorState; onClose:
                 />
               )}
             </Field>
-            <Checkbox label="Balans panelida ko‘rsatilsin" checked={showInBalance} onChange={setShowInBalance} />
+            <Field
+              label="Qayerga tushadi"
+              hint="Uzcard, Humo, Perechisleniya kabi to‘lovlar pulni bitta bank hisobiga olib keladi. Shu yerda o‘sha hisobni tanlang — balans bo‘linib ketmaydi, lekin hisobotda qaysi yo‘l bilan qancha kelgani ko‘rinadi. Bo‘sh qoldirsangiz bu mustaqil hisob bo‘ladi."
+            >
+              {(id) => (
+                <Select
+                  id={id}
+                  value={settlesIntoId}
+                  onChange={setSettlesIntoId}
+                  placeholder="Mustaqil hisob (puli o‘zida turadi)"
+                  options={settleTargets.map((account) => ({ value: account.id, label: account.name }))}
+                />
+              )}
+            </Field>
+
+            <Field label="Qayerda ko‘rinadi" hint="Kirim va chiqim yo‘llari har xil bo‘lishi mumkin">
+              {(id) => (
+                <Select
+                  id={id}
+                  value={usage}
+                  onChange={(value) => setUsage(value as AccountUsage)}
+                  options={ACCOUNT_USAGES.map((value) => ({ value, label: USAGE_LABELS[value] }))}
+                />
+              )}
+            </Field>
+
+            {/* Kanalning o'z qoldig'i yo'q — pul maqsad hisobida turadi. */}
+            {settlesIntoId === '' ? (
+              <Checkbox label="Balans panelida ko‘rsatilsin" checked={showInBalance} onChange={setShowInBalance} />
+            ) : null}
           </>
         ) : null}
 
