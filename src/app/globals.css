@@ -1659,6 +1659,10 @@ textarea.input {
 
 .viz-tooltip {
   position: absolute;
+  /* Gorizontal joylashuv komponentda hisoblanadi — u qaysi ustun ustida
+     turganini biladi. Bu yerda faqat balandligi: legenda ostidan boshlanadi
+     va sichqoncha o'qiyotgan ustunni to'sib qolmaydi. */
+  top: 26px;
   pointer-events: none;
   background: var(--surface-1);
   border: 1px solid var(--border-strong);
