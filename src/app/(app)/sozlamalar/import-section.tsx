@@ -139,6 +139,10 @@ export function ImportSection() {
       });
       setResult(applied);
       setPreview(null);
+      // Import hisob, nuqta, kategoriya VA yozuvlarni bir yo'la o'zgartiradi.
+      // Yangilanmasa ilova eski holatni ko'rsatib turaveradi — balans nol
+      // bo'lib qoladi va yangi hisoblar formalarda chiqmaydi.
+      await app.reloadAll();
       toast('Import tugadi', 'success');
     } catch (error) {
       toast(errorMessage(error), 'error');

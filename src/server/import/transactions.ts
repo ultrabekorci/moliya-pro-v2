@@ -261,3 +261,44 @@ export function usageFromRows(rows: readonly TxRowPlan[]): Map<string, AccountUs
   }
   return result;
 }
+
+/**
+ * Izohdagi asl valyuta summasi: «konditsioner (Aslida: $800 @ 12004.75)».
+ *
+ * Eski dasturda dollarda kiritilgan chiqim SO'MGA o'girilib yozilgan, asl
+ * summa esa izohga qo'shib qo'yilgan. Ya'ni bunday qatorda ustundagi son —
+ * so'm, hisob esa dollar hisobi. Marker bo'lmasa ustundagi son hisobning
+ * o'z valyutasida (masalan $340) — bitta faylda ikkalasi ham uchraydi.
+ *
+ * Ko'paytma ustundagi songa mos kelmasa `null` qaytariladi: noto'g'ri
+ * o'qilgan kurs summani 12 000 barobar buzib yuborardi.
+ */
+export interface OriginalAmount {
+  /** Hisobning o'z valyutasida (800). */
+  amount: number;
+  /** Yozuv paytida ishlatilgan kurs (12004.75). */
+  rate: number;
+  /** Hisobot valyutasidagi ekvivalent — fayldagi ustun qiymati. */
+  baseAmount: number;
+}
+
+/** «Aslida» markeri umuman bormi — mos kelmasa ham. */
+export function hasOriginalMarker(note: string): boolean {
+  return /\(\s*aslida\s*:/i.test(note);
+}
+
+export function originalAmount(note: string, columnAmount: number): OriginalAmount | null {
+  const found = /\(\s*aslida\s*:?\s*\$?\s*([\d\s.,]+?)\s*@\s*([\d\s.,]+?)\s*\)/i.exec(note);
+  if (!found) return null;
+
+  // Bo'shliq va minglik vergul olib tashlanadi, o'nlik nuqta qoladi.
+  const decimal = (raw: string): number => Number(raw.replace(/[\s,]/g, ''));
+  const amount = decimal(found[1]!);
+  const rate = decimal(found[2]!);
+  if (!Number.isFinite(amount) || !Number.isFinite(rate) || amount <= 0 || rate <= 0) return null;
+
+  // Yaxlitlash farqi bo'lishi mumkin, shuning uchun qat'iy tenglik emas.
+  if (Math.abs(amount * rate - columnAmount) > Math.max(2, Math.abs(columnAmount) * 0.001)) return null;
+
+  return { amount, rate, baseAmount: columnAmount };
+}
