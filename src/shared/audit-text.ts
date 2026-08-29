@@ -21,6 +21,7 @@ const SAVED: Record<string, string> = {
   'catalog.savePoint': 'Savdo nuqtasi',
   'catalog.saveCategory': 'Kategoriya',
   'payroll.saveEmployee': 'Xodim',
+  'credit.save': 'Kredit',
   'payroll.saveDeductionType': 'Ushlab qolish turi',
 };
 
@@ -30,6 +31,7 @@ const DELETED: Record<string, string> = {
   'catalog.deletePoint': 'Savdo nuqtasi',
   'catalog.deleteCategory': 'Kategoriya',
   'payroll.deleteEmployee': 'Xodim',
+  'credit.delete': 'Kredit',
   'payroll.deleteDeductionType': 'Ushlab qolish turi',
 };
 
@@ -115,6 +117,13 @@ export function describeAudit(entry: AuditEntry, options: AuditTextOptions = {})
     }
     case 'payroll.deletePayment':
       return 'Oylik to‘lovi o‘chirildi';
+    case 'credit.pay': {
+      const total =
+        (num(data.principalMinor) ?? 0) + (num(data.interestMinor) ?? 0) + (num(data.penaltyMinor) ?? 0);
+      return total === 0 ? 'Kredit to‘lovi qo‘shildi' : `Kredit to‘lovi — ${money(total)}`;
+    }
+    case 'credit.deletePayment':
+      return 'Kredit to‘lovi o‘chirildi';
     default:
       // Tanilmagan amal — texnik nomi bilan qoladi.
       return entry.action;

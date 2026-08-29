@@ -31,6 +31,7 @@ const NAV: NavItem[] = [
   { href: '/hisoblar', label: 'Hisoblar', visible: (allowed) => allowed('catalog', 'view') },
   { href: '/hisobotlar', label: 'Hisobotlar', visible: (allowed) => allowed('dashboard', 'view') },
   { href: '/oylik', label: 'Oylik', visible: (allowed) => allowed('payroll', 'view') },
+  { href: '/kredit', label: 'Kreditlar', visible: (allowed) => allowed('credit', 'view') },
   {
     href: '/sozlamalar',
     label: 'Sozlamalar',
