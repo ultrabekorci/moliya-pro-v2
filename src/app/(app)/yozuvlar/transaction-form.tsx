@@ -38,6 +38,21 @@ export function TransactionForm({
   const isEdit = batch !== null;
 
   const accounts = useMemo(() => app.catalog.accounts.filter((account) => account.active), [app.catalog.accounts]);
+
+  // Kirim va chiqim yo'llari bir xil emas: pul Uzcard orqali KELADI, lekin
+  // chiqim to'g'ridan-to'g'ri Bankdan bo'ladi. O'tkazma esa haqiqiy hisoblar
+  // orasida — kanalning o'zida pul turmaydi.
+  const incomeMethods = useMemo(
+    () => accounts.filter((account) => account.usage === 'income' || account.usage === 'both'),
+    [accounts],
+  );
+  const expenseMethods = useMemo(
+    () => accounts.filter((account) => account.usage === 'expense' || account.usage === 'both'),
+    [accounts],
+  );
+  const realAccounts = useMemo(() => accounts.filter((account) => account.settlesIntoId === null), [accounts]);
+
+  const methods = kind === 'income' ? incomeMethods : kind === 'expense' ? expenseMethods : realAccounts;
   const points = useMemo(() => app.catalog.points.filter((point) => point.active), [app.catalog.points]);
   const expenseCategories = useMemo(
     () => app.catalog.categories.filter((c) => c.active && (c.kind === 'expense' || c.kind === 'both')),
@@ -50,7 +65,7 @@ export function TransactionForm({
   const [note, setNote] = useState(batch?.note ?? '');
   const [pointId, setPointId] = useState(batch?.pointId ?? '');
   const [categoryId, setCategoryId] = useState(batch?.categoryId ?? '');
-  const [accountId, setAccountId] = useState(firstEntry?.accountId ?? '');
+  const [accountId, setAccountId] = useState(firstEntry?.channelId ?? firstEntry?.accountId ?? '');
   const [amount, setAmount] = useState(
     firstEntry ? String(minorToMajor(firstEntry.amountMinor, firstEntry.currency)) : '',
   );
@@ -63,8 +78,10 @@ export function TransactionForm({
 
   const [entries, setEntries] = useState<Record<string, string>>(() => {
     const initial: Record<string, string> = {};
-    for (const account of accounts) {
-      const existing = batch?.entries.find((entry) => entry.accountId === account.id);
+    for (const account of incomeMethods) {
+      // Yozuv kanal orqali kiritilgan bo'lsa `channelId` da o'sha kanal turadi,
+      // aks holda hisobning o'zi tanlangan bo'ladi.
+      const existing = batch?.entries.find((entry) => (entry.channelId ?? entry.accountId) === account.id);
       initial[account.id] = existing ? String(minorToMajor(existing.amountMinor, existing.currency)) : '';
     }
     return initial;
@@ -101,7 +118,7 @@ export function TransactionForm({
     await onSaved();
   });
 
-  if (accounts.length === 0) {
+  if (methods.length === 0) {
     return (
       <Modal title="Hisoblar yo‘q" onClose={onClose}>
         <p className="modal__message">
@@ -111,7 +128,7 @@ export function TransactionForm({
     );
   }
 
-  const accountOptions = accounts.map((account) => ({
+  const accountOptions = methods.map((account) => ({
     value: account.id,
     label: `${account.name} (${account.currency})`,
   }));
@@ -161,7 +178,7 @@ export function TransactionForm({
             <div className="field">
               <span className="field__label">Summalar</span>
               <div className="amount-grid">
-                {accounts.map((account) => (
+                {incomeMethods.map((account) => (
                   <label className="amount-grid__row" key={account.id}>
                     <span className="amount-grid__label">
                       <span>{account.name}</span>

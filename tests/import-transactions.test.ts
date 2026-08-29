@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { planTransactions } from '../src/server/import/transactions';
+import { planTransactions, usageFromRows } from '../src/server/import/transactions';
 import type { Cell, Sheet } from '../src/server/import/source';
 
 const cell = (value: string | number | null): Cell => ({ value, hasFormula: false, formula: null });
@@ -99,5 +99,44 @@ describe('planTransactions', () => {
       sheet([['2026-08-01', '', 'Chorsu', 'Savdo', 'Naqd', 100, 0, '', '1']]),
     ]);
     expect(plan.firms).toEqual(['Smartmiz', 'Greenpen']);
+  });
+});
+
+describe('usageFromRows', () => {
+  const row = (kind: 'income' | 'expense' | 'transfer', accountName: string) =>
+    ({
+      rowNumber: 1,
+      date: '2026-08-01',
+      batchKey: 'b',
+      kind,
+      pointName: '',
+      categoryName: '',
+      accountName,
+      counterAccountName: '',
+      inAmount: 0,
+      outAmount: 0,
+      note: '',
+    }) as const;
+
+  it('faqat kirimda uchragan usulni «income» deb belgilaydi', () => {
+    const usage = usageFromRows([row('income', 'Uzcard'), row('income', 'Uzcard')]);
+    expect(usage.get('uzcard')).toBe('income');
+  });
+
+  it('faqat chiqimda uchragan usulni «expense» deb belgilaydi', () => {
+    expect(usageFromRows([row('expense', 'Bank')]).get('bank')).toBe('expense');
+  });
+
+  it('ikkalasida uchrasa «both»', () => {
+    const usage = usageFromRows([row('income', 'Naqd'), row('expense', 'Naqd')]);
+    expect(usage.get('naqd')).toBe('both');
+  });
+
+  it('o‘tkazma hisobga olinmaydi', () => {
+    // `Naqd -> Bank` dagi Bank kirim usuli degani emas: o'tkazma formasi
+    // baribir haqiqiy hisoblar ro'yxatidan foydalanadi.
+    const usage = usageFromRows([row('transfer', 'Naqd'), row('expense', 'Bank')]);
+    expect(usage.has('naqd')).toBe(false);
+    expect(usage.get('bank')).toBe('expense');
   });
 });

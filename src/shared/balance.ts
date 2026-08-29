@@ -62,8 +62,12 @@ export function combineBalances(
   movements: readonly AccountMovement[],
   options: BalanceOptions,
 ): AccountBalance[] {
+  // Kanal hisob emas: puli o'zida turmaydi, shuning uchun qoldig'i ham yo'q.
+  // Yozuvlarda `accountId` doim haqiqiy hisob, ya'ni hech narsa yo'qolmaydi.
+  const real = accounts.filter((account) => account.settlesIntoId === null);
+
   const totals = new Map<string, MinorUnits>();
-  for (const account of accounts) totals.set(account.id, 0);
+  for (const account of real) totals.set(account.id, 0);
 
   const add = (accountId: string | null | undefined, delta: MinorUnits): void => {
     if (!accountId) return;
@@ -89,7 +93,7 @@ export function combineBalances(
     }
   }
 
-  return accounts
+  return real
     .map((account) => {
       const balanceMinor = totals.get(account.id) ?? 0;
       const rate = rateFor(account.currency, options.baseCurrency, options.rates);

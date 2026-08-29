@@ -13,7 +13,8 @@ import type { AccountRow, CategoryRow, FirmRow, PointRow } from '@/db/schema';
 import { AppError, validationError } from '@/shared/api';
 import type { AccountInput, CategoryInput, FirmInput, PointInput } from '@/shared/api';
 import type { Account, Catalog, Category, ExpenseAllocation, Firm, Point } from '@/shared/types';
-import { CATEGORY_KINDS, EXPENSE_ALLOCATIONS } from '@/shared/types';
+import type { AccountUsage } from '@/shared/types';
+import { ACCOUNT_USAGES, CATEGORY_KINDS, EXPENSE_ALLOCATIONS } from '@/shared/types';
 import { LIMITS, optionalId, requireBoolean, requireCurrency, requireEnum, requireId, requireString } from '@/shared/validation';
 
 // ---------------------------------------------------------------------------
@@ -37,6 +38,8 @@ function toAccount(row: AccountRow): Account {
     currency: row.currency,
     active: row.active,
     showInBalance: row.showInBalance,
+    settlesIntoId: row.settlesIntoId,
+    usage: row.usage as AccountUsage,
     sortOrder: row.sortOrder,
   };
 }
@@ -222,16 +225,83 @@ export async function deleteFirm(organizationId: string, id: string): Promise<vo
 // Hisoblar
 // ---------------------------------------------------------------------------
 
+/**
+ * «Qayerga tushadi» ni tekshiradi va qaytaradi.
+ *
+ * Qoidalar ataylab qattiq: kanal zanjiri yoki valyutasi boshqa kanal balansni
+ * jimgina buzadi, va buni oylar o'tib payqash mumkin.
+ */
+async function resolveSettlesInto(
+  organizationId: string,
+  selfId: string | null,
+  raw: unknown,
+  currency: string,
+): Promise<string | null> {
+  const targetId = optionalId(raw, 'settlesIntoId');
+  if (!targetId) return null;
+  if (selfId && targetId === selfId) {
+    throw validationError('Hisob o‘z-o‘ziga tushmaydi', 'settlesIntoId');
+  }
+
+  const rows = await db
+    .select()
+    .from(accounts)
+    .where(and(eq(accounts.id, targetId), eq(accounts.organizationId, organizationId)))
+    .limit(1);
+  const target = rows[0];
+  if (!target) throw validationError('Bunday hisob yo‘q', 'settlesIntoId');
+
+  if (target.settlesIntoId) {
+    throw validationError(
+      `«${target.name}» ning o‘zi boshqa hisobga tushadi — zanjir qilib bo‘lmaydi. Oxirgi hisobni tanlang.`,
+      'settlesIntoId',
+    );
+  }
+  if (target.currency.toUpperCase() !== currency.toUpperCase()) {
+    throw validationError(
+      `Valyutalar bir xil bo‘lishi kerak: «${target.name}» — ${target.currency}.`,
+      'settlesIntoId',
+    );
+  }
+
+  // Bu hisobga boshqalar tushayotgan bo'lsa, uning o'zi kanalga aylanolmaydi.
+  if (selfId) {
+    const dependants = await db
+      .select({ name: accounts.name })
+      .from(accounts)
+      .where(and(eq(accounts.organizationId, organizationId), eq(accounts.settlesIntoId, selfId)))
+      .limit(1);
+    const first = dependants[0];
+    if (first) {
+      throw validationError(
+        `Bu hisobga «${first.name}» tushadi — avval o‘shani boshqa hisobga yo‘naltiring.`,
+        'settlesIntoId',
+      );
+    }
+  }
+
+  return targetId;
+}
+
 export async function saveAccount(organizationId: string, input: AccountInput): Promise<{ id: string }> {
   const name = requireString(input.name, 'nom', { min: LIMITS.nameMin, max: LIMITS.nameMax });
   const currency = requireCurrency(input.currency);
   const id = input.id ? requireId(input.id, 'id') : null;
+  const current = id ? await requireOwned(accounts, organizationId, id, 'Hisob') : null;
+
+  // Berilmagan maydon o'zgarmaydi: eski klient yuborgan so'rov jimgina
+  // kanal ulanishini uzib qo'ymasligi kerak.
+  const settlesIntoId = await resolveSettlesInto(
+    organizationId,
+    id,
+    input.settlesIntoId === undefined ? current?.settlesIntoId : input.settlesIntoId,
+    currency,
+  );
+  const usage = requireEnum(input.usage ?? current?.usage ?? 'both', ACCOUNT_USAGES, 'usage');
 
   await assertNameFree(accounts, organizationId, name, id, 'hisob');
 
-  if (id) {
-    const current = await requireOwned(accounts, organizationId, id, 'Hisob');
-
+  if (id && current) {
     // Valyutani o'zgartirish mavjud qoldiqni ma'nosiz qilib qo'yadi.
     if (current.currency !== currency) {
       const used = await isUsed(
@@ -253,6 +323,8 @@ export async function saveAccount(organizationId: string, input: AccountInput): 
         currency,
         active: requireBoolean(input.active, current.active),
         showInBalance: requireBoolean(input.showInBalance, current.showInBalance),
+        settlesIntoId,
+        usage,
         ...(typeof input.sortOrder === 'number' ? { sortOrder: input.sortOrder } : {}),
         updatedAt: new Date(),
       })
@@ -268,6 +340,8 @@ export async function saveAccount(organizationId: string, input: AccountInput): 
       currency,
       active: requireBoolean(input.active, true),
       showInBalance: requireBoolean(input.showInBalance, true),
+      settlesIntoId,
+      usage,
       sortOrder: typeof input.sortOrder === 'number' ? input.sortOrder : await nextSortOrder(accounts, organizationId),
     })
     .returning({ id: accounts.id });
@@ -276,9 +350,25 @@ export async function saveAccount(organizationId: string, input: AccountInput): 
 
 export async function deleteAccount(organizationId: string, id: string): Promise<void> {
   await requireOwned(accounts, organizationId, id, 'Hisob');
+
+  // Bunga tushadigan kanal qolgan bo'lsa, o'chirish ularni yetim qoldiradi.
+  const dependants = await db
+    .select({ name: accounts.name })
+    .from(accounts)
+    .where(and(eq(accounts.organizationId, organizationId), eq(accounts.settlesIntoId, id)))
+    .limit(1);
+  const first = dependants[0];
+  if (first) {
+    throw validationError(`Bu hisobga «${first.name}» tushadi — avval o‘shani o‘chiring yoki yo‘naltiring.`, 'id');
+  }
+
   const used = await isUsed(
     organizationId,
-    or(eq(transactions.accountId, id), eq(transactions.counterAccountId, id))!,
+    or(
+      eq(transactions.accountId, id),
+      eq(transactions.counterAccountId, id),
+      eq(transactions.channelId, id),
+    )!,
   );
   if (used) throw usageError('hisob');
   await db.delete(accounts).where(and(eq(accounts.id, id), eq(accounts.organizationId, organizationId)));

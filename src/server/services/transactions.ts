@@ -65,6 +65,7 @@ function toDomain(row: TransactionRow): Transaction {
     pointId: row.pointId,
     categoryId: row.categoryId,
     accountId: row.accountId,
+    channelId: row.channelId,
     amountMinor: row.amountMinor,
     currency: row.currency,
     counterAccountId: row.counterAccountId,
@@ -86,7 +87,24 @@ function toDomain(row: TransactionRow): Transaction {
 // Saqlash
 // ---------------------------------------------------------------------------
 
-async function requireAccount(organizationId: string, accountId: unknown, field: string) {
+/**
+ * Tanlangan to'lov usulini haqiqiy hisobga aylantiradi.
+ *
+ * Foydalanuvchi «Uzcard» ni tanlaydi, lekin pul Bankda turadi. Shuning uchun
+ * summa DOIM `settled` hisobiga yoziladi, `channel` esa faqat «qaysi yo'l
+ * bilan» degan savol uchun saqlanadi. Balans va valyuta hisobi shu tufayli
+ * kanallardan butunlay xabarsiz qoladi.
+ */
+interface Chosen {
+  /** Pul haqiqatan turadigan hisob. */
+  settled: typeof accounts.$inferSelect;
+  /** Foydalanuvchi tanlagan kanal — hisobning o'zi tanlangan bo'lsa `null`. */
+  channelId: string | null;
+  /** Xabarlarda foydalanuvchi ko'rgan nom turishi uchun. */
+  chosenName: string;
+}
+
+async function requireAccount(organizationId: string, accountId: unknown, field: string): Promise<Chosen> {
   const id = optionalId(accountId, field);
   if (!id) throw validationError('Hisobni tanlang', field);
   const rows = await db
@@ -96,7 +114,20 @@ async function requireAccount(organizationId: string, accountId: unknown, field:
     .limit(1);
   const account = rows[0];
   if (!account) throw validationError('Bunday hisob yo‘q', field);
-  return account;
+
+  if (!account.settlesIntoId) {
+    return { settled: account, channelId: null, chosenName: account.name };
+  }
+
+  const targets = await db
+    .select()
+    .from(accounts)
+    .where(and(eq(accounts.id, account.settlesIntoId), eq(accounts.organizationId, organizationId)))
+    .limit(1);
+  const settled = targets[0];
+  if (!settled) throw validationError(`«${account.name}» qaysi hisobga tushishi sozlanmagan`, field);
+
+  return { settled, channelId: account.id, chosenName: account.name };
 }
 
 async function parsePositiveAmount(
@@ -135,6 +166,7 @@ async function toBase(organizationId: string, amountMinor: number, currency: str
 
 interface PreparedRow {
   accountId: string;
+  channelId: string | null;
   amountMinor: number;
   currency: string;
   counterAccountId: string | null;
@@ -159,18 +191,23 @@ async function prepareRows(
       const raw = String(entry?.amount ?? '').trim();
       if (raw === '' || raw === '0') continue;
 
-      const account = await requireAccount(organizationId, entry?.accountId, 'accountId');
-      if (seen.has(account.id)) {
-        throw validationError(`«${account.name}» hisobi ikki marta ko‘rsatilgan`, 'entries');
+      const chosen = await requireAccount(organizationId, entry?.accountId, 'accountId');
+      // Takrorlanish TANLANGAN usul bo'yicha: Uzcard ham, Humo ham Bankka
+      // tushadi, lekin bu ikkita alohida qator — birlashtirib bo'lmaydi.
+      const chosenId = chosen.channelId ?? chosen.settled.id;
+      if (seen.has(chosenId)) {
+        throw validationError(`«${chosen.chosenName}» ikki marta ko‘rsatilgan`, 'entries');
       }
-      seen.add(account.id);
+      seen.add(chosenId);
 
-      const amountMinor = await parsePositiveAmount(organizationId, raw, account.currency, 'entries');
-      const { rate, baseMinor } = await toBase(organizationId, amountMinor, account.currency, date);
+      const currency = chosen.settled.currency;
+      const amountMinor = await parsePositiveAmount(organizationId, raw, currency, 'entries');
+      const { rate, baseMinor } = await toBase(organizationId, amountMinor, currency, date);
       rows.push({
-        accountId: account.id,
+        accountId: chosen.settled.id,
+        channelId: chosen.channelId,
         amountMinor,
-        currency: account.currency,
+        currency,
         counterAccountId: null,
         counterAmountMinor: null,
         counterCurrency: null,
@@ -183,7 +220,8 @@ async function prepareRows(
     return rows;
   }
 
-  const account = await requireAccount(organizationId, input.accountId, 'accountId');
+  const chosen = await requireAccount(organizationId, input.accountId, 'accountId');
+  const account = chosen.settled;
   const amountMinor = await parsePositiveAmount(organizationId, input.amount, account.currency, 'amount');
 
   if (kind === 'expense') {
@@ -191,6 +229,7 @@ async function prepareRows(
     return [
       {
         accountId: account.id,
+        channelId: chosen.channelId,
         amountMinor,
         currency: account.currency,
         counterAccountId: null,
@@ -202,7 +241,7 @@ async function prepareRows(
     ];
   }
 
-  const counter = await requireAccount(organizationId, input.counterAccountId, 'counterAccountId');
+  const counter = (await requireAccount(organizationId, input.counterAccountId, 'counterAccountId')).settled;
   const shapeError = validateTransferShape({
     kind: 'transfer',
     accountId: account.id,
@@ -229,6 +268,7 @@ async function prepareRows(
   return [
     {
       accountId: account.id,
+      channelId: chosen.channelId,
       amountMinor,
       currency: account.currency,
       counterAccountId: counter.id,

@@ -3,7 +3,7 @@ import { combineBalances, computeBalances, movementDelta, totalInBase, validateT
 import type { Account, Transaction } from '../src/shared/types';
 
 function account(id: string, name: string, currency = 'UZS', sortOrder = 0): Account {
-  return { id, name, currency, active: true, showInBalance: true, sortOrder };
+  return { id, name, currency, active: true, showInBalance: true, settlesIntoId: null, usage: 'both', sortOrder };
 }
 
 let counter = 0;
@@ -16,6 +16,7 @@ function tx(partial: Partial<Transaction> & Pick<Transaction, 'kind' | 'accountI
     firmId: null,
     pointId: null,
     categoryId: null,
+    channelId: null,
     currency: 'UZS',
     counterAccountId: null,
     counterAmountMinor: null,
@@ -291,5 +292,52 @@ describe('movementDelta — bitta hisob nuqtai nazaridan', () => {
     const balances = computeBalances(accounts, entries, options);
     expect(cashFromDeltas).toBe(balances.find((b) => b.accountId === 'cash')?.balanceMinor);
     expect(bankFromDeltas).toBe(balances.find((b) => b.accountId === 'bank')?.balanceMinor);
+  });
+});
+
+describe('kanallar (Uzcard/Humo → Bank)', () => {
+  /** Kanal: puli o'zida turmaydi, `settlesIntoId` ko'rsatgan hisobga tushadi. */
+  function channel(id: string, name: string, into: string): Account {
+    return { ...account(id, name), settlesIntoId: into };
+  }
+
+  it('kanalning o‘z qatori bo‘lmaydi', () => {
+    const accounts = [account('bank', 'Bank'), channel('uzcard', 'Uzcard', 'bank')];
+    const balances = computeBalances(accounts, [], options);
+    expect(balances.map((row) => row.accountId)).toEqual(['bank']);
+  });
+
+  it('uch kanal orqali kelgan pul bitta bank qoldig‘iga yig‘iladi', () => {
+    // Aynan v1 dagi holat: Uzcard, Humo va Perechisleniya bitta bank
+    // hisobiga tushadi, shuning uchun balans uchga bo‘linmasligi kerak.
+    const accounts = [
+      account('bank', 'Bank'),
+      channel('uzcard', 'Uzcard', 'bank'),
+      channel('humo', 'Humo', 'bank'),
+      channel('perech', 'Perechisleniya', 'bank'),
+    ];
+    const balances = computeBalances(
+      accounts,
+      [
+        // Yozuvda `accountId` DOIM haqiqiy hisob — kanal alohida maydonda.
+        tx({ kind: 'income', accountId: 'bank', channelId: 'uzcard', amountMinor: 50_000 }),
+        tx({ kind: 'income', accountId: 'bank', channelId: 'humo', amountMinor: 30_000 }),
+        tx({ kind: 'income', accountId: 'bank', channelId: 'perech', amountMinor: 20_000 }),
+        tx({ kind: 'expense', accountId: 'bank', amountMinor: 15_000 }),
+      ],
+      options,
+    );
+    expect(balances).toHaveLength(1);
+    expect(balances[0]?.balanceMinor).toBe(85_000);
+  });
+
+  it('jami qoldiqqa kanal ikki marta qo‘shilmaydi', () => {
+    const accounts = [account('bank', 'Bank'), channel('uzcard', 'Uzcard', 'bank')];
+    const balances = computeBalances(
+      accounts,
+      [tx({ kind: 'income', accountId: 'bank', channelId: 'uzcard', amountMinor: 40_000 })],
+      options,
+    );
+    expect(totalInBase(balances)).toBe(40_000);
   });
 });

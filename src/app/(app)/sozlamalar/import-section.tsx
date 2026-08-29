@@ -68,12 +68,14 @@ export function ImportSection() {
   const [pointFirm, setPointFirm] = useState<Record<string, string>>({});
   const [currencies, setCurrencies] = useState<Record<string, string>>({});
   const [mapTo, setMapTo] = useState<Record<string, string>>({});
+  const [settlesInto, setSettlesInto] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
 
   const refKey = (item: { kind: ReferenceKind; name: string }): string => referenceKey(item.kind, item.name);
 
   /** Shu tur uchun ilovada bor yozuvlar — «mavjudiga bog'lash» ro'yxati. */
   const optionsFor = (kind: ReferenceKind): { id: string; name: string }[] => preview?.options?.[kind] ?? [];
+  const settleOptions = preview?.settleTargets ?? [];
 
   const reset = (): void => {
     setPreview(null);
@@ -81,6 +83,7 @@ export function ImportSection() {
     setChosen(new Set());
     setPointFirm({});
     setMapTo({});
+    setSettlesInto({});
   };
 
   const pick = async (picked: File | null): Promise<void> => {
@@ -126,6 +129,7 @@ export function ImportSection() {
           ...pointFirm,
         },
         accountCurrency: currencies,
+        accountSettlesInto: Object.fromEntries(Object.entries(settlesInto).filter(([, id]) => id !== '')),
         mapTo: Object.fromEntries(Object.entries(mapTo).filter(([, id]) => id !== '')),
         // Mavjudiga bog'langani yaratilmaydi — server ham shunday qiladi,
         // lekin ro'yxatni shu yerda tozalash natijadagi sanoqni to'g'ri saqlaydi.
@@ -321,6 +325,29 @@ export function ImportSection() {
                             }))
                           }
                         />
+                      ) : null}
+
+                      {/* Uzcard/Humo/Perechisleniya pulni bitta bank hisobiga
+                          olib keladi. Shu tanlov balansning bo'linib ketishiga
+                          yo'l qo'ymaydi. */}
+                      {item.kind === 'account' && linked === '' && settleOptions.length > 0 ? (
+                        <select
+                          className="input import-missing__link"
+                          aria-label={`${item.name} qayerga tushadi`}
+                          value={settlesInto[item.name] ?? ''}
+                          onChange={(event) =>
+                            setSettlesInto((current) => ({ ...current, [item.name]: event.target.value }))
+                          }
+                        >
+                          <option value="">puli o‘zida turadi</option>
+                          {settleOptions
+                            .filter((target) => target.name !== item.name)
+                            .map((target) => (
+                              <option key={target.id} value={target.id}>
+                                → {target.name}
+                              </option>
+                            ))}
+                        </select>
                       ) : null}
 
                       {/* Nuqtaning firmasi — nomiga qarab taklif qilinadi, lekin

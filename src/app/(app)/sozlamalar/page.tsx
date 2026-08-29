@@ -51,7 +51,7 @@ import type {
 } from '@/shared/types';
 import type { Column } from '@/components/ui';
 import { ImportSection } from './import-section';
-import { ALLOCATION_LABELS, CatalogEditor } from '@/components/catalog-editor';
+import { ALLOCATION_LABELS, CatalogEditor, USAGE_LABELS } from '@/components/catalog-editor';
 import type { CatalogKind, EditorState } from '@/components/catalog-editor';
 import { formatMinor, minorToMajor, parseAmountToMinor } from '@/shared/money';
 import type { MailTestResult } from '@/shared/api';
@@ -305,7 +305,20 @@ function CatalogSection({ kind }: { kind: CatalogKind }) {
             columns={[
               { header: 'Nom', render: (account) => account.name },
               { header: 'Valyuta', width: '100px', render: (account) => account.currency },
-              { header: 'Balansda', width: '110px', render: (account) => (account.showInBalance ? 'Ha' : "Yo'q") },
+              {
+                header: 'Qayerga tushadi',
+                width: '150px',
+                render: (account) =>
+                  account.settlesIntoId
+                    ? (app.accountById(account.settlesIntoId)?.name ?? '—')
+                    : 'o‘zida turadi',
+              },
+              { header: 'Ko‘rinadi', width: '140px', render: (account) => USAGE_LABELS[account.usage] },
+              {
+                header: 'Balansda',
+                width: '110px',
+                render: (account) => (account.settlesIntoId ? '—' : account.showInBalance ? 'Ha' : "Yo'q"),
+              },
               status<Account>(),
               {
                 header: '',

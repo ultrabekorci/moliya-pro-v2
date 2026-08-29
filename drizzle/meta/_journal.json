@@ -29,6 +29,13 @@
       "when": 1787939291212,
       "tag": "0003_optional_point_firm",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1787982214503,
+      "tag": "0004_account_channels",
+      "breakpoints": true
     }
   ]
 }

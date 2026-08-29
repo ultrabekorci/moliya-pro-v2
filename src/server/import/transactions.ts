@@ -13,6 +13,7 @@
  */
 
 import { toIsoDate } from '@/shared/dates';
+import type { AccountUsage } from '@/shared/types';
 import type { Cell, Sheet } from './source';
 
 export type TxKind = 'income' | 'expense' | 'transfer';
@@ -231,4 +232,32 @@ export function planTransactions(sheets: readonly Sheet[], timeZone = 'UTC'): Tx
 
   if (first && last) plan.range = { start: first, end: last };
   return plan;
+}
+
+/**
+ * Har bir hisob fayl ichida qayerda ishlatilganini aniqlaydi.
+ *
+ * Eski faylda kirim va chiqim yo'llari boshqa-boshqa: pul Uzcard orqali
+ * KELADI, chiqim esa Bankdan bo'ladi. Buni qo'lda sozlab chiqish o'rniga
+ * fayldan o'qib olamiz. O'tkazma hisobga olinmaydi — `Naqd -> Bank` dagi
+ * Bank kirim usuli degani emas.
+ */
+export function usageFromRows(rows: readonly TxRowPlan[]): Map<string, AccountUsage> {
+  const seen = new Map<string, { income: boolean; expense: boolean }>();
+  const key = (name: string): string => name.trim().toLowerCase();
+  for (const row of rows) {
+    if (row.kind === 'transfer' || row.accountName === '') continue;
+    const entry = seen.get(key(row.accountName)) ?? { income: false, expense: false };
+    if (row.kind === 'income') entry.income = true;
+    else entry.expense = true;
+    seen.set(key(row.accountName), entry);
+  }
+
+  const result = new Map<string, AccountUsage>();
+  for (const [name, entry] of seen) {
+    if (entry.income && !entry.expense) result.set(name, 'income');
+    else if (entry.expense && !entry.income) result.set(name, 'expense');
+    else result.set(name, 'both');
+  }
+  return result;
 }

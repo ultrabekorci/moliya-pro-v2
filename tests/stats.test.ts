@@ -25,7 +25,16 @@ const pointExcluded: Point = {
 };
 
 const category: Category = { id: 'c1', name: 'Ijara', kind: 'expense', active: true, sortOrder: 1 };
-const account: Account = { id: 'a1', name: 'Naqd', currency: 'UZS', active: true, showInBalance: true, sortOrder: 1 };
+const account: Account = {
+  id: 'a1',
+  name: 'Naqd',
+  currency: 'UZS',
+  active: true,
+  showInBalance: true,
+  settlesIntoId: null,
+  usage: 'both',
+  sortOrder: 1,
+};
 
 const context: StatsContext = {
   firms: [firmA, firmB],
@@ -47,6 +56,7 @@ function tx(partial: Partial<Transaction> & Pick<Transaction, 'kind' | 'baseAmou
     pointId: null,
     categoryId: null,
     accountId: 'a1',
+    channelId: null,
     amountMinor: partial.baseAmountMinor,
     currency: 'UZS',
     counterAccountId: null,
