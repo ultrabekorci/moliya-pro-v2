@@ -35,6 +35,7 @@ export const RESOURCES = [
   'config',
   'audit',
   'payroll',
+  'credit',
 ] as const;
 
 export type Resource = (typeof RESOURCES)[number];
@@ -603,4 +604,89 @@ export interface AuditEntry {
   entity: string;
   entityId: string;
   details: string;
+}
+
+// ---------------------------------------------------------------------------
+// Kreditlar
+// ---------------------------------------------------------------------------
+
+export const CREDIT_STATUSES = ['active', 'closed'] as const;
+export type CreditStatus = (typeof CREDIT_STATUSES)[number];
+
+/**
+ * Olingan kredit.
+ *
+ * `lender` — erkin matn: kodda hech qanday bank nomi yo'q, har bir tashkilot
+ * o'zinikini yozadi. Firma ixtiyoriy — kredit birorta firmaga tegishli
+ * bo'lmasligi mumkin.
+ */
+export interface Credit {
+  id: string;
+  name: string;
+  contractNumber: string;
+  lender: string;
+  firmId: string | null;
+  currency: CurrencyCode;
+  principalMinor: MinorUnits;
+  /** Muddat oyda. `0` — muddat belgilanmagan. */
+  termMonths: number;
+  startDate: IsoDate;
+  status: CreditStatus;
+  note: string;
+  sortOrder: number;
+}
+
+/**
+ * Bir oylik to'lov. Uch qismi alohida: asosiy qarz qarzni kamaytiradi,
+ * foiz va penya esa xarajat — ularni qo'shib yuborilsa «qancha qarz qoldi»
+ * degan savolga javob berib bo'lmaydi.
+ */
+export interface CreditPayment {
+  id: string;
+  creditId: string;
+  date: IsoDate;
+  principalMinor: MinorUnits;
+  interestMinor: MinorUnits;
+  penaltyMinor: MinorUnits;
+  /** Kassadan chiqim yozuvi. `null` — pul harakati alohida yozilgan. */
+  batchId: string | null;
+  note: string;
+}
+
+export interface CreditTotals {
+  paidPrincipalMinor: MinorUnits;
+  paidInterestMinor: MinorUnits;
+  paidPenaltyMinor: MinorUnits;
+  /** Uchalasining yig'indisi — kassadan chiqqan umumiy pul. */
+  paidTotalMinor: MinorUnits;
+  remainingPrincipalMinor: MinorUnits;
+  /** To'langan asosiy qarzning ulushi. Summa nol bo'lsa `null`. */
+  progressPercent: number | null;
+  /** Muddat oxirigacha qolgan oy. Muddat belgilanmagan bo'lsa `null`. */
+  monthsLeft: number | null;
+  lastPaymentDate: IsoDate | null;
+}
+
+export interface CreditView extends Credit {
+  totals: CreditTotals;
+  payments: CreditPayment[];
+}
+
+/** Kesim: qarz beruvchi yoki valyuta bo'yicha. */
+export interface CreditGroup {
+  /** Guruh nomi — qarz beruvchi yoki valyuta kodi. */
+  key: string;
+  currency: CurrencyCode;
+  count: number;
+  principalMinor: MinorUnits;
+  paidPrincipalMinor: MinorUnits;
+  paidInterestMinor: MinorUnits;
+  paidPenaltyMinor: MinorUnits;
+  remainingPrincipalMinor: MinorUnits;
+}
+
+export interface CreditSummary {
+  credits: CreditView[];
+  byLender: CreditGroup[];
+  byCurrency: CreditGroup[];
 }

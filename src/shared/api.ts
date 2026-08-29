@@ -26,6 +26,8 @@ import type {
   AuthProvider,
   Catalog,
   CurrencyCode,
+  CreditStatus,
+  CreditSummary,
   DashboardStats,
   DateRange,
   IsoDate,
@@ -217,6 +219,37 @@ export interface PayrollPayInput {
   postExpense?: boolean;
   accountId?: string | null;
   /** `postExpense` bo'lsa majburiy — chiqim kategoriyasi. */
+  categoryId?: string | null;
+  note?: string;
+}
+
+export interface CreditInput {
+  id?: string | null;
+  name: string;
+  contractNumber?: string;
+  /** Kim bergan — bank yoki boshqa qarz beruvchi. Erkin matn. */
+  lender?: string;
+  /** Ixtiyoriy: kredit birorta firmaga tegishli bo'lmasligi mumkin. */
+  firmId?: string | null;
+  currency: CurrencyCode;
+  principalMinor: number;
+  termMonths?: number;
+  startDate: IsoDate;
+  status?: CreditStatus;
+  note?: string;
+  sortOrder?: number;
+}
+
+export interface CreditPayInput {
+  creditId: string;
+  date: IsoDate;
+  principalMinor?: number;
+  interestMinor?: number;
+  penaltyMinor?: number;
+  /** Kassadan chiqim yozuvi yaratilsinmi. */
+  postExpense?: boolean;
+  accountId?: string | null;
+  /** `postExpense` bo'lsa majburiy. */
   categoryId?: string | null;
   note?: string;
 }
@@ -457,6 +490,12 @@ export interface ApiContract {
   'tx.accountLedger': { params: AccountLedgerQuery; result: AccountLedger };
   'tx.dashboard': { params: DashboardQuery; result: DashboardStats };
   'tx.report': { params: ReportQuery; result: ReportResult };
+
+  'credit.list': { params: Record<string, never>; result: CreditSummary };
+  'credit.save': { params: CreditInput; result: { id: string } };
+  'credit.delete': { params: DeleteInput; result: { ok: true } };
+  'credit.pay': { params: CreditPayInput; result: { id: string } };
+  'credit.deletePayment': { params: DeleteInput; result: { ok: true } };
   'ai.summary': { params: ReportQuery; result: AiSummary };
 
   'catalog.get': { params: Record<string, never>; result: Catalog };

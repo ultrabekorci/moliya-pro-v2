@@ -597,3 +597,76 @@ export type CategoryRow = typeof categories.$inferSelect;
 export type TransactionRow = typeof transactions.$inferSelect;
 export type FxRateRow = typeof fxRates.$inferSelect;
 export type AuditRow = typeof auditLog.$inferSelect;
+
+// ---------------------------------------------------------------------------
+// Kreditlar
+// ---------------------------------------------------------------------------
+
+/**
+ * Olingan kredit.
+ *
+ * Kod hech qanday bank yoki kredit nomini bilmaydi: `lender` oddiy matn,
+ * ya'ni istalgan tashkilot o'z bankini o'zi yozadi. Firma IXTIYORIY —
+ * kredit birorta firmaga tegishli bo'lmasligi mumkin.
+ */
+export const credits = pgTable(
+  'credits',
+  {
+    id: id(),
+    organizationId: orgId(),
+    name: text('name').notNull(),
+    /** Shartnoma raqami — hisobotda va bank bilan gaplashishda kerak. */
+    contractNumber: text('contract_number').notNull().default(''),
+    /** Kim bergan: bank yoki boshqa qarz beruvchi. Erkin matn. */
+    lender: text('lender').notNull().default(''),
+    firmId: uuid('firm_id').references(() => firms.id, { onDelete: 'restrict' }),
+    currency: text('currency').notNull(),
+    /** Olingan asosiy qarz, minor birlikda. */
+    principalMinor: bigint('principal_minor', { mode: 'number' }).notNull(),
+    /** Muddat — oyda. Nol bo'lsa muddat belgilanmagan. */
+    termMonths: integer('term_months').notNull().default(0),
+    startDate: date('start_date').notNull(),
+    /** `active` — to'lanyapti, `closed` — yopilgan. */
+    status: text('status').notNull().default('active'),
+    note: text('note').notNull().default(''),
+    sortOrder: integer('sort_order').notNull().default(0),
+    createdAt: createdAt(),
+    createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+    updatedAt: updatedAt(),
+    updatedBy: uuid('updated_by').references(() => users.id, { onDelete: 'set null' }),
+  },
+  (table) => [index('credits_org_idx').on(table.organizationId, table.sortOrder)],
+);
+
+/**
+ * Kredit bo'yicha bir oylik to'lov.
+ *
+ * Uch qismi alohida saqlanadi: asosiy qarz qarzni kamaytiradi, foiz va penya
+ * esa xarajat. Ularni bitta summaga qo'shib yuborilsa, «qancha qarz qoldi»
+ * degan savolga javob berib bo'lmaydi.
+ *
+ * `batchId` — kassadan chiqim yozuvi bilan bog'lanish. Bo'sh bo'lsa pul
+ * harakati alohida yozilgan (masalan eski ma'lumot import qilingan) va bu
+ * satr faqat qarzni hisoblash uchun.
+ */
+export const creditPayments = pgTable(
+  'credit_payments',
+  {
+    id: id(),
+    creditId: uuid('credit_id')
+      .notNull()
+      .references(() => credits.id, { onDelete: 'cascade' }),
+    date: date('date').notNull(),
+    principalMinor: bigint('principal_minor', { mode: 'number' }).notNull().default(0),
+    interestMinor: bigint('interest_minor', { mode: 'number' }).notNull().default(0),
+    penaltyMinor: bigint('penalty_minor', { mode: 'number' }).notNull().default(0),
+    batchId: uuid('batch_id'),
+    note: text('note').notNull().default(''),
+    createdAt: createdAt(),
+    createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+  },
+  (table) => [index('credit_payments_credit_idx').on(table.creditId, table.date)],
+);
+
+export type CreditRow = typeof credits.$inferSelect;
+export type CreditPaymentRow = typeof creditPayments.$inferSelect;
