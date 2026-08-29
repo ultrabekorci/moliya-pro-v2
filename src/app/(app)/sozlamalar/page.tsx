@@ -54,6 +54,7 @@ import { ImportSection } from './import-section';
 import { ALLOCATION_LABELS, CatalogEditor, USAGE_LABELS } from '@/components/catalog-editor';
 import type { CatalogKind, EditorState } from '@/components/catalog-editor';
 import { formatMinor, minorToMajor, parseAmountToMinor } from '@/shared/money';
+import { describeAudit } from '@/shared/audit-text';
 import { checkPasswordStrength } from '@/shared/validation';
 
 type Section =
@@ -101,7 +102,7 @@ export default function SettingsPage() {
       label: 'Ma’lumotnomalar',
       items: [
         { id: 'firms', label: 'Firmalar', count: app.catalog.firms.length, visible: canCatalog },
-        { id: 'accounts', label: 'Hisoblar', count: app.catalog.accounts.length, visible: canCatalog },
+        { id: 'accounts', label: 'To‘lov turlari', count: app.catalog.accounts.length, visible: canCatalog },
         { id: 'points', label: 'Savdo nuqtalari', count: app.catalog.points.length, visible: canCatalog },
         { id: 'categories', label: 'Kategoriyalar', count: app.catalog.categories.length, visible: canCatalog },
       ],
@@ -109,14 +110,14 @@ export default function SettingsPage() {
     {
       label: 'Oylik',
       items: [
-        { id: 'employees', label: 'Xodimlar (oylik)', visible: canPayroll },
+        { id: 'employees', label: 'Xodimlar', visible: canPayroll },
         { id: 'deductions', label: 'Ushlab qolish turlari', visible: canPayroll },
       ],
     },
     {
       label: 'Jamoa',
       items: [
-        { id: 'members', label: 'Xodimlar', visible: canMembers },
+        { id: 'members', label: 'Foydalanuvchilar', visible: canMembers },
         { id: 'audit', label: 'Amallar tarixi', visible: canAudit },
       ],
     },
@@ -210,9 +211,10 @@ const SECTION_TEXT: Record<CatalogKind, { title: string; add: string; about: str
     empty: 'Birinchi firmani qo‘shing — savdo nuqtalari shunga bog‘lanadi.',
   },
   account: {
-    title: 'Hisoblar (to‘lov turlari)',
-    add: '+ Hisob',
-    about: 'Naqd, Uzcard, Bank, Dollar kassa… Qoldiqlar Hisoblar bo‘limida ko‘rinadi.',
+    title: 'To‘lov turlari',
+    add: '+ To‘lov turi',
+    about:
+      'Naqd, Uzcard, Bank, Dollar kassa… Puli o‘zida turadiganlari Hisoblar bo‘limida qoldiq bilan ko‘rinadi.',
     empty: 'Naqd, Uzcard, Bank, Dollar kassa… nechta kerak bo‘lsa.',
   },
   point: {
@@ -469,10 +471,9 @@ function EmployeesSection() {
     <>
       <div className="settings__head">
         <div>
-          <h2 className="settings__section-title">Xodimlar (oylik)</h2>
+          <h2 className="settings__section-title">Xodimlar</h2>
           <p className="settings__section-about">
-            Oylik oladigan odamlar. Bu ro‘yxat ilovaga kiradigan foydalanuvchilardan alohida — ularning ko‘pi
-            tizimga umuman kirmaydi.
+            Oylik oladigan odamlar. Ilovaga kiradigan foydalanuvchilardan alohida ro‘yxat.
           </p>
         </div>
         {canEdit ? (
@@ -854,7 +855,7 @@ function DeductionTypeEditor({
 }
 
 // ---------------------------------------------------------------------------
-// Xodimlar
+// Foydalanuvchilar
 // ---------------------------------------------------------------------------
 
 function MembersTab() {
@@ -888,9 +889,10 @@ function MembersTab() {
     <>
       <div className="settings__head">
         <div>
-          <h2 className="settings__section-title">Xodimlar</h2>
+          <h2 className="settings__section-title">Foydalanuvchilar</h2>
           <p className="settings__section-about">
-            Rol standart huquqlar to‘plamini beradi. Kerak bo‘lsa har bir xodimga alohida belgilash mumkin.
+            Ilovaga kiradigan odamlar. Rol standart huquqlarni beradi, kerak bo‘lsa har biriga alohida
+            belgilash mumkin.
           </p>
         </div>
       </div>
@@ -908,7 +910,7 @@ function MembersTab() {
         <DataTable<OrganizationMember>
           rows={members}
           rowKey={(member) => member.inviteId ?? member.userId}
-          empty={<EmptyState title="Xodimlar yo‘q" />}
+          empty={<EmptyState title="Foydalanuvchilar yo‘q" />}
           columns={[
             {
               header: 'Xodim',
@@ -1816,6 +1818,7 @@ function LeaveOrganizationCard() {
 // ---------------------------------------------------------------------------
 
 function AuditTab() {
+  const app = useApp();
   const { toast } = useToast();
   const [entries, setEntries] = useState<AuditEntry[] | null>(null);
   const [total, setTotal] = useState(0);
@@ -1841,7 +1844,7 @@ function AuditTab() {
         <div>
           <h2 className="settings__section-title">Amallar tarixi</h2>
           <p className="settings__section-about">
-            Kim, qachon, nimani o‘zgartirgan. O‘chirilgan yozuv ham shu yerda qoladi.
+            Kim, qachon, nimani o‘zgartirgan.
           </p>
         </div>
       </div>
@@ -1852,11 +1855,19 @@ function AuditTab() {
         rowKey={(entry) => entry.id}
         empty={<EmptyState title="Tarix bo‘sh" />}
         columns={[
-          { header: 'Vaqt', render: (entry) => new Date(entry.at).toLocaleString('uz-UZ') },
-          { header: 'Xodim', render: (entry) => entry.userLogin },
-          { header: 'Amal', render: (entry) => entry.action },
-          { header: 'Obyekt', render: (entry) => entry.entity },
-          { header: 'Tafsilot', render: (entry) => entry.details || '—' },
+          {
+            header: 'Vaqt',
+            width: '170px',
+            render: (entry) => new Date(entry.at).toLocaleString('uz-UZ'),
+          },
+          { header: 'Kim', width: '220px', render: (entry) => entry.userLogin },
+          {
+            header: 'Nima qildi',
+            render: (entry) =>
+              describeAudit(entry, {
+                money: (minor) => formatMinor(minor, app.baseCurrency, { maxDecimals: 0 }),
+              }),
+          },
         ]}
         />
       </Card>

@@ -135,7 +135,7 @@ export const RESOURCE_LABELS: Readonly<Record<Resource, string>> = {
   transfer: "O'tkazma",
   dashboard: 'Dashboard',
   catalog: 'Ma’lumotnomalar',
-  members: 'Xodimlar',
+  members: 'Foydalanuvchilar',
   config: 'Sozlamalar',
   audit: 'Amallar tarixi',
   payroll: 'Oylik',
