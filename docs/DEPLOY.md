@@ -60,6 +60,8 @@ Kirish usullari uchun (har biri ixtiyoriy, to'liq ro'yxat `.env.example` da):
 | Nom | Nima uchun |
 |---|---|
 | `RESEND_API_KEY`, `EMAIL_FROM` | Taklif, email tasdiqlash, parolni tiklash |
+| `GEMINI_API_KEY` | Hisobotdagi «Xulosa yozdirish» tugmasi |
+| `GEMINI_MODEL` | Model nomi. Berilmasa `gemini-2.0-flash` |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | «Google bilan davom etish» |
 | `TELEGRAM_BOT_TOKEN`, `NEXT_PUBLIC_TELEGRAM_BOT_USERNAME` | Telegram tugmasi |
 
@@ -143,6 +145,22 @@ So'ng:
    qo'ying. Ikkinchisi — **faqat bot nomi**: `moliyapro_bot`. `@` yoki
    `https://t.me/...` ko'rinishida yozilsa widget «Username invalid» deydi
    (kod uni tozalashga urinadi, lekin to'g'ri yozgan ma'qul).
+
+### AI xulosasi (Google Gemini)
+
+1. [aistudio.google.com/apikey](https://aistudio.google.com/apikey) → **Create API key**.
+2. Kalitni `GEMINI_API_KEY` sifatida Vercel'ga qo'ying.
+3. Model nomi o'zgarsa `GEMINI_MODEL` ni qo'shing — dastur xato xabarida
+   qaysi nom ishlamaganini aytadi.
+
+Kalit berilmasa Hisobotlardagi tugma **umuman ko'rsatilmaydi**, qolgan
+hamma narsa o'z holicha ishlayveradi.
+
+> **Nima jo'natiladi.** Faqat jamlanma: davr yakunlari, firma kesimi va eng
+> katta oltita nuqta/kategoriya. Bitta ham yozuv, izoh yoki xodim ismi
+> jo'natilmaydi. Shunga qaramay bepul tarifda Google so'rovlardan o'z
+> mahsulotini yaxshilash uchun foydalanishi mumkin — pullik tarifda esa
+> yo'q. Chaqiruv faqat serverda bajariladi, kalit brauzerga chiqmaydi.
 
 ### Email (Resend)
 

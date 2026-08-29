@@ -44,6 +44,7 @@ import type {
   TrendPoint,
   UserStatus,
 } from './types';
+import type { TrendReport } from './stats';
 
 export interface SessionInfo {
   /** Sessiya tugash vaqti (ISO 8601). Tokenning o'zi httpOnly cookie'da. */
@@ -117,6 +118,8 @@ export interface Bootstrap {
   rates: Record<string, number>;
   today: IsoDate;
   serverTimeZone: string;
+  /** AI xulosasi sozlanganmi — sozlanmagan tugma ko'rsatilmaydi. */
+  aiEnabled: boolean;
 }
 
 export interface AmountInput {
@@ -369,6 +372,17 @@ export interface ReportResult {
   /** Taqqoslash grafigi uchun oldingi davrning egri chizig'i. */
   previousTrend: TrendPoint[];
   firmReport: FirmReport;
+  /** Oylar (uzun davrda yillar) bo'yicha firma kesimi. */
+  trendReport: TrendReport;
+}
+
+/** Hisobot uchun AI xulosasi. */
+export interface AiSummary {
+  /** `false` — `GEMINI_API_KEY` sozlanmagan, tugma ko'rsatilmaydi. */
+  available: boolean;
+  text: string;
+  /** Qaysi model javob bergani — nosozlikni topish uchun. */
+  model?: string;
 }
 
 export interface AccountLedgerQuery {
@@ -459,6 +473,7 @@ export interface ApiContract {
   'tx.accountLedger': { params: AccountLedgerQuery; result: AccountLedger };
   'tx.dashboard': { params: DashboardQuery; result: DashboardStats };
   'tx.report': { params: ReportQuery; result: ReportResult };
+  'ai.summary': { params: ReportQuery; result: AiSummary };
 
   'catalog.get': { params: Record<string, never>; result: Catalog };
   'catalog.saveFirm': { params: FirmInput; result: { id: string } };

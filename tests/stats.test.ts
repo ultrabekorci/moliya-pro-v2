@@ -3,6 +3,7 @@ import {
   allocateSharedExpense,
   computeDashboard,
   computeFirmReport,
+  computeTrendReport,
   firmOf,
   growthPercent,
   NO_FIRM,
@@ -351,5 +352,52 @@ describe('computeFirmReport', () => {
     const rows = [tx({ kind: 'expense', baseAmountMinor: 300, pointId: 'p1', categoryId: 'c1' })];
     const report = computeFirmReport(rows, context, range);
     expect(report.total.marginPercent).toBeNull();
+  });
+});
+
+describe('computeTrendReport', () => {
+  const rows = [
+    tx({ kind: 'income', baseAmountMinor: 100, pointId: 'p1', date: '2026-01-15' }),
+    tx({ kind: 'income', baseAmountMinor: 300, pointId: 'p1', date: '2026-02-10' }),
+    tx({ kind: 'income', baseAmountMinor: 200, pointId: 'p2', date: '2026-02-20' }),
+    tx({ kind: 'expense', baseAmountMinor: 50, pointId: 'p1', date: '2026-02-05' }),
+  ];
+
+  it('davrni oylarga bo‘ladi', () => {
+    const report = computeTrendReport(rows, context, { start: '2026-01-01', end: '2026-03-31' });
+    expect(report.periods).toEqual(['2026-01', '2026-02', '2026-03']);
+    expect(report.grouping).toBe('month');
+  });
+
+  it('har bir firma uchun oylik qiymat beradi', () => {
+    const report = computeTrendReport(rows, context, { start: '2026-01-01', end: '2026-03-31' });
+    const a = report.rows.find((row) => row.id === 'f1');
+    expect(a?.incomeMinor).toEqual([100, 300, 0]);
+    expect(a?.expenseMinor).toEqual([0, 50, 0]);
+    const b = report.rows.find((row) => row.id === 'f2');
+    expect(b?.incomeMinor).toEqual([0, 200, 0]);
+  });
+
+  it('jami qatori ustunlar yig‘indisiga teng', () => {
+    const report = computeTrendReport(rows, context, { start: '2026-01-01', end: '2026-03-31' });
+    report.periods.forEach((_, index) => {
+      const sum = report.rows.reduce((total, row) => total + (row.incomeMinor[index] ?? 0), 0);
+      expect(report.total.incomeMinor[index]).toBe(sum);
+    });
+  });
+
+  it('yozuv bo‘lmagan oy ham ustun bo‘lib qoladi', () => {
+    // Bo'sh oyni tushirib qoldirish dinamikani buzardi: pasayish ko'rinmay
+    // qolardi va ustunlar orasidagi masofa yolg'on bo'lardi.
+    const report = computeTrendReport(rows, context, { start: '2026-01-01', end: '2026-04-30' });
+    expect(report.periods).toHaveLength(4);
+    expect(report.total.incomeMinor[3]).toBe(0);
+  });
+
+  it('ikki yildan uzun davrni yillarga guruhlaydi', () => {
+    const report = computeTrendReport(rows, context, { start: '2024-01-01', end: '2026-12-31' });
+    expect(report.grouping).toBe('year');
+    expect(report.periods).toEqual(['2024', '2025', '2026']);
+    expect(report.total.incomeMinor[2]).toBe(600);
   });
 });
