@@ -26,6 +26,9 @@
   --viz-expense: #eb6834;
   --viz-bar: #2a78d6;
   --viz-grid: #e2e1dc;
+  /* Rangli belgi ustidagi siyoh — har uchala mavzuda bir xil: fon doim to'q
+     rangli doira, shuning uchun u mavzuga qarab o'zgarmaydi. */
+  --on-swatch-ink: #101010;
 
   /* Kirish ekranining foni — karta undan bir pog'ona yorug' turishi kerak. */
   --auth-canvas: var(--surface-2);
@@ -60,6 +63,7 @@
     --viz-expense: #d95926;
     --viz-bar: #3987e5;
     --viz-grid: #2e2e2c;
+  --on-swatch-ink: #101010;
 
     /* Qorong'ida tartib teskari: eng to'q qatlam fon bo'ladi. */
     --auth-canvas: var(--surface-0);
@@ -91,6 +95,7 @@
   --viz-expense: #d95926;
   --viz-bar: #3987e5;
   --viz-grid: #2e2e2c;
+  --on-swatch-ink: #101010;
 
   --auth-canvas: var(--surface-0);
 
@@ -2861,4 +2866,243 @@ textarea.input {
   width: 196px;
   padding: 4px 8px;
   font-size: 12.5px;
+}
+
+/* --- «Diqqat» — avtomatik xulosalar --------------------------------------- */
+
+.insights {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.insight {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+
+/* Belgi rangdan tashqari ikkinchi ajratuvchi: rang yagona signal emas. */
+.insight__mark {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+  border-radius: 50%;
+  font-size: 11px;
+  line-height: 18px;
+  font-weight: 700;
+  text-align: center;
+  color: var(--on-swatch-ink);
+  background: var(--text-muted);
+}
+
+.insight--good .insight__mark {
+  background: var(--viz-income);
+}
+
+.insight--warning .insight__mark {
+  background: var(--viz-expense);
+}
+
+.insight__body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.insight__title {
+  font-size: 14px;
+  color: var(--text-primary);
+}
+
+.insight__detail {
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+/* --- Firma kartalari ------------------------------------------------------ */
+
+.firm-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 12px;
+}
+
+.firm-card {
+  display: flex;
+  flex-direction: column;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+
+.firm-card__name {
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.firm-card__profit {
+  font-size: 22px;
+  line-height: 1.2;
+  margin-top: 4px;
+  color: var(--viz-income);
+  font-variant-numeric: tabular-nums;
+}
+
+.firm-card__profit--negative {
+  color: var(--viz-expense);
+}
+
+.firm-card__label {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.firm-card__rows {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 10px 0 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+  font-size: 13px;
+}
+
+.firm-card__rows > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.firm-card__rows dt {
+  color: var(--text-secondary);
+}
+
+.firm-card__rows dd {
+  margin: 0;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+/* --- «Oldin → hozir» ro'yxati --------------------------------------------- */
+
+/* Bazaviy `.viz-legend__swatch` yuqorida turadi va bir xil og'irlikda —
+   shuning uchun bu qoida undan keyin bo'lishi shart. */
+.viz-legend__swatch--hollow {
+  background: var(--surface-1);
+  border: 2px solid var(--viz-bar);
+  border-radius: 50%;
+}
+
+.viz-change {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.change__row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.change__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  font-size: 13px;
+}
+
+.change__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-primary);
+}
+
+.change__values {
+  flex: none;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.change__then,
+.change__arrow {
+  color: var(--text-muted);
+}
+
+.change__delta {
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.change__delta--good {
+  color: var(--viz-income);
+  background: color-mix(in srgb, var(--viz-income) 14%, transparent);
+}
+
+.change__delta--bad {
+  color: var(--viz-expense);
+  background: color-mix(in srgb, var(--viz-expense) 14%, transparent);
+}
+
+.change__track {
+  position: relative;
+  height: 12px;
+}
+
+/* Nol chiziq — ikkala nuqta ham unda o'tiradi. */
+.change__track::before {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  top: 5px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--viz-grid);
+}
+
+.change__link {
+  position: absolute;
+  top: 5px;
+  height: 2px;
+  border-radius: 1px;
+  background: color-mix(in srgb, var(--viz-bar) 45%, transparent);
+}
+
+/* Nuqtalar ustma-ust tushishi mumkin — halqa ularni ajratib turadi. */
+.change__dot {
+  position: absolute;
+  top: 0;
+  width: 12px;
+  height: 12px;
+  margin-left: -6px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--surface-1);
+}
+
+/* «Oldingi» — bo'sh halqa, «joriy» — to'la doira. Och to'ldirish qorong'i
+   fonda 1.6:1 kontrast berardi, ya'ni nuqta ko'rinmay qolardi; shakl farqi
+   esa ikkala rejimda ham, rangni ajratmaydiganlar uchun ham ishlaydi. */
+.change__dot--then {
+  background: var(--surface-1);
+  border: 2px solid var(--viz-bar);
+}
+
+.change__dot--now {
+  background: var(--viz-bar);
 }

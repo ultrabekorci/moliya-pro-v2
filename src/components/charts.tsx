@@ -512,3 +512,105 @@ export function StatTile({
 }
 
 type ReactNodeLike = React.ReactElement | null;
+
+/**
+ * «Oldin → hozir» ro'yxati (dumbbell).
+ *
+ * Oddiy ustun ro'yxati faqat «qancha» ni aytadi. Bu yerda har qator ikkita
+ * nuqta: oldingi davr va joriy davr, orasi chiziq bilan bog'langan. Shunda
+ * «qaysi nuqta o'sdi, qaysi biri tushdi» degan savol bir qarashda ko'rinadi.
+ *
+ * Bitta rangning ikki qadami ishlatiladi — bu identifikatsiya emas, bir
+ * o'lchovning ikki holati. Ikkala summa ham matnda yozilgani uchun rang
+ * yagona ajratuvchi belgi bo'lib qolmaydi.
+ */
+export function ChangeList({
+  current,
+  previous,
+  currency,
+  limit = 7,
+  emptyText = 'Ma’lumot yo‘q',
+  nowLabel = 'Joriy davr',
+  thenLabel = 'Oldingi davr',
+  inverse = false,
+}: {
+  current: readonly NamedTotal[];
+  previous: readonly NamedTotal[];
+  currency: string;
+  limit?: number;
+  emptyText?: string;
+  nowLabel?: string;
+  thenLabel?: string;
+  /** Chiqim uchun: o'sish yaxshi emas. */
+  inverse?: boolean;
+}) {
+  const before = new Map(previous.map((item) => [item.id, item.totalMinor]));
+  const seen = new Set(current.map((item) => item.id));
+
+  const rows = [
+    ...current.map((item) => ({ id: item.id, name: item.name, now: item.totalMinor, then: before.get(item.id) ?? 0 })),
+    // Yo'qolib qolganlar ham qoladi: nol bo'lib ketgani muhim xabar.
+    ...previous
+      .filter((item) => !seen.has(item.id))
+      .map((item) => ({ id: item.id, name: item.name, now: 0, then: item.totalMinor })),
+  ]
+    .sort((a, b) => Math.max(b.now, b.then) - Math.max(a.now, a.then))
+    .slice(0, limit);
+
+  if (rows.length === 0) return <p className="viz__empty">{emptyText}</p>;
+
+  const max = rows.reduce((value, row) => Math.max(value, row.now, row.then), 0) || 1;
+  const pct = (value: number): number => Math.max(0, Math.min(100, (value / max) * 100));
+
+  return (
+    <div className="viz-change">
+      <div className="viz-legend">
+        <span className="viz-legend__item">
+          <span className="viz-legend__swatch viz-legend__swatch--hollow" />
+          <span>{thenLabel}</span>
+        </span>
+        <span className="viz-legend__item">
+          <span className="viz-legend__swatch viz-legend__swatch--current" />
+          <span>{nowLabel}</span>
+        </span>
+      </div>
+
+      {rows.map((row) => {
+        const delta = row.now - row.then;
+        const percentText =
+          row.then > 0 ? `${delta > 0 ? '+' : ''}${((delta / row.then) * 100).toFixed(0)}%` : row.now > 0 ? 'yangi' : '—';
+        const good = inverse ? delta <= 0 : delta >= 0;
+        const nowPct = pct(row.now);
+        const thenPct = pct(row.then);
+
+        return (
+          <div className="change__row" key={row.id}>
+            <div className="change__head">
+              <span className="change__name" title={row.name}>
+                {row.name}
+              </span>
+              <span className="change__values">
+                <span className="change__then">{formatMinor(row.then, currency, { maxDecimals: 0 })}</span>
+                <span className="change__arrow">→</span>
+                <strong>{formatMinor(row.now, currency, { maxDecimals: 0 })}</strong>
+                {delta === 0 ? null : (
+                  <span className={`change__delta ${good ? 'change__delta--good' : 'change__delta--bad'}`}>
+                    {percentText}
+                  </span>
+                )}
+              </span>
+            </div>
+            <div className="change__track">
+              <span
+                className="change__link"
+                style={{ left: `${Math.min(nowPct, thenPct)}%`, width: `${Math.abs(nowPct - thenPct)}%` }}
+              />
+              <span className="change__dot change__dot--then" style={{ left: `${thenPct}%` }} />
+              <span className="change__dot change__dot--now" style={{ left: `${nowPct}%` }} />
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
