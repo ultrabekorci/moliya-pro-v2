@@ -2833,11 +2833,13 @@ textarea.input {
   display: flex;
   align-items: center;
   gap: 10px;
+  flex-wrap: wrap;
+  padding: 2px 0;
 }
 
 .import-missing__row .checkbox {
   flex: 1;
-  min-width: 0;
+  min-width: 180px;
 }
 
 .import-missing__currency {
@@ -2850,6 +2852,13 @@ textarea.input {
 
 .import-missing__firm {
   width: 168px;
+  padding: 4px 8px;
+  font-size: 12.5px;
+}
+
+/* «Mavjudiga bog'lash» — ro'yxat uzun bo'lgani uchun kengroq. */
+.import-missing__link {
+  width: 196px;
   padding: 4px 8px;
   font-size: 12.5px;
 }
