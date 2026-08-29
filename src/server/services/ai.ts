@@ -64,31 +64,55 @@ async function availableModels(key: string, refresh = false): Promise<string[]> 
   return cachedModels;
 }
 
-/** Matn uchun eng mos nom: arzon va tez `flash`, yangirog'i oldinda. */
-export function preferred(names: readonly string[]): string | null {
-  const sorted = [...names].sort((a, b) => {
-    const flash = Number(b.includes('flash')) - Number(a.includes('flash'));
-    return flash !== 0 ? flash : b.localeCompare(a);
-  });
-  return sorted[0] ?? null;
+/** Katta ball — afzalroq. */
+function score(name: string): number {
+  let points = 0;
+  // `flash` — matn uchun yetarli, arzon va tez.
+  if (name.includes('flash')) points += 1000;
+  // `lite` arzonroq, lekin sifati pastroq — faqat boshqa iloj bo'lmasa.
+  if (name.includes('lite')) points -= 200;
+  if (name.includes('thinking')) points -= 400;
+  // Versiya raqami: 2.5 > 2.0 > 1.5. Nomni harf bo'yicha saralab bo'lmaydi —
+  // «omni» «2.5» dan keyin turadi va noto'g'ri model tanlanadi.
+  const version = /(\d+)\.(\d+)/.exec(name);
+  if (version) points += Number(version[1]) * 20 + Number(version[2]) * 2;
+  return points;
 }
 
-async function modelName(key: string): Promise<string> {
+/**
+ * Nomlar afzallik tartibida.
+ *
+ * `preview` va `exp` modellari chetlab o'tiladi: ular bepul tarifda ko'pincha
+ * UMUMAN kvotasiz bo'ladi (Google javobida `limit: 0`) va nomlari
+ * ogohlantirishsiz o'zgaradi. Barchasi shunday bo'lsa — noiloj, ular ham
+ * ro'yxatda qoladi.
+ */
+export function ranked(names: readonly string[]): string[] {
+  const stable = names.filter((name) => !/preview|experimental|-exp|-exp-/i.test(name));
+  const pool = stable.length > 0 ? stable : [...names];
+  return pool
+    .map((name) => ({ name, points: score(name) }))
+    .sort((a, b) => b.points - a.points || a.name.localeCompare(b.name))
+    .map((item) => item.name);
+}
+
+/** Sinab ko'riladigan nomlar, afzallik tartibida. */
+async function candidates(key: string, refresh = false): Promise<string[]> {
   // Foydalanuvchi aniq nom bergan bo'lsa — uni bosib o'tmaymiz.
   const configured = process.env.GEMINI_MODEL?.trim();
-  if (configured) return configured;
-  if (discovered) return discovered;
+  if (configured) return [configured];
+  if (!refresh && discovered) return [discovered, ...ranked(cachedModels ?? []).filter((n) => n !== discovered)];
+  return ranked(await availableModels(key, refresh));
+}
 
-  const found = preferred(await availableModels(key));
-  if (!found) {
-    throw new AppError(
-      'VALIDATION',
-      'Google kalit uchun bironta ham matn modeli qaytarmadi. Kalit to‘g‘riligini va ' +
-        'Generative Language API yoqilganini tekshiring.',
-    );
-  }
-  discovered = found;
-  return found;
+/**
+ * Google «bu modelda bepul kvota YO'Q» deyaptimi.
+ *
+ * Oddiy chegaradan farqi katta: kutish yordam bermaydi, chunki chegara nol.
+ * Bunday javobda keyingi modelga o'tish kerak, kutishga emas.
+ */
+function noFreeQuota(reason: string): boolean {
+  return /limit:\s*0/i.test(reason);
 }
 
 /** Eng kattalari — modelga butun ro'yxatni berishning hojati yo'q. */
@@ -213,49 +237,65 @@ export async function summarize(organizationId: string, query: ReportQuery): Pro
   const result = await report(organizationId, query);
   const prompt = buildPrompt(digest(result, query.range));
 
-  let model = await modelName(key);
-  let attempt = await generate(key, model, prompt);
-
-  // Nom eskirgan bo'lishi mumkin (Google ularni almashtirib turadi) —
-  // ro'yxatni yangilab bir marta qayta urinamiz.
-  if (!attempt.ok && attempt.status === 404) {
-    discovered = null;
-    const fresh = preferred(await availableModels(key, true));
-    if (fresh && fresh !== model) {
-      discovered = fresh;
-      model = fresh;
-      attempt = await generate(key, model, prompt);
-    }
+  let names = await candidates(key);
+  if (names.length === 0) names = await candidates(key, true);
+  if (names.length === 0) {
+    throw new AppError(
+      'VALIDATION',
+      'Google kalit uchun bironta ham matn modeli qaytarmadi. Kalit to‘g‘riligini va ' +
+        'Generative Language API yoqilganini tekshiring.',
+    );
   }
 
-  if (!attempt.ok) {
-    // Sabab ochiq aytiladi: aks holda «ishlamadi» dan boshqa ma'lumot
-    // qolmaydi va muammoni topib bo'lmaydi.
-    if (attempt.status === 404) {
-      const names = cachedModels ?? [];
-      throw new AppError(
-        'VALIDATION',
-        names.length > 0
-          ? `«${model}» ishlamadi. Kalit uchun mavjud modellar: ${names.slice(0, 8).join(', ')}. ` +
-            'Birini GEMINI_MODEL ga qo‘ying.'
-          : `«${model}» modeli topilmadi va kalit uchun model ro‘yxati bo‘sh. Google AI Studio'da ` +
-            'kalit amal qilishini tekshiring.',
-      );
+  // Uchtadan ortiq urinmaymiz: har bir urinish kvotadan yeydi.
+  const tried: string[] = [];
+  let last: { status: number; reason: string } | null = null;
+
+  for (const model of names.slice(0, 3)) {
+    tried.push(model);
+    const attempt = await generate(key, model, prompt);
+
+    if (attempt.ok) {
+      if (attempt.text === '') throw new AppError('INTERNAL', 'Google bo‘sh javob qaytardi.');
+      discovered = model;
+      return { available: true, text: attempt.text, model };
     }
-    if (attempt.status === 400 || attempt.status === 403) {
-      throw new AppError('VALIDATION', `Google «${model}» ni rad etdi: ${attempt.reason}`);
+
+    last = { status: attempt.status, reason: attempt.reason };
+
+    // Nom yo'q yoki bepul kvotasi nol — kutish foyda bermaydi, keyingisiga.
+    if (attempt.status === 404 || (attempt.status === 429 && noFreeQuota(attempt.reason))) {
+      if (discovered === model) discovered = null;
+      continue;
     }
-    if (attempt.status === 429) {
-      // Google'ning o'z matni eng qimmatli ma'lumot: u chegara kunlikmi,
-      // daqiqalikmi yoki bu model umuman bepul tarifda yo'qmi — shuni aytadi.
-      throw new AppError(
-        'VALIDATION',
-        `«${model}» chegarasi tugadi. Google: ${attempt.reason}`,
-      );
-    }
-    throw new AppError('INTERNAL', `Google xatosi (${model}): ${attempt.reason}`);
+    break;
   }
 
-  if (attempt.text === '') throw new AppError('INTERNAL', 'Google bo‘sh javob qaytardi.');
-  return { available: true, text: attempt.text, model };
+  const reason = last?.reason ?? 'noma’lum';
+  const list = tried.join(', ');
+
+  if (last?.status === 429 && noFreeQuota(reason)) {
+    throw new AppError(
+      'VALIDATION',
+      `Sinab ko‘rilgan modellarning (${list}) bepul kvotasi nol. Google AI Studio’da ` +
+        '«Rate Limit» sahifasini ochib, bepul kvotasi bor model nomini GEMINI_MODEL ga ' +
+        'qo‘ying — yoki loyihada billing yoqing.',
+    );
+  }
+  if (last?.status === 429) {
+    throw new AppError('VALIDATION', `«${list}» chegarasi tugadi. Google: ${reason}`);
+  }
+  if (last?.status === 404) {
+    const all = (cachedModels ?? []).slice(0, 8).join(', ');
+    throw new AppError(
+      'VALIDATION',
+      all === ''
+        ? `Model topilmadi (${list}) va kalit uchun ro‘yxat bo‘sh.`
+        : `Model topilmadi (${list}). Kalit uchun mavjudlari: ${all}.`,
+    );
+  }
+  if (last?.status === 400 || last?.status === 403) {
+    throw new AppError('VALIDATION', `Google «${list}» ni rad etdi: ${reason}`);
+  }
+  throw new AppError('INTERNAL', `Google xatosi (${list}): ${reason}`);
 }
