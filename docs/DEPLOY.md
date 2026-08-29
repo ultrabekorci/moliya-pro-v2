@@ -61,7 +61,7 @@ Kirish usullari uchun (har biri ixtiyoriy, to'liq ro'yxat `.env.example` da):
 |---|---|
 | `RESEND_API_KEY`, `EMAIL_FROM` | Taklif, email tasdiqlash, parolni tiklash |
 | `GEMINI_API_KEY` | Hisobotdagi «Xulosa yozdirish» tugmasi |
-| `GEMINI_MODEL` | Model nomi. Berilmasa `gemini-2.0-flash` |
+| `GEMINI_MODEL` | Model nomi. Berilmasa dastur mavjudlaridan o'zi tanlaydi |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | «Google bilan davom etish» |
 | `TELEGRAM_BOT_TOKEN`, `NEXT_PUBLIC_TELEGRAM_BOT_USERNAME` | Telegram tugmasi |
 
@@ -150,8 +150,9 @@ So'ng:
 
 1. [aistudio.google.com/apikey](https://aistudio.google.com/apikey) → **Create API key**.
 2. Kalitni `GEMINI_API_KEY` sifatida Vercel'ga qo'ying.
-3. Model nomi o'zgarsa `GEMINI_MODEL` ni qo'shing — dastur xato xabarida
-   qaysi nom ishlamaganini aytadi.
+3. Model nomini yozish SHART EMAS: dastur kalit uchun mavjud modellar
+   ro'yxatini Google'dan so'rab, mos birini o'zi tanlaydi. Aniq bir nom
+   kerak bo'lsa `GEMINI_MODEL` ni qo'shing.
 
 Kalit berilmasa Hisobotlardagi tugma **umuman ko'rsatilmaydi**, qolgan
 hamma narsa o'z holicha ishlayveradi.
