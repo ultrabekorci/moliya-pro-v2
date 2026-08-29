@@ -11,6 +11,7 @@
  */
 
 import { useState } from 'react';
+import type { CSSProperties } from 'react';
 import { formatHuman, formatShort } from '@/shared/dates';
 import { formatMinor } from '@/shared/money';
 import type { NamedTotal, TrendPoint } from '@/shared/types';
@@ -59,6 +60,22 @@ function barPath(x: number, y: number, width: number, height: number, radius = 4
   ].join(' ');
 }
 
+/**
+ * Tooltipni ustunning tepasiga joylashtiradi.
+ *
+ * Joylashtirilmasa `position: absolute` uni oqimdagi joyida — grafikdan
+ * pastda — qoldiradi: sichqoncha ustunni yoritadi, lekin summalar ko'rinmaydi.
+ * Chekkalarda markazga qo'yish esa uni panel tashqarisiga chiqaradi, shuning
+ * uchun chetdagilar o'z qirrasi bilan bog'lanadi.
+ */
+function tooltipAnchor(index: number, count: number): CSSProperties {
+  const center = PADDING.left + (PLOT_WIDTH / Math.max(count, 1)) * (index + 0.5);
+  const percent = (center / SIZE.width) * 100;
+  if (percent < 22) return { left: `${percent}%` };
+  if (percent > 78) return { right: `${100 - percent}%` };
+  return { left: `${percent}%`, transform: 'translateX(-50%)' };
+}
+
 export function TrendChart({
   points,
   currency,
@@ -84,6 +101,7 @@ export function TrendChart({
   const barWidth = Math.max(3, Math.min(18, slotWidth / 2 - GAP));
   const labelEvery = Math.ceil(points.length / 12);
   const active = hovered !== null ? points[hovered] : null;
+  const anchor = hovered === null ? undefined : tooltipAnchor(hovered, points.length);
 
   return (
     <div className="viz">
@@ -166,7 +184,7 @@ export function TrendChart({
       </svg>
 
       {active ? (
-        <div className="viz-tooltip" role="tooltip">
+        <div className="viz-tooltip" role="tooltip" style={anchor}>
           <div className="viz-tooltip__title">{formatHuman(active.key)}</div>
           <div className="viz-tooltip__row">
             <span className="viz-legend__swatch viz-legend__swatch--income" />
@@ -215,6 +233,7 @@ export function BalanceHistory({
   const barWidth = Math.max(2, Math.min(22, slotWidth * 0.6));
   const labelEvery = Math.ceil(points.length / 10);
   const active = hovered !== null ? points[hovered] : null;
+  const anchor = hovered === null ? undefined : tooltipAnchor(hovered, points.length);
 
   return (
     <div className="viz">
@@ -271,7 +290,7 @@ export function BalanceHistory({
       </svg>
 
       {active ? (
-        <div className="viz-tooltip" role="tooltip">
+        <div className="viz-tooltip" role="tooltip" style={anchor}>
           <div className="viz-tooltip__title">{formatHuman(active.date)}</div>
           <div className="viz-tooltip__row">
             <strong>{formatMinor(active.balanceMinor, currency, { withSymbol: true })}</strong>
@@ -322,6 +341,7 @@ export function CompareChart({
   const barWidth = Math.max(4, Math.min(26, slotWidth / 2 - GAP));
   const labelEvery = Math.ceil(pairs.length / 12);
   const active = hovered !== null ? pairs[hovered] : null;
+  const anchor = hovered === null ? undefined : tooltipAnchor(hovered, pairs.length);
 
   return (
     <div className="viz">
@@ -393,7 +413,7 @@ export function CompareChart({
       </svg>
 
       {active ? (
-        <div className="viz-tooltip" role="tooltip">
+        <div className="viz-tooltip" role="tooltip" style={anchor}>
           <div className="viz-tooltip__title">{formatHuman(active.key)}</div>
           <div className="viz-tooltip__row">
             <span className="viz-legend__swatch viz-legend__swatch--current" />

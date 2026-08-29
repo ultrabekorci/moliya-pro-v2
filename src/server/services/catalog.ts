@@ -202,8 +202,8 @@ export async function saveFirm(organizationId: string, input: FirmInput): Promis
   return { id: rows[0]!.id };
 }
 
-export async function deleteFirm(organizationId: string, id: string): Promise<void> {
-  await requireOwned(firms, organizationId, id, 'Firma');
+export async function deleteFirm(organizationId: string, id: string): Promise<{ name: string }> {
+  const current = await requireOwned(firms, organizationId, id, 'Firma');
 
   const usedByPoint = await db
     .select({ id: points.id })
@@ -219,6 +219,7 @@ export async function deleteFirm(organizationId: string, id: string): Promise<vo
   if (await isUsed(organizationId, eq(transactions.firmId, id))) throw usageError('firma');
 
   await db.delete(firms).where(and(eq(firms.id, id), eq(firms.organizationId, organizationId)));
+  return { name: current.name };
 }
 
 // ---------------------------------------------------------------------------
@@ -348,8 +349,8 @@ export async function saveAccount(organizationId: string, input: AccountInput): 
   return { id: rows[0]!.id };
 }
 
-export async function deleteAccount(organizationId: string, id: string): Promise<void> {
-  await requireOwned(accounts, organizationId, id, 'Hisob');
+export async function deleteAccount(organizationId: string, id: string): Promise<{ name: string }> {
+  const current = await requireOwned(accounts, organizationId, id, 'Hisob');
 
   // Bunga tushadigan kanal qolgan bo'lsa, o'chirish ularni yetim qoldiradi.
   const dependants = await db
@@ -372,6 +373,7 @@ export async function deleteAccount(organizationId: string, id: string): Promise
   );
   if (used) throw usageError('hisob');
   await db.delete(accounts).where(and(eq(accounts.id, id), eq(accounts.organizationId, organizationId)));
+  return { name: current.name };
 }
 
 // ---------------------------------------------------------------------------
@@ -424,10 +426,11 @@ export async function savePoint(organizationId: string, input: PointInput): Prom
   return { id: rows[0]!.id };
 }
 
-export async function deletePoint(organizationId: string, id: string): Promise<void> {
-  await requireOwned(points, organizationId, id, 'Savdo nuqtasi');
+export async function deletePoint(organizationId: string, id: string): Promise<{ name: string }> {
+  const current = await requireOwned(points, organizationId, id, 'Savdo nuqtasi');
   if (await isUsed(organizationId, eq(transactions.pointId, id))) throw usageError('savdo nuqtasi');
   await db.delete(points).where(and(eq(points.id, id), eq(points.organizationId, organizationId)));
+  return { name: current.name };
 }
 
 // ---------------------------------------------------------------------------
@@ -470,10 +473,11 @@ export async function saveCategory(organizationId: string, input: CategoryInput)
   return { id: rows[0]!.id };
 }
 
-export async function deleteCategory(organizationId: string, id: string): Promise<void> {
-  await requireOwned(categories, organizationId, id, 'Kategoriya');
+export async function deleteCategory(organizationId: string, id: string): Promise<{ name: string }> {
+  const current = await requireOwned(categories, organizationId, id, 'Kategoriya');
   if (await isUsed(organizationId, eq(transactions.categoryId, id))) throw usageError('kategoriya');
   await db.delete(categories).where(and(eq(categories.id, id), eq(categories.organizationId, organizationId)));
+  return { name: current.name };
 }
 
 // ---------------------------------------------------------------------------

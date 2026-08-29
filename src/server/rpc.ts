@@ -637,29 +637,29 @@ async function handleOrgScoped<M extends ApiMethod>(
 
     case 'catalog.deleteFirm': {
       const input = params as ApiParams<'catalog.deleteFirm'>;
-      await catalog.deleteFirm(organizationId, input.id);
-      await audit.record(actor, 'catalog.deleteFirm', 'firm', input.id, null);
+      const removed = await catalog.deleteFirm(organizationId, input.id);
+      await audit.record(actor, 'catalog.deleteFirm', 'firm', input.id, removed);
       return { ok: true } as ApiResult<M>;
     }
 
     case 'catalog.deleteAccount': {
       const input = params as ApiParams<'catalog.deleteAccount'>;
-      await catalog.deleteAccount(organizationId, input.id);
-      await audit.record(actor, 'catalog.deleteAccount', 'account', input.id, null);
+      const removed = await catalog.deleteAccount(organizationId, input.id);
+      await audit.record(actor, 'catalog.deleteAccount', 'account', input.id, removed);
       return { ok: true } as ApiResult<M>;
     }
 
     case 'catalog.deletePoint': {
       const input = params as ApiParams<'catalog.deletePoint'>;
-      await catalog.deletePoint(organizationId, input.id);
-      await audit.record(actor, 'catalog.deletePoint', 'point', input.id, null);
+      const removed = await catalog.deletePoint(organizationId, input.id);
+      await audit.record(actor, 'catalog.deletePoint', 'point', input.id, removed);
       return { ok: true } as ApiResult<M>;
     }
 
     case 'catalog.deleteCategory': {
       const input = params as ApiParams<'catalog.deleteCategory'>;
-      await catalog.deleteCategory(organizationId, input.id);
-      await audit.record(actor, 'catalog.deleteCategory', 'category', input.id, null);
+      const removed = await catalog.deleteCategory(organizationId, input.id);
+      await audit.record(actor, 'catalog.deleteCategory', 'category', input.id, removed);
       return { ok: true } as ApiResult<M>;
     }
 
