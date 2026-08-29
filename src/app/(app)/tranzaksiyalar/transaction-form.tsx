@@ -79,7 +79,7 @@ export function TransactionForm({
   const [entries, setEntries] = useState<Record<string, string>>(() => {
     const initial: Record<string, string> = {};
     for (const account of incomeMethods) {
-      // Yozuv kanal orqali kiritilgan bo'lsa `channelId` da o'sha kanal turadi,
+      // Tranzaksiya kanal orqali kiritilgan bo'lsa `channelId` da o'sha kanal turadi,
       // aks holda hisobning o'zi tanlangan bo'ladi.
       const existing = batch?.entries.find((entry) => (entry.channelId ?? entry.accountId) === account.id);
       initial[account.id] = existing ? String(minorToMajor(existing.amountMinor, existing.currency)) : '';
@@ -114,7 +114,7 @@ export function TransactionForm({
     }
 
     await call('tx.save', input);
-    toast(isEdit ? 'Yozuv yangilandi' : 'Yozuv qo‘shildi', 'success');
+    toast(isEdit ? 'Tranzaksiya yangilandi' : 'Tranzaksiya qo‘shildi', 'success');
     await onSaved();
   });
 

@@ -9,7 +9,7 @@ export function AcceptInvite({ organizationName, token }: { organizationName: st
 
   const form = useFormSubmit(async () => {
     await call('org.acceptInvite', { token });
-    router.replace('/yozuvlar');
+    router.replace('/tranzaksiyalar');
     router.refresh();
   });
 

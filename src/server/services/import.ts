@@ -304,7 +304,7 @@ async function applyPayroll(
   for (const person of staff) {
     if (staffId.has(key(person.name)) || mappedStaff.has(key(person.name))) continue;
     if (!okStaff.has(key(person.name))) {
-      warnings.push(`«${person.name}» qo‘shilmadi — satrlari o‘tkazib yuborildi.`);
+      warnings.push(`«${person.name}» xodimi qo‘shilmadi — satrlari o‘tkazib yuborildi.`);
       continue;
     }
     const inserted = await db

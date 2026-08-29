@@ -6,8 +6,8 @@
  * Oqim ataylab ikki bosqichli: fayl tanlanganda hech narsa yozilmaydi, avval
  * nima bo'lishi ko'rsatiladi. Ilovada yo'q nomlar (xodim, ushlab qolish turi)
  * alohida ro'yxatda chiqadi va foydalanuvchi qaysilarini qo'shishni o'zi
- * belgilaydi — aks holda fayldagi kichik xato jimgina yangi yozuv yaratib
- * yuborardi.
+ * belgilaydi — aks holda fayldagi kichik xato jimgina yangi xodim yoki
+ * yangi kategoriya yaratib yuborardi.
  */
 
 import { useState } from 'react';
@@ -19,7 +19,7 @@ import type { ImportKind, ImportPreview, ImportResult, ReferenceKind } from '@/s
 
 const KIND_LABELS: Record<ImportKind, string> = {
   payroll: 'Oylik jadvallari',
-  transactions: 'Kirim / chiqim yozuvlari',
+  transactions: 'Kirim / chiqim tranzaksiyalari',
 };
 
 const REFERENCE_LABELS: Record<ReferenceKind, string> = {
@@ -139,7 +139,7 @@ export function ImportSection() {
       });
       setResult(applied);
       setPreview(null);
-      // Import hisob, nuqta, kategoriya VA yozuvlarni bir yo'la o'zgartiradi.
+      // Import hisob, nuqta, kategoriya VA tranzaksiyalarni bir yo'la o'zgartiradi.
       // Yangilanmasa ilova eski holatni ko'rsatib turaveradi — balans nol
       // bo'lib qoladi va yangi hisoblar formalarda chiqmaydi.
       await app.reloadAll();
@@ -156,10 +156,6 @@ export function ImportSection() {
       <div className="settings__head">
         <div>
           <h2 className="settings__section-title">Fayldan import</h2>
-          <p className="settings__section-about">
-            Shablonni yuklab oling, to‘ldiring va qaytadan yuklang. Import qilishdan oldin nima
-            qo‘shilishi ko‘rsatiladi.
-          </p>
         </div>
       </div>
 
@@ -215,7 +211,7 @@ export function ImportSection() {
         </div>
 
         {notes.length > 0 ? (
-          <div className="mail-test">
+          <div className="notice">
             <strong>Shablonni to‘ldirish</strong>
             {notes.map((line) => (
               <span key={line}>{line}</span>
@@ -245,9 +241,6 @@ export function ImportSection() {
       </Card>
 
       <Card title="2-qadam · Faylni yuklash">
-        <p className="settings__section-about">
-          `.xlsx` yoki `.csv`. Sizdagi tayyor fayl ham bo‘laveradi — shablon shart emas.
-        </p>
         <input
           className="input"
           type="file"
@@ -270,7 +263,7 @@ export function ImportSection() {
           </dl>
 
           {preview.errors.length > 0 ? (
-            <div className="mail-test mail-test--fail">
+            <div className="notice notice--fail">
               {preview.errors.map((line) => (
                 <span key={line}>{line}</span>
               ))}
@@ -280,10 +273,10 @@ export function ImportSection() {
           {preview.missing.length > 0 ? (
             <>
               <p className="settings__section-about">
-                Faylda bor, ilovada yo‘q. Har biri uchun uch yo‘l bor: belgilansa yangi yozuv
+                Faylda bor, ilovada yo‘q. Har biri uchun uch yo‘l bor: belgilansa yangisi
                 qo‘shiladi, belgilanmasa o‘sha satrlar o‘tkazib yuboriladi, o‘ngdagi ro‘yxatdan esa{' '}
-                <strong>mavjud yozuvga bog‘lash</strong> mumkin. Bitta narsa ikki xil yozilgan bo‘lsa
-                («Perechislenie» va «Perechisleniya») shu uchinchi yo‘l kerak — ikkita yozuv o‘rniga
+                <strong>mavjudiga bog‘lash</strong> mumkin. Bitta narsa ikki xil yozilgan bo‘lsa
+                («Perechislenie» va «Perechisleniya») shu uchinchi yo‘l kerak — ikkitasi o‘rniga
                 bittasi qoladi.
               </p>
               <div className="import-missing">
@@ -302,7 +295,7 @@ export function ImportSection() {
                     <div className="import-missing__row" key={id}>
                       <Checkbox
                         label={`${REFERENCE_LABELS[item.kind]}: ${item.name}${details.length > 0 ? ` · ${details.join(' · ')}` : ''}`}
-                        // Bog'langan qatorga yangi yozuv kerak emas.
+                        // Bog'langan qatorga yangisi kerak emas.
                         checked={linked === '' && chosen.has(id)}
                         disabled={linked !== ''}
                         onChange={(next) =>
@@ -375,7 +368,7 @@ export function ImportSection() {
                         </select>
                       ) : null}
 
-                      {/* Uchinchi yo'l: yangisini yaratmay, ilovadagi yozuvga
+                      {/* Uchinchi yo'l: yangisini yaratmay, ilovadagi mavjudiga
                           bog'lash. O'xshashlari tepada, qolgani pastda. */}
                       {pool.length > 0 || alike.length > 0 ? (
                         <select
@@ -386,7 +379,7 @@ export function ImportSection() {
                             setMapTo((current) => ({ ...current, [id]: event.target.value }))
                           }
                         >
-                          <option value="">yangi yozuv</option>
+                          <option value="">yangi {REFERENCE_LABELS[item.kind].toLowerCase()}</option>
                           {alike.length > 0 ? (
                             <optgroup label="O‘xshashlari">
                               {alike.map((row) => (
@@ -424,11 +417,11 @@ export function ImportSection() {
               </div>
             </>
           ) : (
-            <p className="settings__section-about">Yangi ma’lumotnoma yozuvi yo‘q — hammasi allaqachon bor.</p>
+            <p className="settings__section-about">Hammasi allaqachon bor — qo‘shiladigan yangi nom yo‘q.</p>
           )}
 
           {preview.warnings.length > 0 ? (
-            <div className="mail-test">
+            <div className="notice">
               <strong>Diqqat ({preview.warnings.length})</strong>
               {preview.warnings.slice(0, 12).map((line) => (
                 <span key={line}>{line}</span>
@@ -469,7 +462,7 @@ export function ImportSection() {
           </dl>
 
           {result.warnings.length > 0 ? (
-            <div className="mail-test">
+            <div className="notice">
               <strong>Diqqat ({result.warnings.length})</strong>
               {result.warnings.slice(0, 12).map((line) => (
                 <span key={line}>{line}</span>

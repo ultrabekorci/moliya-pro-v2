@@ -19,8 +19,8 @@ alohida. Kirish uchun **email+parol**, **Google** yoki **Telegram**.
 
 | | |
 |---|---|
-| **Yozuvlar** | Kirim / Chiqim / O'tkazma ro'yxati, hisoblar qoldig'i, sana bo'yicha filtr va qidiruv |
-| **Dashboard** | KPI plitalari, kirim/chiqim dinamikasi, savdo nuqtalari va kategoriyalar kesimi |
+| **Tranzaksiyalar** | Kirim / Chiqim / O'tkazma ro'yxati, hisoblar qoldig'i, sana bo'yicha filtr va qidiruv |
+| **Dashboard** | KPI plitalari, avtomatik xulosalar, kirim/chiqim dinamikasi, firma yakunlari va o'zgarish kesimlari |
 | **Sozlamalar** | Ma'lumotnomalar, xodimlar va huquqlar, umumiy parametrlar, valyuta kursi, hisobim, amallar tarixi |
 | **Kirish** | Ro'yxatdan o'tish / kirish, taklif havolasi, parolni tiklash, email tasdiqlash |
 

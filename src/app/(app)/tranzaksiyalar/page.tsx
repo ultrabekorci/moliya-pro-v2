@@ -92,7 +92,7 @@ export default function TransactionsPage() {
   }, [load, app, balanceDate]);
 
   if (visibleKinds.length === 0) {
-    return <EmptyState title="Ruxsat yo‘q" hint="Sizga yozuvlarni ko‘rish huquqi berilmagan." />;
+    return <EmptyState title="Ruxsat yo‘q" hint="Sizga tranzaksiyalarni ko‘rish huquqi berilmagan." />;
   }
 
   const canEdit = app.allowed(kind, 'edit');
@@ -244,7 +244,7 @@ export default function TransactionsPage() {
             qatorlardan hisoblansa faqat ko'rinib turgan 50 tasi qo'shilardi. */}
         {page ? (
           <span className="filters__summary">
-            Topildi: <strong>{page.total}</strong> yozuv · jami{' '}
+            Topildi: <strong>{page.total}</strong> tranzaksiya · jami{' '}
             <strong>{formatMinor(page.totalMinor, app.baseCurrency, { maxDecimals: 0 })}</strong>
           </span>
         ) : null}
@@ -257,7 +257,7 @@ export default function TransactionsPage() {
           <DataTable<TransactionBatch>
             rows={page?.items ?? []}
             rowKey={(batch) => batch.batchId}
-            empty={<EmptyState title="Yozuv topilmadi" hint="Filtrlarni o‘zgartiring yoki yangi yozuv qo‘shing." />}
+            empty={<EmptyState title="Tranzaksiya topilmadi" hint="Filtrlarni o‘zgartiring yoki yangisini qo‘shing." />}
             columns={[
               { header: 'Sana', width: '130px', render: (batch) => formatHuman(batch.date) },
               kind === 'income'
@@ -317,8 +317,8 @@ export default function TransactionsPage() {
 
       {removing ? (
         <ConfirmDialog
-          title="Yozuvni o‘chirish"
-          message={`${formatHuman(removing.date)} sanasidagi yozuv o‘chiriladi. Tarixda saqlanadi, lekin hisob-kitobga kirmaydi.`}
+          title="Tranzaksiyani o‘chirish"
+          message={`${formatHuman(removing.date)} sanasidagi tranzaksiya o‘chiriladi. Tarixda saqlanadi, lekin hisob-kitobga kirmaydi.`}
           confirmText="O'chirish"
           danger
           onCancel={() => setRemoving(null)}
@@ -328,7 +328,7 @@ export default function TransactionsPage() {
             void (async () => {
               try {
                 await call('tx.delete', { id: target.batchId });
-                toast('Yozuv o‘chirildi', 'success');
+                toast('Tranzaksiya o‘chirildi', 'success');
                 await afterChange();
               } catch (error) {
                 toast(errorMessage(error), 'error');

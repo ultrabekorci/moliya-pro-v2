@@ -2,7 +2,7 @@
 
 /**
  * Dashboard: qoldiq lentasi, KPI plitalari, dinamika grafigi, kesimlar va
- * so'nggi yozuvlar. Ketma-ketlik bitta savolga bo'ysunadi — «pul qancha va
+ * so'nggi tranzaksiyalar. Ketma-ketlik bitta savolga bo'ysunadi — «pul qancha va
  * qayerda», keyin «davr ichida nima bo'ldi».
  *
  * Firma tanlovi katalogdan keladi — hech qanday firma nomi kodda yozilmagan.
@@ -78,7 +78,7 @@ export default function DashboardPage() {
     const resolved = resolvePeriod(preset, today, { start: customStart, end: customEnd });
     setRange(resolved);
 
-    // So'nggi yozuvlar davrga bog'liq emas — ular «hozir nima bo'lyapti» ni
+    // So'nggi tranzaksiyalar davrga bog'liq emas — ular «hozir nima bo'lyapti» ni
     // ko'rsatadi, shuning uchun faqat firma bo'yicha filtrlanadi.
     const feedPromise = call('tx.list', {
       filter: firmId ? { firmId } : {},
@@ -202,7 +202,7 @@ export default function DashboardPage() {
         deltaLabel={DELTA_LABELS[preset] ?? 'Davr ichidagi o‘zgarish'}
         deltaMinor={deltaMinor}
         deltaPercent={deltaPercent}
-        meta={stats ? `${stats.transactionCount} yozuv` : ''}
+        meta={stats ? `${stats.transactionCount} tranzaksiya` : ''}
       />
 
       {loading ? <Spinner label="Hisoblanmoqda…" /> : null}
@@ -303,12 +303,6 @@ export default function DashboardPage() {
 
           <RecentFeed rows={feed} loading={feedLoading} />
 
-          {/* Rang yagona ajratuvchi belgi bo'lib qolmasligi uchun raqamli xulosa matnda ham. */}
-          <p className="dashboard__summary">
-            Jami kirim: <strong>{formatMinor(stats.current.incomeMinor, currency, { maxDecimals: 0 })}</strong> · Jami
-            chiqim: <strong>{formatMinor(stats.current.expenseMinor, currency, { maxDecimals: 0 })}</strong> · Valyuta:{' '}
-            {currency}
-          </p>
         </div>
       ) : null}
     </>

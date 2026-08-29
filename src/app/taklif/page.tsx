@@ -60,7 +60,7 @@ export default async function InvitePage({
           </p>
           <AcceptInvite organizationName={preview.organizationName} token={token} />
           <div className="auth__links">
-            <Link href="/yozuvlar">Hozircha kerak emas</Link>
+            <Link href="/tranzaksiyalar">Hozircha kerak emas</Link>
           </div>
         </div>
       </div>

@@ -5,5 +5,5 @@ export const dynamic = 'force-dynamic';
 
 export default async function HomePage() {
   const session = await readSession();
-  redirect(session ? '/yozuvlar' : '/login');
+  redirect(session ? '/tranzaksiyalar' : '/login');
 }

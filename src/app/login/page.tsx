@@ -11,7 +11,7 @@ export default async function LoginPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const session = await readSession();
-  if (session) redirect('/yozuvlar');
+  if (session) redirect('/tranzaksiyalar');
 
   const [{ status, options }, params] = await Promise.all([authPageData(), searchParams]);
   const error = typeof params.error === 'string' ? params.error : null;

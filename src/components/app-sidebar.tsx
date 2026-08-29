@@ -24,8 +24,8 @@ interface NavItem {
 const NAV: NavItem[] = [
   { href: '/dashboard', label: 'Dashboard', visible: (allowed) => allowed('dashboard', 'view') },
   {
-    href: '/yozuvlar',
-    label: 'Yozuvlar',
+    href: '/tranzaksiyalar',
+    label: 'Tranzaksiyalar',
     visible: (allowed) => allowed('income', 'view') || allowed('expense', 'view') || allowed('transfer', 'view'),
   },
   { href: '/hisoblar', label: 'Hisoblar', visible: (allowed) => allowed('catalog', 'view') },
