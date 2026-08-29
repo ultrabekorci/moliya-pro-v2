@@ -11,28 +11,15 @@ import type { NextConfig } from 'next';
  */
 const telegram = Boolean(process.env.TELEGRAM_BOT_TOKEN && process.env.NEXT_PUBLIC_TELEGRAM_BOT_USERNAME);
 
-/**
- * `next dev` ning issiq-almashtirish (HMR) mexanizmi kodni `eval` orqali
- * ishga tushiradi. Bunga ruxsat bo'lmasa React gidratsiya qilinmaydi va
- * ishlab chiqish paytida sahifa umuman "jonlanmaydi". Yumshatish FAQAT
- * dev uchun — production build'da `eval` ishlatilmaydi.
- */
-const dev = process.env.NODE_ENV !== 'production';
-
 const csp = {
   'default-src': ["'self'"],
-  'script-src': [
-    "'self'",
-    "'unsafe-inline'",
-    ...(dev ? ["'unsafe-eval'"] : []),
-    ...(telegram ? ['https://telegram.org'] : []),
-  ],
+  'script-src': ["'self'", "'unsafe-inline'", ...(telegram ? ['https://telegram.org', 'https://oauth.telegram.org'] : [])],
   'style-src': ["'self'", "'unsafe-inline'"],
-  'img-src': ["'self'", 'data:', ...(telegram ? ['https://t.me'] : [])],
+  'img-src': ["'self'", 'data:', ...(telegram ? ['https://t.me', 'https://telegram.org'] : [])],
   'font-src': ["'self'"],
-  'connect-src': ["'self'"],
-  'frame-src': telegram ? ['https://oauth.telegram.org'] : ["'none'"],
-  'form-action': ["'self'"],
+  'connect-src': ["'self'", ...(telegram ? ['https://telegram.org', 'https://oauth.telegram.org'] : [])],
+  'frame-src': telegram ? ['https://oauth.telegram.org', 'https://telegram.org'] : ["'none'"],
+  'form-action': ["'self'", ...(telegram ? ['https://oauth.telegram.org'] : [])],
   'frame-ancestors': ["'none'"],
   'base-uri': ["'self'"],
   'object-src': ["'none'"],
@@ -41,16 +28,14 @@ const csp = {
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
-
   async headers() {
     return [
       {
-        source: '/:path*',
+        source: '/(.*)',
         headers: [
-          // Sahifani begona saytga joylash (clickjacking) taqiqlanadi.
           { key: 'X-Frame-Options', value: 'DENY' },
           { key: 'X-Content-Type-Options', value: 'nosniff' },
-          { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+          { key: 'Referrer-Policy', value: 'origin-when-cross-origin' },
           { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=()' },
           {
             key: 'Content-Security-Policy',
