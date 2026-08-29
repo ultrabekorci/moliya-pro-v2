@@ -2,7 +2,7 @@
 
 /**
  * Dashboard'ning ikkita yirik bo'lagi: yuqoridagi qoldiq lentasi va
- * pastdagi so'nggi yozuvlar jadvali. Sahifaning o'zi ma'lumot yig'ish bilan
+ * pastdagi so'nggi tranzaksiyalar jadvali. Sahifaning o'zi ma'lumot yig'ish bilan
  * band bo'lgani uchun chizish shu yerga ajratilgan.
  */
 
@@ -110,7 +110,7 @@ export function BalanceHero({
   );
 }
 
-/** So'nggi yozuvlar — dashboarddan yozuvlarga o'tishning eng qisqa yo'li. */
+/** So'nggi tranzaksiyalar — ro'yxatga o'tishning eng qisqa yo'li. */
 export function RecentFeed({ rows, loading }: { rows: readonly Transaction[]; loading: boolean }) {
   const { accountById, pointById, categoryById } = useApp();
 
@@ -126,8 +126,8 @@ export function RecentFeed({ rows, loading }: { rows: readonly Transaction[]; lo
   return (
     <section className="panel">
       <div className="panel__head">
-        <h2 className="panel__title">So‘nggi yozuvlar</h2>
-        <Link className="panel__action" href="/yozuvlar">
+        <h2 className="panel__title">So‘nggi tranzaksiyalar</h2>
+        <Link className="panel__action" href="/tranzaksiyalar">
           Barchasi →
         </Link>
       </div>
@@ -135,7 +135,7 @@ export function RecentFeed({ rows, loading }: { rows: readonly Transaction[]; lo
       {loading ? (
         <p className="panel__empty">Yuklanmoqda…</p>
       ) : rows.length === 0 ? (
-        <p className="panel__empty">Hozircha yozuv yo‘q</p>
+        <p className="panel__empty">Hozircha tranzaksiya yo‘q</p>
       ) : (
         <div className="table-wrap">
           <table className="table">

@@ -15,7 +15,7 @@ export function NameOrganizationForm({ currentName }: { currentName: string }) {
     const trimmed = name.trim();
     // Nom o'zgarmagan bo'lsa serverni bezovta qilishning hojati yo'q.
     if (trimmed !== '' && trimmed !== currentName) await call('org.rename', { name: trimmed });
-    router.replace('/yozuvlar');
+    router.replace('/tranzaksiyalar');
     router.refresh();
   });
 
@@ -48,7 +48,7 @@ export function NameOrganizationForm({ currentName }: { currentName: string }) {
       </form>
 
       <div className="auth__links auth__links--center">
-        <Link href="/yozuvlar">Hozircha o‘tkazib yuborish</Link>
+        <Link href="/tranzaksiyalar">Hozircha o‘tkazib yuborish</Link>
       </div>
     </>
   );

@@ -221,22 +221,6 @@ export interface PayrollPayInput {
   note?: string;
 }
 
-/** Email sozlamasini tekshirish natijasi. */
-export interface MailTestResult {
-  /** `RESEND_API_KEY` va `EMAIL_FROM` ikkalasi ham berilganmi. */
-  configured: boolean;
-  /** Xat haqiqatan yuborildimi. */
-  ok: boolean;
-  /** Resend qaytargan HTTP holati. */
-  status?: number;
-  /** Nima uchun yuborilmagani. */
-  error?: string;
-  /** Qaysi manzilga urinib ko'rildi. */
-  to?: string;
-  /** Sozlamadagi jo'natuvchi — noto'g'ri yozilgani shu yerda ko'rinadi. */
-  from?: string;
-}
-
 // ---------------------------------------------------------------------------
 // Fayldan import
 // ---------------------------------------------------------------------------
@@ -490,7 +474,6 @@ export interface ApiContract {
 
   'fx.rate': { params: FxQuery; result: FxRateResult };
   'fx.setManual': { params: ManualFxInput; result: FxRateResult };
-  'mail.test': { params: { to?: string }; result: MailTestResult };
 
   'payroll.employees': { params: Record<string, never>; result: Employee[] };
   'payroll.saveEmployee': { params: EmployeeInput; result: Employee };

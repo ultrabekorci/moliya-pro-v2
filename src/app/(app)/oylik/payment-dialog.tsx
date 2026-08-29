@@ -3,7 +3,7 @@
 /**
  * To'lovni belgilash oynasi.
  *
- * «Kassadan chiqim yozilsin» belgilansa, oddiy chiqim yozuvi yaratiladi va
+ * «Kassadan chiqim yozilsin» belgilansa, oddiy chiqim tranzaksiyasi yaratiladi va
  * qoldiq bilan hisobotlarga o'zi tushadi. O'qituvchilarning oyligi boshqa
  * manbadan berilgani uchun bu belgi majburiy emas.
  */
@@ -118,7 +118,7 @@ export function PaymentDialog({
 
         {payable.length === 0 ? (
           <p className="field__hint">
-            {currency} valyutasidagi faol hisob yo‘q — chiqim yozuvi yaratib bo‘lmaydi.
+            {currency} valyutasidagi faol hisob yo‘q — chiqim tranzaksiyasi yaratib bo‘lmaydi.
           </p>
         ) : null}
 

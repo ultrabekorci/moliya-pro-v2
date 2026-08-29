@@ -54,7 +54,6 @@ import { ImportSection } from './import-section';
 import { ALLOCATION_LABELS, CatalogEditor, USAGE_LABELS } from '@/components/catalog-editor';
 import type { CatalogKind, EditorState } from '@/components/catalog-editor';
 import { formatMinor, minorToMajor, parseAmountToMinor } from '@/shared/money';
-import type { MailTestResult } from '@/shared/api';
 import { checkPasswordStrength } from '@/shared/validation';
 
 type Section =
@@ -220,13 +219,13 @@ const SECTION_TEXT: Record<CatalogKind, { title: string; add: string; about: str
     title: 'Savdo nuqtalari',
     add: '+ Nuqta',
     about: 'Kirim formasida shu ro‘yxat chiqadi. Nuqta tanlansa firma o‘zi aniqlanadi.',
-    empty: 'Kirim yozuvlari savdo nuqtasiga bog‘lanadi — birinchisini qo‘shing.',
+    empty: 'Kirim tranzaksiyalari savdo nuqtasiga bog‘lanadi — birinchisini qo‘shing.',
   },
   category: {
     title: 'Kategoriyalar',
     add: '+ Kategoriya',
     about: 'Chiqim formasida shu ro‘yxat chiqadi. Turi qaysi formada ko‘rinishini belgilaydi.',
-    empty: 'Chiqim yozuvlari kategoriyaga bog‘lanadi — birinchisini qo‘shing.',
+    empty: 'Chiqim tranzaksiyalari kategoriyaga bog‘lanadi — birinchisini qo‘shing.',
   },
 };
 
@@ -988,7 +987,7 @@ function MembersTab() {
           message={
             removing.pending
               ? `${removing.email} uchun taklif bekor qilinsinmi?`
-              : `«${removing.displayName}» tashkilotdan chiqarilsinmi? Uning kiritgan yozuvlari saqlanib qoladi.`
+              : `«${removing.displayName}» tashkilotdan chiqarilsinmi? Uning kiritgan tranzaksiyalari saqlanib qoladi.`
           }
           confirmText={removing.pending ? 'Bekor qilish' : 'Chiqarish'}
           danger
@@ -1290,7 +1289,7 @@ const LIMIT_FIELDS: {
   },
   {
     key: 'maxTransactionAmount',
-    label: 'Bitta yozuvdagi maksimal summa',
+    label: 'Bitta tranzaksiyadagi maksimal summa',
     unit: '',
     hint: 'Xatolik bilan kiritilgan ortiqcha nolni ushlaydi',
     min: 1,
@@ -1299,7 +1298,7 @@ const LIMIT_FIELDS: {
     key: 'maxNoteLength',
     label: 'Izoh uzunligi',
     unit: 'belgi',
-    hint: 'Yozuv izohiga sig‘adigan belgilar soni',
+    hint: 'Tranzaksiya izohiga sig‘adigan belgilar soni',
     min: 0,
     max: 2000,
   },
@@ -1459,80 +1458,6 @@ function GeneralSection() {
   );
 }
 
-/**
- * Email sozlamasini tekshirish.
- *
- * Resend'ning xatosi shu yergacha yetkaziladi: «domen tasdiqlanmagan» yoki
- * «kalit noto'g'ri» kabi sabablar aks holda faqat server jurnalida qolib
- * ketadi va xat nega kelmayotgani umuman bilinmaydi.
- */
-function MailCard() {
-  const app = useApp();
-  const { toast } = useToast();
-  const [to, setTo] = useState(app.user.email ?? '');
-  const [busy, setBusy] = useState(false);
-  const [result, setResult] = useState<MailTestResult | null>(null);
-
-  const send = async (): Promise<void> => {
-    setBusy(true);
-    setResult(null);
-    try {
-      setResult(await call('mail.test', { to: to.trim() }));
-    } catch (error) {
-      toast(errorMessage(error), 'error');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <Card title="Email (Resend)">
-      <p className="settings__section-about">
-        Parolni tiklash, email tasdiqlash va taklif xatlari shu orqali ketadi. Sinov xati yuborib, sozlama
-        ishlayotganini tekshiring.
-      </p>
-
-      <div className="form form--grid">
-        <Field label="Qaysi manzilga" hint="Odatda o‘zingizniki">
-          {(id) => (
-            <input
-              id={id}
-              className="input"
-              type="email"
-              value={to}
-              onChange={(event) => setTo(event.target.value)}
-            />
-          )}
-        </Field>
-      </div>
-
-      <Button variant="primary" busy={busy} onClick={() => void send()}>
-        Sinov xatini yuborish
-      </Button>
-
-      {result ? (
-        <div className={`mail-test${result.ok ? ' mail-test--ok' : ' mail-test--fail'}`}>
-          <strong>
-            {result.ok
-              ? `Yuborildi → ${result.to}`
-              : result.configured
-                ? 'Yuborilmadi'
-                : 'Email sozlanmagan'}
-          </strong>
-          {result.from ? (
-            <span>
-              Jo‘natuvchi: <code>{result.from}</code>
-            </span>
-          ) : null}
-          {result.status ? <span>Resend javobi: {result.status}</span> : null}
-          {result.error ? <span>{result.error}</span> : null}
-          {result.ok ? <span>Xat kelmasa «Spam» papkasini ham qarang.</span> : null}
-        </div>
-      ) : null}
-    </Card>
-  );
-}
-
 function FxSection() {
   const app = useApp();
   const canEdit = app.allowed('config', 'edit');
@@ -1547,7 +1472,6 @@ function FxSection() {
       <div className="settings__head">
         <div>
           <h2 className="settings__section-title">Valyuta kursi</h2>
-          <p className="settings__section-about">Kurs manbasi Umumiy bo‘limida tanlanadi. Bu yerda kursni tekshirish va qo‘lda kiritish mumkin.</p>
         </div>
       </div>
 
@@ -1577,7 +1501,7 @@ function FxSection() {
             />
           )}
         </Field>
-        <Field label="Kurs" hint="Internet ishlamasa kursni qo‘lda kiriting">
+        <Field label="Kurs">
           {(id) => (
             <input
               id={id}
@@ -1633,7 +1557,6 @@ function FxSection() {
       {result ? <p className="field__hint">{result}</p> : null}
       </Card>
 
-      <MailCard />
     </>
   );
 }
@@ -1856,7 +1779,7 @@ function LeaveOrganizationCard() {
   return (
     <Card title="Tashkilotni tark etish">
       <p className="field__hint">
-        «{app.organization.name}» tashkilotidan chiqasiz. Kiritgan yozuvlaringiz tashkilotda qoladi. Tashkilotning
+        «{app.organization.name}» tashkilotidan chiqasiz. Kiritgan tranzaksiyalaringiz tashkilotda qoladi. Tashkilotning
         yagona egasi chiqib keta olmaydi — avval boshqa xodimga egalik huquqini bering.
       </p>
       <Button variant="danger" onClick={() => setConfirming(true)}>
@@ -1875,7 +1798,7 @@ function LeaveOrganizationCard() {
             void (async () => {
               try {
                 await call('org.leave', {});
-                router.replace('/yozuvlar');
+                router.replace('/tranzaksiyalar');
                 router.refresh();
               } catch (error) {
                 toast(errorMessage(error), 'error');

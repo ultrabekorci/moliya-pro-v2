@@ -207,11 +207,11 @@ export function AuthForm({
       });
       // Taklif bilan kelgan odam tayyor tashkilotga qo'shildi — nomlash qadami
       // faqat o'ziga tashkilot ochganlarga tegishli.
-      router.replace(inviteToken ? '/yozuvlar' : '/tashkilot/nomlash');
+      router.replace(inviteToken ? '/tranzaksiyalar' : '/tashkilot/nomlash');
     } else {
       await call('auth.signIn', { identifier: email, password });
       if (inviteToken) await call('org.acceptInvite', { token: inviteToken }).catch(() => undefined);
-      router.replace('/yozuvlar');
+      router.replace('/tranzaksiyalar');
     }
     router.refresh();
   });

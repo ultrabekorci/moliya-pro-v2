@@ -163,7 +163,7 @@ export default function ReportsPage() {
       ? 'Bu davrda firmaga bog‘lanmagan xarajat bo‘lmagan.'
       : `Umumiy chiqim ${money(report.sharedTotalMinor)} — ${report.sharedShares
           .map((share) => `${share.name} ${percentText(share.percent)}`)
-          .join(', ')}. Ulushlar yig‘indisi aynan umumiy summaga teng.`;
+          .join(', ')}.`;
 
   const exportCsv = (): void => {
     if (!stats) return;
@@ -232,7 +232,6 @@ export default function ReportsPage() {
       <aside className="builder__params">
         <div>
           <h1 className="builder__title">Hisobot yig‘ish</h1>
-          <span className="builder__hint">Parametrni o‘zgartirsangiz natija darhol qayta hisoblanadi</span>
         </div>
 
         <div className="builder__group">
@@ -334,7 +333,7 @@ export default function ReportsPage() {
             <h2 className="builder__result-title">{type.name}</h2>
             <p className="builder__meta">
               {rangeText} · hisobot valyutasi {currency}
-              {stats ? ` · ${stats.transactionCount} yozuv` : ''}
+              {stats ? ` · ${stats.transactionCount} tranzaksiya` : ''}
             </p>
           </div>
           <div className="builder__head-actions">
@@ -388,7 +387,7 @@ export default function ReportsPage() {
               <section className="panel ai-summary">
                 <div className="panel__head">
                   <h2 className="panel__title">Xulosa</h2>
-                  <span className="panel__hint">Gemini yozgan · raqamlar ilovadan</span>
+                  <span className="panel__hint">Gemini yozgan</span>
                 </div>
                 <p className="ai-summary__text">{summary}</p>
               </section>
@@ -589,9 +588,8 @@ export default function ReportsPage() {
                   </div>
                 )}
                 <p className="panel__foot">
-                  Katakning fon to‘qligi — shu qator ichidagi eng katta qiymatga nisbatan. Har bir
-                  ustun alohida hisoblanadi: umumiy xarajat o‘sha {trend.grouping === 'year' ? 'yilning' : 'oyning'}{' '}
-                  daromadiga qarab taqsimlanadi.
+                  Umumiy xarajat har {trend.grouping === 'year' ? 'yil' : 'oy'} uchun alohida
+                  taqsimlanadi.
                 </p>
               </section>
             ) : null}

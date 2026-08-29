@@ -177,7 +177,7 @@ export default function AccountsPage() {
                 <p className="ledger__meta">
                   {account.currency} · tartib {account.sortOrder}
                   {ledger?.firstDate ? ` · birinchi harakat ${formatHuman(ledger.firstDate)}` : ''}
-                  {ledger ? ` · ${ledger.entryCount} yozuv` : ''}
+                  {ledger ? ` · ${ledger.entryCount} tranzaksiya` : ''}
                 </p>
               </div>
 
@@ -258,8 +258,8 @@ export default function AccountsPage() {
                 <section className="panel">
                   <div className="panel__head">
                     <h3 className="panel__title">So‘nggi harakatlar</h3>
-                    <Link className="panel__action" href="/yozuvlar">
-                      Yozuvlarda ko‘rish →
+                    <Link className="panel__action" href="/tranzaksiyalar">
+                      Tranzaksiyalarda ko‘rish →
                     </Link>
                   </div>
                   {ledger.moves.length === 0 ? (
@@ -321,8 +321,8 @@ export default function AccountsPage() {
           title={account.active ? 'Hisobni nofaol qilish' : 'Hisobni faollashtirish'}
           message={
             account.active
-              ? `«${account.name}» yangi yozuvlarda tanlanmaydi. Eski yozuvlar va qoldiq o‘z joyida qoladi.`
-              : `«${account.name}» yana yangi yozuvlarda tanlanadigan bo‘ladi.`
+              ? `«${account.name}» yangi tranzaksiyalarda tanlanmaydi. Eskilari va qoldiq o‘z joyida qoladi.`
+              : `«${account.name}» yana yangi tranzaksiyalarda tanlanadigan bo‘ladi.`
           }
           confirmText={account.active ? 'Nofaol qilish' : 'Faollashtirish'}
           onCancel={() => setDeactivating(false)}

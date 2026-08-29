@@ -96,9 +96,6 @@ export default function PayrollPage() {
         <div className="settings__head">
           <div>
             <h1 className="settings__section-title">Oylik</h1>
-            <p className="settings__section-about">
-              Har oy uchun alohida jadval. Ochilganda faol xodimlar o‘zi tushadi, fiksli stavka to‘ldirilgan bo‘ladi.
-            </p>
           </div>
           {canCreate ? (
             <Button
