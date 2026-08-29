@@ -40,7 +40,7 @@ import type {
 } from '@/shared/api';
 import { readSheets } from '../import/source';
 import { collectStaff, planSheet } from '../import/payroll';
-import { planTransactions, usageFromRows } from '../import/transactions';
+import { hasOriginalMarker, originalAmount, planTransactions, usageFromRows } from '../import/transactions';
 import type { SheetPlan } from '../import/payroll';
 import { similarNames } from '@/shared/match';
 import type { NamedRow } from '@/shared/match';
@@ -650,12 +650,31 @@ async function previewTransactions(organizationId: string, input: ImportFileInpu
     );
   }
 
-  const foreign = [...plan.accounts.keys()].filter(
+  // Nomga qarab taxmin qilish xavfli: «Dollar» nomli kassaning ustunidagi
+  // raqamlar so'mda bo'lishi mumkin. Shuning uchun izohga qaraymiz — u yerda
+  // «Aslida: $800 @ 12004.75» tursa, hisob rostdan chet el hisobi.
+  for (const name of plan.accounts.keys()) {
+    if (index.account.has(key(name))) continue;
+    const marked = plan.rows.filter(
+      (row) => key(row.accountName) === key(name) && hasOriginalMarker(row.note),
+    ).length;
+    if (marked === 0) continue;
+    warnings.unshift(
+      `«${name}» — ${marked} ta qatorning izohida asl valyuta summasi bor ` +
+        '(masalan «Aslida: $800 @ 12004.75»). Bu chet el hisobi: valyuta kodini quyida ' +
+        `o‘zgartiring (masalan USD). O‘sha qatorlarda ustundagi son ${config.baseCurrency} ` +
+        'deb, qolganlarida hisobning o‘z valyutasida deb o‘qiladi.',
+    );
+  }
+
+  const namedForeign = [...plan.accounts.keys()].filter(
     (name) => !index.account.has(key(name)) && /dollar|usd|\$|eur|evro/i.test(name),
   );
-  if (foreign.length > 0) {
-    warnings.unshift(
-      `${foreign.join(', ')} — chet el valyutasiga o‘xshaydi. Valyuta kodini quyida to‘g‘rilang, aks holda summalar ${config.baseCurrency} deb yoziladi.`,
+  if (namedForeign.length > 0) {
+    warnings.push(
+      `${namedForeign.join(', ')} — nomi chet el valyutasiga o‘xshaydi. Valyuta kodini FAQAT ` +
+        `fayldagi raqamlar haqiqatan o‘sha valyutada bo‘lsa o‘zgartiring; ular ${config.baseCurrency} ` +
+        'da yozilgan bo‘lsa tegmang.',
     );
   }
 
@@ -845,6 +864,8 @@ async function applyTransactions(
   // to'lov turiga bo'lingan bo'lishi mumkin.
   const batchIds = new Map<string, string>();
   const records: (typeof transactions.$inferInsert)[] = [];
+  /** Chet el valyutasida, lekin kurssiz qolgan yozuvlar soni. */
+  let noRate = 0;
 
   // Kanal orqali kelgan pul o'sha kanalda turmaydi: summa maqsad hisobiga
   // yoziladi, kanal esa «qaysi yo'l bilan» degan savol uchun saqlanadi.
@@ -904,7 +925,33 @@ async function applyTransactions(
     const point = row.pointName === '' ? null : (index.point.get(key(row.pointName)) ?? null);
     const category = row.categoryName === '' ? null : (index.category.get(key(row.categoryName)) ?? null);
     const amount = row.kind === 'income' ? row.inAmount : row.outAmount;
-    const amountMinor = parseAmountToMinor(String(amount), account.currency);
+
+    // Chet el hisobida ustundagi son ikki xil bo'lishi mumkin: izohda
+    // «Aslida: $800 @ 12004.75» tursa — son SO'M, aks holda son dollarda.
+    // Buni ajratmasa 161 mln so'm 161 mln dollar bo'lib ketadi.
+    const isBase = account.currency.toUpperCase() === config.baseCurrency.toUpperCase();
+    const original = isBase ? null : originalAmount(row.note, amount);
+
+    if (!isBase && !original && hasOriginalMarker(row.note)) {
+      warnings.push(
+        `${row.rowNumber}-qator: izohdagi «Aslida» summasi ustundagi songa mos kelmadi — tashlab ketildi`,
+      );
+      continue;
+    }
+
+    const amountMinor = parseAmountToMinor(
+      String(original ? original.amount : amount),
+      account.currency,
+    );
+    let baseAmountMinor = 0;
+    if (isBase) {
+      baseAmountMinor = amountMinor;
+    } else if (original) {
+      // Kurs yozuv paytida ishlatilgani — bugungisi emas.
+      baseAmountMinor = parseAmountToMinor(original.baseAmount.toFixed(2), config.baseCurrency);
+    } else {
+      noRate += 1;
+    }
 
     records.push({
       ...base,
@@ -916,11 +963,19 @@ async function applyTransactions(
       channelId,
       amountMinor,
       currency: account.currency,
-      fxRate: 1,
-      // Valyutasi boshqa bo'lsa kurs keyin qo'lda kiritiladi — jimgina
-      // taxminiy kurs qo'llash hisobotni buzardi.
-      baseAmountMinor: account.currency.toUpperCase() === config.baseCurrency.toUpperCase() ? amountMinor : 0,
+      fxRate: original ? original.rate : 1,
+      // Kurssiz chet el yozuvi hisobotda 0 bo'lib turadi — jimgina taxminiy
+      // kurs qo'llash hisobotni buzardi.
+      baseAmountMinor,
     });
+  }
+
+  if (noRate > 0) {
+    warnings.push(
+      `${noRate} ta yozuv chet el valyutasida va kursi ko‘rsatilmagan — ular hisobot ` +
+        'jamlanmasiga 0 bo‘lib kiradi (eski faylda ham shunday edi). Sozlamalar → Valyuta ' +
+        'kursi bo‘limiga o‘sha sanalar kursini qo‘shib, yozuvni saqlasangiz o‘zi hisoblanadi.',
+    );
   }
 
   // Bir necha ming qator bitta so'rovga sig'maydi — bo'laklab yoziladi.

@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { planTransactions, usageFromRows } from '../src/server/import/transactions';
+import {
+  hasOriginalMarker,
+  originalAmount,
+  planTransactions,
+  usageFromRows,
+} from '../src/server/import/transactions';
 import type { Cell, Sheet } from '../src/server/import/source';
 
 const cell = (value: string | number | null): Cell => ({ value, hasFormula: false, formula: null });
@@ -138,5 +143,38 @@ describe('usageFromRows', () => {
     const usage = usageFromRows([row('transfer', 'Naqd'), row('expense', 'Bank')]);
     expect(usage.has('naqd')).toBe(false);
     expect(usage.get('bank')).toBe('expense');
+  });
+});
+
+describe('originalAmount', () => {
+  it('izohdagi asl dollar summasi va kursini o‘qiydi', () => {
+    // Eski dasturda ustunga so'm yozilgan, asl summa izohga qo'shilgan.
+    const found = originalAmount('konditsioner (Aslida: $800 @ 12004.75)', 9_603_800);
+    expect(found).toEqual({ amount: 800, rate: 12004.75, baseAmount: 9_603_800 });
+  });
+
+  it('yaxlitlash farqiga toqat qiladi', () => {
+    expect(originalAmount('(Aslida: $300 @ 12051.71)', 3_615_512.9999999995)?.amount).toBe(300);
+  });
+
+  it('ko‘paytma summaga mos kelmasa ishonmaydi', () => {
+    // Bu eng xavfli holat: noto'g'ri o'qilgan kurs summani 12 000 barobar
+    // buzib yuborardi, shuning uchun tekshirilmagan marker rad etiladi.
+    expect(originalAmount('(Aslida: $800 @ 12004.75)', 500_000)).toBeNull();
+  });
+
+  it('markersiz izohda null', () => {
+    expect(originalAmount('1000dollar', 12_110_000)).toBeNull();
+    expect(originalAmount('', 340)).toBeNull();
+  });
+
+  it('markerning o‘zi borligini alohida bilish mumkin', () => {
+    expect(hasOriginalMarker('nozimga qarz (Aslida: $2500 @ 11993.53)')).toBe(true);
+    expect(hasOriginalMarker('600 dollar')).toBe(false);
+  });
+
+  it('takrorlangan markerda birinchisini oladi', () => {
+    const note = 'nozimga qarz (Aslida: $2500 @ 11993.53) (Aslida: $2500 @ 11993.53)';
+    expect(originalAmount(note, 29_983_825)?.amount).toBe(2500);
   });
 });
