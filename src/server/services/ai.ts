@@ -36,23 +36,32 @@ const API = 'https://generativelanguage.googleapis.com/v1beta';
  * qo'shimcha so'rov yubormaslik uchun.
  */
 let discovered: string | null = null;
+/**
+ * Ro'yxat ham eslab qolinadi. Bepul tarifda daqiqadagi so'rov soni juda
+ * kam — bitta tugma bosishi bir nechta so'rov yuborsa, chegara aynan shundan
+ * tugab qoladi va ayb Google'da emas, bizda bo'ladi.
+ */
+let cachedModels: string[] | null = null;
 
 interface ModelList {
   models?: { name?: string; supportedGenerationMethods?: string[] }[];
 }
 
-async function availableModels(key: string): Promise<string[]> {
+async function availableModels(key: string, refresh = false): Promise<string[]> {
+  if (!refresh && cachedModels) return cachedModels;
+
   const response = await fetch(`${API}/models?pageSize=200`, {
     headers: { 'x-goog-api-key': key },
     signal: AbortSignal.timeout(15_000),
   });
-  if (!response.ok) return [];
+  if (!response.ok) return cachedModels ?? [];
 
   const body = (await response.json().catch(() => ({}))) as ModelList;
-  return (body.models ?? [])
+  cachedModels = (body.models ?? [])
     .filter((model) => model.supportedGenerationMethods?.includes('generateContent'))
     .map((model) => (model.name ?? '').replace(/^models\//, ''))
     .filter((name) => name !== '' && !/embedding|aqa|image|tts|vision/i.test(name));
+  return cachedModels;
 }
 
 /** Matn uchun eng mos nom: arzon va tez `flash`, yangirog'i oldinda. */
@@ -211,7 +220,7 @@ export async function summarize(organizationId: string, query: ReportQuery): Pro
   // ro'yxatni yangilab bir marta qayta urinamiz.
   if (!attempt.ok && attempt.status === 404) {
     discovered = null;
-    const fresh = preferred(await availableModels(key));
+    const fresh = preferred(await availableModels(key, true));
     if (fresh && fresh !== model) {
       discovered = fresh;
       model = fresh;
@@ -223,7 +232,7 @@ export async function summarize(organizationId: string, query: ReportQuery): Pro
     // Sabab ochiq aytiladi: aks holda «ishlamadi» dan boshqa ma'lumot
     // qolmaydi va muammoni topib bo'lmaydi.
     if (attempt.status === 404) {
-      const names = await availableModels(key);
+      const names = cachedModels ?? [];
       throw new AppError(
         'VALIDATION',
         names.length > 0
@@ -234,12 +243,17 @@ export async function summarize(organizationId: string, query: ReportQuery): Pro
       );
     }
     if (attempt.status === 400 || attempt.status === 403) {
-      throw new AppError('VALIDATION', `Google kalitni qabul qilmadi: ${attempt.reason}`);
+      throw new AppError('VALIDATION', `Google «${model}» ni rad etdi: ${attempt.reason}`);
     }
     if (attempt.status === 429) {
-      throw new AppError('VALIDATION', 'Bepul tarif chegarasi tugadi — birozdan keyin urinib ko‘ring.');
+      // Google'ning o'z matni eng qimmatli ma'lumot: u chegara kunlikmi,
+      // daqiqalikmi yoki bu model umuman bepul tarifda yo'qmi — shuni aytadi.
+      throw new AppError(
+        'VALIDATION',
+        `«${model}» chegarasi tugadi. Google: ${attempt.reason}`,
+      );
     }
-    throw new AppError('INTERNAL', `Google xatosi: ${attempt.reason}`);
+    throw new AppError('INTERNAL', `Google xatosi (${model}): ${attempt.reason}`);
   }
 
   if (attempt.text === '') throw new AppError('INTERNAL', 'Google bo‘sh javob qaytardi.');
