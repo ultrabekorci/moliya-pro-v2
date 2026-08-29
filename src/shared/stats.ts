@@ -10,7 +10,7 @@
  */
 
 import { allocateMinor } from './money';
-import { shouldGroupMonthly, trendKey } from './dates';
+import { addMonths, endOfMonth, maxIso, minIso, shouldGroupMonthly, startOfMonth, trendKey } from './dates';
 import type {
   Account,
   Category,
@@ -413,4 +413,96 @@ export function computeFirmReport(
 export function growthPercent(current: MinorUnits, previous: MinorUnits): number | null {
   if (previous === 0) return current === 0 ? 0 : null;
   return ((current - previous) / Math.abs(previous)) * 100;
+}
+
+// ---------------------------------------------------------------------------
+// Dinamika — oylar bo'yicha
+// ---------------------------------------------------------------------------
+
+export interface TrendReportRow {
+  id: string;
+  name: string;
+  /** Qiymatlar `periods` bilan bir xil tartibda. */
+  incomeMinor: MinorUnits[];
+  expenseMinor: MinorUnits[];
+  profitMinor: MinorUnits[];
+}
+
+export interface TrendReport {
+  /** `2026-01` yoki uzun davrda `2026` — eng eskisi birinchi. */
+  periods: string[];
+  /** Ustun sarlavhasi oy emas, yil ekanini bildiradi. */
+  grouping: 'month' | 'year';
+  rows: TrendReportRow[];
+  total: Omit<TrendReportRow, 'id' | 'name'>;
+}
+
+/** Uzun davrda ustun soni jadvalni o'qib bo'lmas qilib qo'yadi. */
+const MAX_COLUMNS = 24;
+
+function slices(range: DateRange): { key: string; range: DateRange; grouping: 'month' | 'year' }[] {
+  const months: { key: string; range: DateRange; grouping: 'month' | 'year' }[] = [];
+  let cursor = startOfMonth(range.start);
+  while (cursor <= range.end && months.length <= MAX_COLUMNS * 12) {
+    months.push({
+      key: cursor.slice(0, 7),
+      range: { start: maxIso(cursor, range.start), end: minIso(endOfMonth(cursor), range.end) },
+      grouping: 'month',
+    });
+    cursor = startOfMonth(addMonths(cursor, 1));
+  }
+  if (months.length <= MAX_COLUMNS) return months;
+
+  // Ikki yildan uzun davr oylarga bo'linsa jadval o'qilmaydi — yilga o'tamiz.
+  const years: { key: string; range: DateRange; grouping: 'month' | 'year' }[] = [];
+  for (const month of months) {
+    const year = month.key.slice(0, 4);
+    const last = years[years.length - 1];
+    if (last && last.key === year) last.range = { start: last.range.start, end: month.range.end };
+    else years.push({ key: year, range: month.range, grouping: 'year' });
+  }
+  return years;
+}
+
+/**
+ * Oylar (yoki yillar) bo'yicha firma kesimi.
+ *
+ * Har bir ustun `computeFirmReport` ning o'zi bilan hisoblanadi, ya'ni umumiy
+ * xarajat har oyda o'sha oyning daromadiga qarab taqsimlanadi — yil bo'yicha
+ * bir marta taqsimlab, keyin oylarga bo'lishdan farqli. Bu to'g'riroq: iyulda
+ * ishlamagan firma iyul xarajatidan ulush olmaydi.
+ */
+export function computeTrendReport(
+  transactions: readonly Transaction[],
+  context: StatsContext,
+  range: DateRange,
+): TrendReport {
+  const parts = slices(range);
+  const reports = parts.map((part) => computeFirmReport(transactions, context, part.range));
+
+  // Ustunlar oydan oyga farq qilishi mumkin («Firmasiz» faqat ba'zi oyda
+  // paydo bo'ladi), shuning uchun avval barcha nomlar yig'iladi.
+  const names = new Map<string, string>();
+  for (const report of reports) {
+    for (const column of report.columns) names.set(column.id, column.name);
+  }
+
+  const rows: TrendReportRow[] = [...names.entries()].map(([id, name]) => ({
+    id,
+    name,
+    incomeMinor: reports.map((report) => report.columns.find((c) => c.id === id)?.incomeMinor ?? 0),
+    expenseMinor: reports.map((report) => report.columns.find((c) => c.id === id)?.expenseMinor ?? 0),
+    profitMinor: reports.map((report) => report.columns.find((c) => c.id === id)?.profitMinor ?? 0),
+  }));
+
+  return {
+    periods: parts.map((part) => part.key),
+    grouping: parts[0]?.grouping ?? 'month',
+    rows,
+    total: {
+      incomeMinor: reports.map((report) => report.total.incomeMinor),
+      expenseMinor: reports.map((report) => report.total.expenseMinor),
+      profitMinor: reports.map((report) => report.total.profitMinor),
+    },
+  };
 }

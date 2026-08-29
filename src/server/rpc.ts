@@ -38,6 +38,7 @@ import type { SessionState } from './session';
 import { emailEnabled, sendEmail } from './auth/mailer';
 import { googleEnabled, telegramBotUsername, telegramEnabled } from './auth/oauth';
 import * as accounts from './services/accounts';
+import * as ai from './services/ai';
 import * as audit from './services/audit';
 import * as catalog from './services/catalog';
 import * as configService from './services/config';
@@ -103,6 +104,7 @@ const GUARDS: Record<ApiMethod, Guard> = {
   'tx.accountLedger': ORG,
   'tx.dashboard': perm('dashboard', 'view'),
   'tx.report': perm('dashboard', 'view'),
+  'ai.summary': perm('dashboard', 'view'),
 
   'catalog.get': ORG,
   'catalog.saveFirm': perm('catalog', 'edit'),
@@ -558,6 +560,7 @@ async function handleOrgScoped<M extends ApiMethod>(
         rates,
         today,
         serverTimeZone: process.env.APP_TIMEZONE || 'UTC',
+        aiEnabled: ai.aiEnabled(),
       } as ApiResult<M>;
     }
 
@@ -602,6 +605,9 @@ async function handleOrgScoped<M extends ApiMethod>(
 
     case 'tx.report':
       return (await transactions.report(organizationId, params as ApiParams<'tx.report'>)) as ApiResult<M>;
+
+    case 'ai.summary':
+      return (await ai.summarize(organizationId, params as ApiParams<'ai.summary'>)) as ApiResult<M>;
 
     case 'catalog.get':
       return (await catalog.getCatalog(organizationId)) as ApiResult<M>;

@@ -13,17 +13,27 @@ import { call, errorMessage } from '@/lib/api';
 import { useApp, useToast } from '@/components/providers';
 import { CompareChart } from '@/components/charts';
 import { Button, EmptyState, Select, Spinner } from '@/components/ui';
-import { formatHuman, previousPeriod, resolvePeriod } from '@/shared/dates';
+import { formatHuman, formatShort, previousPeriod, resolvePeriod } from '@/shared/dates';
 import type { PeriodPreset } from '@/shared/dates';
 import { formatMinor } from '@/shared/money';
 import { growthPercent } from '@/shared/stats';
 import type { ReportResult } from '@/shared/api';
 import type { DateRange, NamedTotal } from '@/shared/types';
 
-type ReportKind = 'pnl' | 'points' | 'categories';
+type ReportKind = 'pnl' | 'trend' | 'points' | 'categories';
+
+/** Dinamika jadvalida qaysi ko'rsatkich ko'rsatiladi. */
+type TrendMetric = 'incomeMinor' | 'expenseMinor' | 'profitMinor';
+
+const TREND_METRICS: { id: TrendMetric; label: string }[] = [
+  { id: 'incomeMinor', label: 'Kirim' },
+  { id: 'expenseMinor', label: 'Chiqim' },
+  { id: 'profitMinor', label: 'Foyda' },
+];
 
 const REPORT_TYPES: { id: ReportKind; name: string; about: string }[] = [
   { id: 'pnl', name: 'Foyda va zarar', about: 'Firmalar kesimida kirim, chiqim va marja' },
+  { id: 'trend', name: 'Dinamika', about: 'Oylar bo‘yicha firma kesimi — nima o‘zgarganini ko‘rsatadi' },
   { id: 'points', name: 'Kirim — nuqtalar bo‘yicha', about: 'Har bir savdo nuqtasining kirimi va ulushi' },
   { id: 'categories', name: 'Chiqim — kategoriyalar bo‘yicha', about: 'Kategoriyalar kesimidagi chiqim' },
 ];
@@ -64,6 +74,7 @@ export default function ReportsPage() {
   const { toast } = useToast();
 
   const [kind, setKind] = useState<ReportKind>('pnl');
+  const [metric, setMetric] = useState<TrendMetric>('incomeMinor');
   const [preset, setPreset] = useState<PeriodPreset>('this_month');
   const [customStart, setCustomStart] = useState(app.today);
   const [customEnd, setCustomEnd] = useState(app.today);
@@ -74,6 +85,8 @@ export default function ReportsPage() {
   const [range, setRange] = useState<DateRange | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [summary, setSummary] = useState('');
+  const [summarizing, setSummarizing] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -89,6 +102,8 @@ export default function ReportsPage() {
         accountId: accountId || null,
       });
       setResult(data);
+      // Parametr o'zgardi — eski xulosa endi boshqa davrga tegishli.
+      setSummary('');
     } catch (caught) {
       setError(errorMessage(caught));
       toast(errorMessage(caught), 'error');
@@ -109,11 +124,34 @@ export default function ReportsPage() {
   const currency = result?.baseCurrency ?? app.baseCurrency;
   const stats = result?.stats ?? null;
   const report = result?.firmReport ?? null;
+  const trend = result?.trendReport ?? null;
   // Ro'yxat qat'iy, shuning uchun birinchi element har doim bor.
   const type = REPORT_TYPES.find((item) => item.id === kind) ?? REPORT_TYPES[0]!;
 
   const rangeText = range ? `${formatHuman(range.start)} — ${formatHuman(range.end)}` : '';
   const money = (minor: number): string => formatMinor(minor, currency, { maxDecimals: 0 });
+
+  // Bir yil ichidagi davrda yilni takrorlashning hojati yo'q.
+  const oneYear = new Set((trend?.periods ?? []).map((period) => period.slice(0, 4))).size <= 1;
+  const periodLabel = (period: string): string =>
+    trend?.grouping === 'year' || oneYear ? formatShort(period) : `${formatShort(period)} ${period.slice(2, 4)}`;
+
+  /**
+   * Katak foni — qator ichidagi ulush. Bitta rang (sequential), foyda uchun
+   * esa ikki qutbli: manfiy foyda boshqa rangda bo'lishi kerak. Son doim
+   * yozilgani uchun rang yagona signal emas.
+   */
+  const tintOf = (value: number, peak: number): string | undefined => {
+    if (peak <= 0 || value === 0) return undefined;
+    const share = Math.min(Math.abs(value) / peak, 1);
+    const hue =
+      metric === 'profitMinor'
+        ? value < 0
+          ? 'var(--viz-expense)'
+          : 'var(--viz-income)'
+        : 'var(--viz-bar)';
+    return `color-mix(in srgb, ${hue} ${(share * 20).toFixed(1)}%, transparent)`;
+  };
 
   /** Kesim hisobotlari (nuqta/kategoriya) uchun umumiy satrlar. */
   const sliceRows: NamedTotal[] =
@@ -153,6 +191,25 @@ export default function ReportsPage() {
           'Marja',
           ...report.columns.map((c) => percentText(c.marginPercent)),
           percentText(report.total.marginPercent),
+        ],
+      ]);
+      return;
+    }
+    if (kind === 'trend' && trend) {
+      const metricName = TREND_METRICS.find((item) => item.id === metric)?.label ?? '';
+      downloadCsv('dinamika.csv', [
+        [...head, metricName],
+        [],
+        ['Firma', ...trend.periods, 'Jami'],
+        ...trend.rows.map((row) => [
+          row.name,
+          ...row[metric].map(String),
+          String(row[metric].reduce((sum, value) => sum + value, 0)),
+        ]),
+        [
+          'Jami',
+          ...trend.total[metric].map(String),
+          String(trend.total[metric].reduce((sum, value) => sum + value, 0)),
         ],
       ]);
       return;
@@ -284,6 +341,38 @@ export default function ReportsPage() {
             <Button size="small" onClick={exportCsv} disabled={!stats}>
               CSV
             </Button>
+            {app.aiEnabled ? (
+              <Button
+                size="small"
+                busy={summarizing}
+                disabled={!stats}
+                onClick={() => {
+                  void (async () => {
+                    setSummarizing(true);
+                    try {
+                      const found = await call('ai.summary', {
+                        range: resolvePeriod(preset, app.today, { start: customStart, end: customEnd }),
+                        previousRange: previousPeriod(
+                          preset,
+                          resolvePeriod(preset, app.today, { start: customStart, end: customEnd }),
+                          app.today,
+                        ),
+                        firmId: firmId || null,
+                        pointId: pointId || null,
+                        accountId: accountId || null,
+                      });
+                      setSummary(found.text);
+                    } catch (caught) {
+                      toast(errorMessage(caught), 'error');
+                    } finally {
+                      setSummarizing(false);
+                    }
+                  })();
+                }}
+              >
+                Xulosa yozdirish
+              </Button>
+            ) : null}
             <Button size="small" variant="primary" onClick={() => window.print()} disabled={!stats}>
               Bosib chiqarish
             </Button>
@@ -295,6 +384,16 @@ export default function ReportsPage() {
 
         {!loading && stats ? (
           <>
+            {summary ? (
+              <section className="panel ai-summary">
+                <div className="panel__head">
+                  <h2 className="panel__title">Xulosa</h2>
+                  <span className="panel__hint">Gemini yozgan · raqamlar ilovadan</span>
+                </div>
+                <p className="ai-summary__text">{summary}</p>
+              </section>
+            ) : null}
+
             <div className="stat-grid stat-grid--4">
               <div className="stat">
                 <span className="stat__label">Kirim</span>
@@ -414,7 +513,90 @@ export default function ReportsPage() {
               </section>
             ) : null}
 
-            {kind !== 'pnl' ? (
+            {kind === 'trend' && trend ? (
+              <section className="panel">
+                <div className="panel__head">
+                  <h2 className="panel__title">
+                    {trend.grouping === 'year' ? 'Yillar' : 'Oylar'} bo‘yicha
+                  </h2>
+                  <div className="segmented" role="tablist" aria-label="Ko‘rsatkich">
+                    {TREND_METRICS.map((item) => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={metric === item.id}
+                        className={`segmented__item${metric === item.id ? ' segmented__item--active' : ''}`}
+                        onClick={() => setMetric(item.id)}
+                      >
+                        {item.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {trend.periods.length === 0 ? (
+                  <p className="panel__empty">Bu davrda ma’lumot yo‘q</p>
+                ) : (
+                  <div className="table-wrap">
+                    <table className="table trend-table">
+                      <thead>
+                        <tr>
+                          <th>Firma</th>
+                          {trend.periods.map((period) => (
+                            <th key={period} className="align-right">
+                              {periodLabel(period)}
+                            </th>
+                          ))}
+                          <th className="align-right">Jami</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {trend.rows.map((row) => {
+                          const values = row[metric];
+                          const peak = values.reduce((max, value) => Math.max(max, Math.abs(value)), 0);
+                          return (
+                            <tr key={row.id}>
+                              <td>{row.name}</td>
+                              {values.map((value, index) => (
+                                <td
+                                  key={trend.periods[index] ?? index}
+                                  className="align-right"
+                                  style={{ background: tintOf(value, peak) }}
+                                >
+                                  {money(value)}
+                                </td>
+                              ))}
+                              <td className="align-right">
+                                {money(values.reduce((sum, value) => sum + value, 0))}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                        <tr className="table-total">
+                          <td>Jami</td>
+                          {trend.total[metric].map((value, index) => (
+                            <td key={trend.periods[index] ?? index} className="align-right">
+                              {money(value)}
+                            </td>
+                          ))}
+                          <td className="align-right">
+                            {money(trend.total[metric].reduce((sum, value) => sum + value, 0))}
+                          </td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+                <p className="panel__foot">
+                  Katakning fon to‘qligi — shu qator ichidagi eng katta qiymatga nisbatan. Har bir
+                  ustun alohida hisoblanadi: umumiy xarajat o‘sha {trend.grouping === 'year' ? 'yilning' : 'oyning'}{' '}
+                  daromadiga qarab taqsimlanadi.
+                </p>
+              </section>
+            ) : null}
+
+            {kind === 'points' || kind === 'categories' ? (
               <section className="panel">
                 {sliceRows.length === 0 ? (
                   <p className="panel__empty">Bu davrda ma’lumot yo‘q</p>

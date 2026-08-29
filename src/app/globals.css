@@ -3106,3 +3106,41 @@ textarea.input {
 .change__dot--now {
   background: var(--viz-bar);
 }
+
+/* --- Dinamika jadvali ----------------------------------------------------- */
+
+/* Ustunlar ko'p bo'lishi mumkin — birinchi ustun surilganda ham ko'rinib
+   tursin, aks holda qator kimniki ekani yo'qoladi. */
+.trend-table th:first-child,
+.trend-table td:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: var(--surface-1);
+  white-space: nowrap;
+}
+
+.trend-table.table td,
+.trend-table.table th {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.trend-table .table-total td:first-child {
+  background: var(--surface-2);
+}
+
+/* --- AI xulosasi ---------------------------------------------------------- */
+
+.ai-summary {
+  border-left: 3px solid var(--viz-bar);
+}
+
+.ai-summary__text {
+  margin: 0;
+  padding: 4px 0 2px;
+  font-size: 15px;
+  line-height: 1.65;
+  color: var(--text-primary);
+  white-space: pre-wrap;
+}

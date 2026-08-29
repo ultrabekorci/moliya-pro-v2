@@ -100,6 +100,8 @@ interface AppContextValue {
   balances: AccountBalance[];
   rates: Record<string, number>;
   today: string;
+  /** `GEMINI_API_KEY` sozlanganmi — AI tugmasi shunga qarab ko'rsatiladi. */
+  aiEnabled: boolean;
   allowed(resource: Resource, action: Action): boolean;
   baseCurrency: string;
   refreshBalances(asOf?: string | null): Promise<void>;
@@ -146,6 +148,8 @@ export function AppProvider({
     balances: bootstrap.balances,
     rates: bootstrap.rates,
     today: bootstrap.today,
+    // Server sozlamasi — sessiya davomida o'zgarmaydi.
+    aiEnabled: bootstrap.aiEnabled,
   });
 
   useEffect(() => {
@@ -182,6 +186,7 @@ export function AppProvider({
       balances: next.balances,
       rates: next.rates,
       today: next.today,
+      aiEnabled: next.aiEnabled,
     }));
   }, []);
 
