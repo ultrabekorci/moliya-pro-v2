@@ -24,8 +24,62 @@ export function aiEnabled(): boolean {
   return Boolean(process.env.GEMINI_API_KEY?.trim());
 }
 
-function modelName(): string {
-  return process.env.GEMINI_MODEL?.trim() || 'gemini-2.0-flash';
+const API = 'https://generativelanguage.googleapis.com/v1beta';
+
+/**
+ * Model nomini QOTIRIB yozmaymiz.
+ *
+ * Google model nomlarini vaqti-vaqti bilan almashtiradi va har bir kalit
+ * uchun mavjud ro'yxat har xil bo'lishi mumkin. Nomni taxmin qilish
+ * «model topilmadi» xatosiga olib keladi, shuning uchun ro'yxatni API'ning
+ * o'zidan so'raymiz. Natija jarayon xotirasida saqlanadi — har safar
+ * qo'shimcha so'rov yubormaslik uchun.
+ */
+let discovered: string | null = null;
+
+interface ModelList {
+  models?: { name?: string; supportedGenerationMethods?: string[] }[];
+}
+
+async function availableModels(key: string): Promise<string[]> {
+  const response = await fetch(`${API}/models?pageSize=200`, {
+    headers: { 'x-goog-api-key': key },
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (!response.ok) return [];
+
+  const body = (await response.json().catch(() => ({}))) as ModelList;
+  return (body.models ?? [])
+    .filter((model) => model.supportedGenerationMethods?.includes('generateContent'))
+    .map((model) => (model.name ?? '').replace(/^models\//, ''))
+    .filter((name) => name !== '' && !/embedding|aqa|image|tts|vision/i.test(name));
+}
+
+/** Matn uchun eng mos nom: arzon va tez `flash`, yangirog'i oldinda. */
+export function preferred(names: readonly string[]): string | null {
+  const sorted = [...names].sort((a, b) => {
+    const flash = Number(b.includes('flash')) - Number(a.includes('flash'));
+    return flash !== 0 ? flash : b.localeCompare(a);
+  });
+  return sorted[0] ?? null;
+}
+
+async function modelName(key: string): Promise<string> {
+  // Foydalanuvchi aniq nom bergan bo'lsa — uni bosib o'tmaymiz.
+  const configured = process.env.GEMINI_MODEL?.trim();
+  if (configured) return configured;
+  if (discovered) return discovered;
+
+  const found = preferred(await availableModels(key));
+  if (!found) {
+    throw new AppError(
+      'VALIDATION',
+      'Google kalit uchun bironta ham matn modeli qaytarmadi. Kalit to‘g‘riligini va ' +
+        'Generative Language API yoqilganini tekshiring.',
+    );
+  }
+  discovered = found;
+  return found;
 }
 
 /** Eng kattalari — modelga butun ro'yxatni berishning hojati yo'q. */
@@ -110,58 +164,84 @@ interface GeminiResponse {
   error?: { message?: string; status?: string };
 }
 
-export async function summarize(organizationId: string, query: ReportQuery): Promise<AiSummary> {
-  const key = process.env.GEMINI_API_KEY?.trim();
-  if (!key) return { available: false, text: '' };
-
-  const model = modelName();
-  const result = await report(organizationId, query);
-  const prompt = buildPrompt(digest(result, query.range));
-
+/** Bitta chaqiruv. Xato holati chaqiruvchiga qaytariladi, otilmaydi. */
+async function generate(
+  key: string,
+  model: string,
+  prompt: string,
+): Promise<{ ok: true; text: string } | { ok: false; status: number; reason: string }> {
   let response: Response;
   try {
-    response = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
-      {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: { temperature: 0.2, maxOutputTokens: 600 },
-        }),
-        signal: AbortSignal.timeout(25_000),
-      },
-    );
+    response = await fetch(`${API}/models/${encodeURIComponent(model)}:generateContent`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: prompt }] }],
+        generationConfig: { temperature: 0.2, maxOutputTokens: 600 },
+      }),
+      signal: AbortSignal.timeout(25_000),
+    });
   } catch {
     throw new AppError('INTERNAL', 'Google javob bermadi — biroz kutib qayta urinib ko‘ring.');
   }
 
   const body = (await response.json().catch(() => ({}))) as GeminiResponse;
-
   if (!response.ok) {
-    // Sabablarni ochiq aytamiz: aks holda «ishlamadi» dan boshqa ma'lumot
-    // qolmaydi va muammoni topib bo'lmaydi.
-    const reason = body.error?.message ?? `HTTP ${response.status}`;
-    if (response.status === 404) {
-      throw new AppError(
-        'VALIDATION',
-        `«${model}» modeli topilmadi. GEMINI_MODEL muhit o‘zgaruvchisiga boshqa nom qo‘ying (masalan gemini-2.5-flash).`,
-      );
-    }
-    if (response.status === 400 || response.status === 403) {
-      throw new AppError('VALIDATION', `Google kalitni qabul qilmadi: ${reason}`);
-    }
-    if (response.status === 429) {
-      throw new AppError('VALIDATION', 'Bepul tarif chegarasi tugadi — birozdan keyin urinib ko‘ring.');
-    }
-    throw new AppError('INTERNAL', `Google xatosi: ${reason}`);
+    return { ok: false, status: response.status, reason: body.error?.message ?? `HTTP ${response.status}` };
   }
 
   const text = (body.candidates?.[0]?.content?.parts ?? [])
     .map((part) => part.text ?? '')
     .join('')
     .trim();
+  return { ok: true, text };
+}
 
-  if (text === '') throw new AppError('INTERNAL', 'Google bo‘sh javob qaytardi.');
-  return { available: true, text, model };
+export async function summarize(organizationId: string, query: ReportQuery): Promise<AiSummary> {
+  const key = process.env.GEMINI_API_KEY?.trim();
+  if (!key) return { available: false, text: '' };
+
+  const result = await report(organizationId, query);
+  const prompt = buildPrompt(digest(result, query.range));
+
+  let model = await modelName(key);
+  let attempt = await generate(key, model, prompt);
+
+  // Nom eskirgan bo'lishi mumkin (Google ularni almashtirib turadi) —
+  // ro'yxatni yangilab bir marta qayta urinamiz.
+  if (!attempt.ok && attempt.status === 404) {
+    discovered = null;
+    const fresh = preferred(await availableModels(key));
+    if (fresh && fresh !== model) {
+      discovered = fresh;
+      model = fresh;
+      attempt = await generate(key, model, prompt);
+    }
+  }
+
+  if (!attempt.ok) {
+    // Sabab ochiq aytiladi: aks holda «ishlamadi» dan boshqa ma'lumot
+    // qolmaydi va muammoni topib bo'lmaydi.
+    if (attempt.status === 404) {
+      const names = await availableModels(key);
+      throw new AppError(
+        'VALIDATION',
+        names.length > 0
+          ? `«${model}» ishlamadi. Kalit uchun mavjud modellar: ${names.slice(0, 8).join(', ')}. ` +
+            'Birini GEMINI_MODEL ga qo‘ying.'
+          : `«${model}» modeli topilmadi va kalit uchun model ro‘yxati bo‘sh. Google AI Studio'da ` +
+            'kalit amal qilishini tekshiring.',
+      );
+    }
+    if (attempt.status === 400 || attempt.status === 403) {
+      throw new AppError('VALIDATION', `Google kalitni qabul qilmadi: ${attempt.reason}`);
+    }
+    if (attempt.status === 429) {
+      throw new AppError('VALIDATION', 'Bepul tarif chegarasi tugadi — birozdan keyin urinib ko‘ring.');
+    }
+    throw new AppError('INTERNAL', `Google xatosi: ${attempt.reason}`);
+  }
+
+  if (attempt.text === '') throw new AppError('INTERNAL', 'Google bo‘sh javob qaytardi.');
+  return { available: true, text: attempt.text, model };
 }
