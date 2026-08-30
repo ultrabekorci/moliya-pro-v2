@@ -12,13 +12,13 @@
  * — parol), ro'yxatdan o'tishda esa YUQORIDA (bir bosishda tugaydigan yo'l).
  */
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { call } from '@/lib/api';
 import { Button, Field, FormError, useAutoFocus, useFormSubmit } from '@/components/ui';
 import { checkPasswordStrength } from '@/shared/validation';
-import type { AuthOptions } from '@/shared/api';
+import type { AuthOptions, TelegramLoginStart } from '@/shared/api';
 
 export function PasswordInput({
   id,
@@ -108,32 +108,103 @@ function PasswordStrength({ password }: { password: string }) {
   );
 }
 
-/** Telegram Login Widget — rasmiy skript, sahifaga faqat sozlangan bo'lsa qo'shiladi. */
-function TelegramButton({ botUsername, inviteToken }: { botUsername: string; inviteToken?: string | null }) {
-  const host = useRef<HTMLDivElement>(null);
+/**
+ * Telegram bilan kirish (bot havolasi yo'li).
+ *
+ * Rasmiy Login Widget o'rniga shu yo'l tanlangan: widget odamdan telefon
+ * raqamini so'raydi va tasdiq xabarini Telegram yuboradi — o'sha xabar
+ * yetib bormasa kirish umuman imkonsiz va sababi ko'rinmaydi. Bu yerda esa
+ * odam botni o'zi ochadi.
+ *
+ * Sahifada to'rt raqamli kod ko'rsatiladi va botdagi xabarda ham xuddi
+ * shu kod turadi. Ular mos kelmasa — kirishni boshqa odam boshlagan.
+ */
+function TelegramButton({ inviteToken }: { inviteToken?: string | null }) {
+  const router = useRouter();
+  const [started, setStarted] = useState<TelegramLoginStart | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
 
+  // Kutish davri: har 2 soniyada holat so'raladi. Tasdiqlangach javob bilan
+  // birga sessiya cookie'si keladi — qo'shimcha kirish qadami kerak emas.
   useEffect(() => {
-    const container = host.current;
-    if (!container) return;
-    container.replaceChildren();
+    if (!started) return;
+    let stopped = false;
 
-    const authUrl = new URL('/api/auth/telegram/callback', window.location.origin);
-    if (inviteToken) authUrl.searchParams.set('invite', inviteToken);
+    const timer = setInterval(async () => {
+      try {
+        const status = await call('auth.telegramCheck', {
+          linkCode: started.linkCode,
+          pollKey: started.pollKey,
+        });
+        if (stopped) return;
+        if (status.status === 'expired') {
+          setStarted(null);
+          setError('Havolaning muddati o‘tdi — qaytadan urinib ko‘ring');
+        } else if (status.status === 'ok') {
+          stopped = true;
+          clearInterval(timer);
+          router.replace(status.session.organization ? '/tranzaksiyalar' : '/tashkilot/nomlash');
+          router.refresh();
+        }
+      } catch {
+        // Tarmoq uzilishi — keyingi urinishda o'zi tiklanadi.
+      }
+    }, 2000);
 
-    const script = document.createElement('script');
-    script.src = 'https://telegram.org/js/telegram-widget.js?22';
-    script.async = true;
-    script.dataset.telegramLogin = botUsername;
-    script.dataset.size = 'large';
-    script.dataset.radius = '10';
-    script.dataset.authUrl = authUrl.toString();
-    script.dataset.requestAccess = 'write';
-    container.appendChild(script);
+    return () => {
+      stopped = true;
+      clearInterval(timer);
+    };
+  }, [started, router]);
 
-    return () => container.replaceChildren();
-  }, [botUsername, inviteToken]);
+  const begin = async () => {
+    setBusy(true);
+    setError('');
+    // Oyna bosish paytida ochiladi: `await` dan keyin ochilsa brauzer to'sadi.
+    const popup = window.open('', '_blank');
+    try {
+      const result = await call('auth.telegramStart', { inviteToken });
+      if (popup) popup.location.href = result.url;
+      setStarted(result);
+    } catch (cause) {
+      popup?.close();
+      setError(cause instanceof Error ? cause.message : 'Telegram bilan kirish amalga oshmadi');
+    } finally {
+      setBusy(false);
+    }
+  };
 
-  return <div className="auth__telegram" ref={host} />;
+  if (!started) {
+    return (
+      <>
+        <Button variant="ghost" block busy={busy} onClick={begin}>
+          <span className="auth__provider-icon" aria-hidden="true">
+            T
+          </span>
+          Telegram bilan kirish
+        </Button>
+        {error ? <FormError message={error} /> : null}
+      </>
+    );
+  }
+
+  return (
+    <div className="auth__tg" role="status">
+      <p className="auth__tg-text">
+        Telegramda botdan xabar keldi. U yerdagi kod shu bo‘lsa — tasdiqlang:
+      </p>
+      <strong className="auth__tg-code">{started.confirmCode}</strong>
+      <p className="auth__tg-links">
+        <a href={started.url} target="_blank" rel="noreferrer">
+          Telegramni ochish
+        </a>
+        <button type="button" className="auth__tg-cancel" onClick={() => setStarted(null)}>
+          Bekor qilish
+        </button>
+      </p>
+    </div>
+  );
 }
 
 const ERROR_LABELS: Record<string, string> = {
@@ -219,7 +290,7 @@ export function AuthForm({
   const oauthQuery = new URLSearchParams();
   if (inviteToken) oauthQuery.set('invite', inviteToken);
   const googleHref = `/api/auth/google/start${oauthQuery.size > 0 ? `?${oauthQuery.toString()}` : ''}`;
-  const hasExternal = options.google || (options.telegram && options.telegramBotUsername);
+  const hasExternal = options.google || options.telegram;
 
   // Taklif havolasi bitta yo'lni ko'rsatadi (hisob bor yoki yo'q) — u yerda
   // almashtirgich chalg'itadi.
@@ -250,9 +321,7 @@ export function AuthForm({
             Google bilan davom etish
           </a>
         ) : null}
-        {options.telegram && options.telegramBotUsername ? (
-          <TelegramButton botUsername={options.telegramBotUsername} inviteToken={inviteToken} />
-        ) : null}
+        {options.telegram ? <TelegramButton inviteToken={inviteToken} /> : null}
       </div>
       {isSignUp ? (
         <div className="auth__divider">

@@ -2425,10 +2425,48 @@ textarea.input {
   font-weight: 700;
 }
 
-.auth__telegram {
+/* Telegramda tasdiqlashni kutish paneli. Kod yirik yozilgan: uni botdagi
+   xabar bilan bir qarashda solishtirish kerak. */
+.auth__tg {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 14px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-1);
+  text-align: center;
+}
+
+.auth__tg-text {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.auth__tg-code {
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  font-variant-numeric: tabular-nums;
+}
+
+.auth__tg-links {
   display: flex;
-  justify-content: center;
-  min-height: 40px;
+  gap: 14px;
+  margin: 2px 0 0;
+  font-size: 13px;
+}
+
+.auth__tg-cancel {
+  border: 0;
+  background: none;
+  padding: 0;
+  color: var(--text-muted);
+  font: inherit;
+  cursor: pointer;
+  text-decoration: underline;
 }
 
 .auth__divider {

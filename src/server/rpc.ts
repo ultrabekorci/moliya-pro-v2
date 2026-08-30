@@ -36,7 +36,8 @@ import {
 } from './session';
 import type { SessionState } from './session';
 import { emailEnabled } from './auth/mailer';
-import { googleEnabled, telegramBotUsername, telegramEnabled } from './auth/oauth';
+import { googleEnabled, telegramEnabled } from './auth/oauth';
+import * as telegramBot from './auth/telegram-bot';
 import * as accounts from './services/accounts';
 import * as ai from './services/ai';
 import * as debt from './services/debt';
@@ -81,6 +82,8 @@ const GUARDS: Record<ApiMethod, Guard> = {
   'auth.setPassword': AUTH,
   'auth.resendVerification': AUTH,
   'auth.unlinkProvider': AUTH,
+  'auth.telegramStart': PUBLIC,
+  'auth.telegramCheck': PUBLIC,
 
   'org.create': AUTH,
   'org.switch': AUTH,
@@ -311,11 +314,16 @@ async function onboard(user: UserRow, inviteToken: string | null | undefined): P
   return organization.id;
 }
 
-/** Google/Telegram callback'lari uchun — hisobni topadi/yaratadi va sessiya ochadi. */
+/**
+ * Google/Telegram uchun — hisobni topadi/yaratadi va sessiya ochadi.
+ *
+ * Sessiya cookie'si shu so'rov javobiga qo'yiladi, shuning uchun holat
+ * qaytadan o'qilmaydi: `SessionInfo` shu yerda yig'iladi.
+ */
 export async function completeExternalSignIn(
   profile: Parameters<typeof accounts.findOrCreateFromProfile>[0],
   options: { inviteToken?: string | null; userAgent?: string } = {},
-): Promise<void> {
+): Promise<SessionInfo> {
   const user = await accounts.findOrCreateFromProfile(profile);
 
   let organizationId = await orgs.firstActiveOrganizationId(user.id);
@@ -323,10 +331,18 @@ export async function completeExternalSignIn(
     const organization = await orgs.acceptInvite(options.inviteToken, user.id).catch(() => null);
     if (organization) organizationId = organization.id;
   }
-  if (!organizationId) organizationId = await onboard(user, null);
+  // Hech qayerga a'zo bo'lmasa — o'ziga tashkilot ochiladi.
+  const orgId = organizationId ?? (await onboard(user, null));
 
   await accounts.touchLastLogin(user.id);
-  await createSession(user.id, organizationId, options.userAgent);
+  const { expiresAt } = await createSession(user.id, orgId, options.userAgent);
+
+  // `onboard` tashkilot ochmasligi ham mumkin — o'shanda odam hali hech
+  // qayerga a'zo emas va uni nomlash sahifasi kutadi.
+  const [membership, organization] = orgId
+    ? await Promise.all([orgs.findMembership(user.id, orgId), orgs.findById(orgId)])
+    : [null, null];
+  return sessionInfo(user, expiresAt, membership, organization);
 }
 
 // ---------------------------------------------------------------------------
@@ -352,7 +368,6 @@ async function handle<M extends ApiMethod>(
         password: true,
         google: googleEnabled(),
         telegram: telegramEnabled(),
-        telegramBotUsername: telegramBotUsername(),
         emailEnabled: emailEnabled(),
       } as ApiResult<M>;
 
@@ -401,6 +416,32 @@ async function handle<M extends ApiMethod>(
         await audit.record(actorOf(found, organizationId), 'auth.signIn', 'user', found.id, null);
       }
       return (await sessionInfo(found, expiresAt, membership, organization)) as ApiResult<M>;
+    }
+
+    /**
+     * Telegram bot orqali kirishning boshlanishi.
+     *
+     * Widget yo'lidan farqi: bu yerda sayt havola beradi, tasdiqni esa odam
+     * botning o'zida bosadi — Telegramning tasdiq xabariga bog'liq emas.
+     */
+    case 'auth.telegramStart': {
+      if (!telegramEnabled()) throw new AppError('VALIDATION', 'Telegram orqali kirish sozlanmagan');
+      const input = params as ApiParams<'auth.telegramStart'>;
+      const invite = typeof input.inviteToken === 'string' && input.inviteToken !== '' ? input.inviteToken : null;
+      return (await telegramBot.startLogin(invite)) as ApiResult<M>;
+    }
+
+    case 'auth.telegramCheck': {
+      const input = params as ApiParams<'auth.telegramCheck'>;
+      const claim = await telegramBot.claimLogin(input.linkCode, input.pollKey);
+      if (claim.status !== 'ok') return { status: claim.status } as ApiResult<M>;
+
+      void purgeExpiredSessions().catch(() => undefined);
+      const session = await completeExternalSignIn(claim.profile, {
+        inviteToken: claim.inviteToken,
+        userAgent,
+      });
+      return { status: 'ok', session } as ApiResult<M>;
     }
 
     case 'auth.requestPasswordReset': {

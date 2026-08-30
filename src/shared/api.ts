@@ -67,11 +67,31 @@ export interface AuthOptions {
   password: boolean;
   google: boolean;
   telegram: boolean;
-  /** Telegram Login Widget uchun bot nomi. */
-  telegramBotUsername: string | null;
   /** Email yuborish sozlanganmi — parolni tiklash mavjudmi. */
   emailEnabled: boolean;
 }
+
+/** Telegram bot orqali kirish urinishi boshlandi. */
+export interface TelegramLoginStart {
+  /** `t.me` havolasi — brauzer shuni ochadi. */
+  url: string;
+  /** Holatni so'rashda kerak. Havolaga tushmaydi. */
+  linkCode: string;
+  pollKey: string;
+  /** Botdagi xabarda ham shu turadi — odam mosligini tekshiradi. */
+  confirmCode: string;
+}
+
+/**
+ * Kirish urinishining holati.
+ *
+ * `ok` bo'lganda sessiya allaqachon ochilgan (cookie shu javob bilan
+ * qo'yiladi), shuning uchun natijada to'liq `SessionInfo` qaytadi.
+ */
+export type TelegramLoginStatus =
+  | { status: 'pending' }
+  | { status: 'expired' }
+  | { status: 'ok'; session: SessionInfo };
 
 export interface SignUpInput {
   email: string;
@@ -471,6 +491,8 @@ export interface ApiContract {
   'auth.verifyEmail': { params: { token: string }; result: { ok: true } };
   'auth.resendVerification': { params: Record<string, never>; result: { ok: true } };
   'auth.unlinkProvider': { params: { provider: AuthProvider }; result: { ok: true } };
+  'auth.telegramStart': { params: { inviteToken?: string | null }; result: TelegramLoginStart };
+  'auth.telegramCheck': { params: { linkCode: string; pollKey: string }; result: TelegramLoginStatus };
 
   'org.create': { params: CreateOrganizationInput; result: { id: string } };
   'org.switch': { params: { organizationId: string }; result: SessionInfo };
