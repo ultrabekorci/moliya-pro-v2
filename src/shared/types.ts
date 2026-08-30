@@ -35,7 +35,7 @@ export const RESOURCES = [
   'config',
   'audit',
   'payroll',
-  'credit',
+  'debt',
 ] as const;
 
 export type Resource = (typeof RESOURCES)[number];
@@ -607,75 +607,85 @@ export interface AuditEntry {
 }
 
 // ---------------------------------------------------------------------------
-// Kreditlar
+// Qarzlar
 // ---------------------------------------------------------------------------
 
-export const CREDIT_STATUSES = ['active', 'closed'] as const;
-export type CreditStatus = (typeof CREDIT_STATUSES)[number];
+/** `payable` — biz qarzdormiz, `receivable` — bizga qarzdor. */
+export const DEBT_DIRECTIONS = ['payable', 'receivable'] as const;
+export type DebtDirection = (typeof DEBT_DIRECTIONS)[number];
+
+export const DEBT_STATUSES = ['active', 'closed'] as const;
+export type DebtStatus = (typeof DEBT_STATUSES)[number];
 
 /**
- * Olingan kredit.
+ * Qarz majburiyati.
  *
- * `lender` — erkin matn: kodda hech qanday bank nomi yo'q, har bir tashkilot
- * o'zinikini yozadi. Firma ixtiyoriy — kredit birorta firmaga tegishli
- * bo'lmasligi mumkin.
+ * Bank krediti ham, tanishdan olingan pul ham, birovga berilgan qarz ham
+ * bitta shakl. Kredit — shu shaklning foizi va muddati bor turi.
+ * `counterparty` erkin matn: kodda bank va odam farqlanmaydi.
  */
-export interface Credit {
+export interface Debt {
   id: string;
+  direction: DebtDirection;
+  counterparty: string;
   name: string;
   contractNumber: string;
-  lender: string;
   firmId: string | null;
   currency: CurrencyCode;
   principalMinor: MinorUnits;
-  /** Muddat oyda. `0` — muddat belgilanmagan. */
+  /** Muddat oyda. `0` — belgilanmagan. */
   termMonths: number;
   startDate: IsoDate;
-  status: CreditStatus;
+  /** Qaytarish sanasi. `null` — belgilanmagan. */
+  dueDate: IsoDate | null;
+  /** «Bu oyga reja». `0` — reja yo'q. */
+  monthlyPlanMinor: MinorUnits;
+  status: DebtStatus;
   note: string;
   sortOrder: number;
 }
 
 /**
- * Bir oylik to'lov. Uch qismi alohida: asosiy qarz qarzni kamaytiradi,
- * foiz va penya esa xarajat — ularni qo'shib yuborilsa «qancha qarz qoldi»
- * degan savolga javob berib bo'lmaydi.
+ * Bir to'lov. Uch qismi alohida: asosiy qarz qarzni kamaytiradi, foiz va
+ * penya esa xarajat. Oddiy qarzda oxirgi ikkisi nol bo'lib qolaveradi.
  */
-export interface CreditPayment {
+export interface DebtPayment {
   id: string;
-  creditId: string;
+  debtId: string;
   date: IsoDate;
   principalMinor: MinorUnits;
   interestMinor: MinorUnits;
   penaltyMinor: MinorUnits;
-  /** Kassadan chiqim yozuvi. `null` — pul harakati alohida yozilgan. */
+  /** Kassadagi yozuv. Yo'nalishga qarab kirim yoki chiqim. */
   batchId: string | null;
   note: string;
 }
 
-export interface CreditTotals {
+export interface DebtTotals {
   paidPrincipalMinor: MinorUnits;
   paidInterestMinor: MinorUnits;
   paidPenaltyMinor: MinorUnits;
-  /** Uchalasining yig'indisi — kassadan chiqqan umumiy pul. */
+  /** Uchalasining yig'indisi — kassadan o'tgan umumiy pul. */
   paidTotalMinor: MinorUnits;
   remainingPrincipalMinor: MinorUnits;
   /** To'langan asosiy qarzning ulushi. Summa nol bo'lsa `null`. */
   progressPercent: number | null;
-  /** Muddat oxirigacha qolgan oy. Muddat belgilanmagan bo'lsa `null`. */
-  monthsLeft: number | null;
+  /** Muddat oxirigacha qolgan kun. Muddat belgilanmagan bo'lsa `null`. */
+  daysLeft: number | null;
+  /** Muddati o'tgan va qoldiq bor. */
+  overdue: boolean;
   lastPaymentDate: IsoDate | null;
 }
 
-export interface CreditView extends Credit {
-  totals: CreditTotals;
-  payments: CreditPayment[];
+export interface DebtView extends Debt {
+  totals: DebtTotals;
+  payments: DebtPayment[];
 }
 
-/** Kesim: qarz beruvchi yoki valyuta bo'yicha. */
-export interface CreditGroup {
-  /** Guruh nomi — qarz beruvchi yoki valyuta kodi. */
+/** Kesim: qarshi tomon yoki valyuta bo'yicha, yo'nalish ichida. */
+export interface DebtGroup {
   key: string;
+  direction: DebtDirection;
   currency: CurrencyCode;
   count: number;
   principalMinor: MinorUnits;
@@ -685,8 +695,17 @@ export interface CreditGroup {
   remainingPrincipalMinor: MinorUnits;
 }
 
-export interface CreditSummary {
-  credits: CreditView[];
-  byLender: CreditGroup[];
-  byCurrency: CreditGroup[];
+/** Valyuta bo'yicha sof holat: qarzdorlik ayirib tashlangan. */
+export interface DebtPosition {
+  currency: CurrencyCode;
+  payableMinor: MinorUnits;
+  receivableMinor: MinorUnits;
+  /** `receivable - payable`. Manfiy bo'lsa qarzdormiz. */
+  netMinor: MinorUnits;
+}
+
+export interface DebtSummary {
+  debts: DebtView[];
+  byCounterparty: DebtGroup[];
+  positions: DebtPosition[];
 }

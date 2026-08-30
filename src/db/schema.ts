@@ -599,34 +599,42 @@ export type FxRateRow = typeof fxRates.$inferSelect;
 export type AuditRow = typeof auditLog.$inferSelect;
 
 // ---------------------------------------------------------------------------
-// Kreditlar
+// Qarzlar
 // ---------------------------------------------------------------------------
 
 /**
- * Olingan kredit.
+ * Qarz majburiyati — ikkala yo'nalishda.
  *
- * Kod hech qanday bank yoki kredit nomini bilmaydi: `lender` oddiy matn,
- * ya'ni istalgan tashkilot o'z bankini o'zi yozadi. Firma IXTIYORIY —
- * kredit birorta firmaga tegishli bo'lmasligi mumkin.
+ * Bank krediti ham, tanishdan olingan pul ham, birovga berilgan qarz ham
+ * bitta shakl: kimdir pul bergan, asosiy summa bor, to'lovlar bor, qoldiq
+ * bor. Kredit shu shaklning foizi va muddati bor turi, xolos — alohida
+ * jadval qilish ikki joyda bir xil mantiqni takrorlashga olib kelardi va
+ * bir xil summa ikki joyda turib qolishini yashirardi.
+ *
+ * `counterparty` erkin matn: kodda bank va odam farqlanmaydi.
  */
-export const credits = pgTable(
-  'credits',
+export const debts = pgTable(
+  'debts',
   {
     id: id(),
     organizationId: orgId(),
+    /** `payable` — biz qarzdormiz, `receivable` — bizga qarzdor. */
+    direction: text('direction').notNull().default('payable'),
+    /** Kim: bank, tashkilot yoki odam. */
+    counterparty: text('counterparty').notNull().default(''),
     name: text('name').notNull(),
-    /** Shartnoma raqami — hisobotda va bank bilan gaplashishda kerak. */
+    /** Shartnoma raqami — bankda kerak, odamda odatda bo'sh. */
     contractNumber: text('contract_number').notNull().default(''),
-    /** Kim bergan: bank yoki boshqa qarz beruvchi. Erkin matn. */
-    lender: text('lender').notNull().default(''),
     firmId: uuid('firm_id').references(() => firms.id, { onDelete: 'restrict' }),
     currency: text('currency').notNull(),
-    /** Olingan asosiy qarz, minor birlikda. */
     principalMinor: bigint('principal_minor', { mode: 'number' }).notNull(),
-    /** Muddat — oyda. Nol bo'lsa muddat belgilanmagan. */
+    /** Muddat oyda. Nol — muddat belgilanmagan (oddiy qarzda odatiy hol). */
     termMonths: integer('term_months').notNull().default(0),
     startDate: date('start_date').notNull(),
-    /** `active` — to'lanyapti, `closed` — yopilgan. */
+    /** Qaytarish sanasi. Muddat oyda berilgan bo'lsa bo'sh qolishi mumkin. */
+    dueDate: date('due_date'),
+    /** «Bu oyga reja» — qancha to'lash niyati bor. Nol — reja yo'q. */
+    monthlyPlanMinor: bigint('monthly_plan_minor', { mode: 'number' }).notNull().default(0),
     status: text('status').notNull().default('active'),
     note: text('note').notNull().default(''),
     sortOrder: integer('sort_order').notNull().default(0),
@@ -635,27 +643,25 @@ export const credits = pgTable(
     updatedAt: updatedAt(),
     updatedBy: uuid('updated_by').references(() => users.id, { onDelete: 'set null' }),
   },
-  (table) => [index('credits_org_idx').on(table.organizationId, table.sortOrder)],
+  (table) => [index('debts_org_idx').on(table.organizationId, table.direction, table.sortOrder)],
 );
 
 /**
- * Kredit bo'yicha bir oylik to'lov.
+ * Qarz bo'yicha to'lov.
  *
- * Uch qismi alohida saqlanadi: asosiy qarz qarzni kamaytiradi, foiz va penya
- * esa xarajat. Ularni bitta summaga qo'shib yuborilsa, «qancha qarz qoldi»
- * degan savolga javob berib bo'lmaydi.
+ * Uch qismi alohida: asosiy qarz qarzni kamaytiradi, foiz va penya esa
+ * xarajat. Oddiy qarzda oxirgi ikkisi nol bo'lib qolaveradi.
  *
- * `batchId` — kassadan chiqim yozuvi bilan bog'lanish. Bo'sh bo'lsa pul
- * harakati alohida yozilgan (masalan eski ma'lumot import qilingan) va bu
- * satr faqat qarzni hisoblash uchun.
+ * `batchId` — kassadagi yozuv bilan bog'lanish. Yo'nalishga qarab u kirim
+ * yoki chiqim bo'ladi: qarzni to'lasak pul chiqadi, bizga to'lashsa kiradi.
  */
-export const creditPayments = pgTable(
-  'credit_payments',
+export const debtPayments = pgTable(
+  'debt_payments',
   {
     id: id(),
-    creditId: uuid('credit_id')
+    debtId: uuid('debt_id')
       .notNull()
-      .references(() => credits.id, { onDelete: 'cascade' }),
+      .references(() => debts.id, { onDelete: 'cascade' }),
     date: date('date').notNull(),
     principalMinor: bigint('principal_minor', { mode: 'number' }).notNull().default(0),
     interestMinor: bigint('interest_minor', { mode: 'number' }).notNull().default(0),
@@ -665,8 +671,8 @@ export const creditPayments = pgTable(
     createdAt: createdAt(),
     createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
   },
-  (table) => [index('credit_payments_credit_idx').on(table.creditId, table.date)],
+  (table) => [index('debt_payments_debt_idx').on(table.debtId, table.date)],
 );
 
-export type CreditRow = typeof credits.$inferSelect;
-export type CreditPaymentRow = typeof creditPayments.$inferSelect;
+export type DebtRow = typeof debts.$inferSelect;
+export type DebtPaymentRow = typeof debtPayments.$inferSelect;

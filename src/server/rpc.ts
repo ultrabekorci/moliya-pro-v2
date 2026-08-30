@@ -39,7 +39,7 @@ import { emailEnabled } from './auth/mailer';
 import { googleEnabled, telegramBotUsername, telegramEnabled } from './auth/oauth';
 import * as accounts from './services/accounts';
 import * as ai from './services/ai';
-import * as credit from './services/credit';
+import * as debt from './services/debt';
 import * as audit from './services/audit';
 import * as catalog from './services/catalog';
 import * as configService from './services/config';
@@ -107,11 +107,11 @@ const GUARDS: Record<ApiMethod, Guard> = {
   'tx.report': perm('dashboard', 'view'),
   'ai.summary': perm('dashboard', 'view'),
 
-  'credit.list': perm('credit', 'view'),
-  'credit.save': perm('credit', 'edit'),
-  'credit.delete': perm('credit', 'delete'),
-  'credit.pay': perm('credit', 'create'),
-  'credit.deletePayment': perm('credit', 'delete'),
+  'debt.list': perm('debt', 'view'),
+  'debt.save': perm('debt', 'edit'),
+  'debt.delete': perm('debt', 'delete'),
+  'debt.pay': perm('debt', 'create'),
+  'debt.deletePayment': perm('debt', 'delete'),
 
   'catalog.get': ORG,
   'catalog.saveFirm': perm('catalog', 'edit'),
@@ -615,27 +615,27 @@ async function handleOrgScoped<M extends ApiMethod>(
     case 'ai.summary':
       return (await ai.summarize(organizationId, params as ApiParams<'ai.summary'>)) as ApiResult<M>;
 
-    case 'credit.list':
-      return (await credit.list(organizationId)) as ApiResult<M>;
+    case 'debt.list':
+      return (await debt.list(organizationId)) as ApiResult<M>;
 
-    case 'credit.save': {
-      const input = params as ApiParams<'credit.save'>;
-      const result = await credit.save(organizationId, input, actor);
-      await audit.record(actor, 'credit.save', 'credit', result.id, input);
+    case 'debt.save': {
+      const input = params as ApiParams<'debt.save'>;
+      const result = await debt.save(organizationId, input, actor);
+      await audit.record(actor, 'debt.save', 'debt', result.id, input);
       return result as ApiResult<M>;
     }
 
-    case 'credit.delete': {
-      const input = params as ApiParams<'credit.delete'>;
-      const removed = await credit.remove(organizationId, String(input.id));
-      await audit.record(actor, 'credit.delete', 'credit', String(input.id), removed);
+    case 'debt.delete': {
+      const input = params as ApiParams<'debt.delete'>;
+      const removed = await debt.remove(organizationId, String(input.id));
+      await audit.record(actor, 'debt.delete', 'debt', String(input.id), removed);
       return { ok: true } as ApiResult<M>;
     }
 
-    case 'credit.pay': {
-      const input = params as ApiParams<'credit.pay'>;
-      const result = await credit.pay(organizationId, input, actor);
-      await audit.record(actor, 'credit.pay', 'creditPayment', result.id, {
+    case 'debt.pay': {
+      const input = params as ApiParams<'debt.pay'>;
+      const result = await debt.pay(organizationId, input, actor);
+      await audit.record(actor, 'debt.pay', 'debtPayment', result.id, {
         principalMinor: input.principalMinor ?? 0,
         interestMinor: input.interestMinor ?? 0,
         penaltyMinor: input.penaltyMinor ?? 0,
@@ -643,10 +643,10 @@ async function handleOrgScoped<M extends ApiMethod>(
       return result as ApiResult<M>;
     }
 
-    case 'credit.deletePayment': {
-      const input = params as ApiParams<'credit.deletePayment'>;
-      await credit.deletePayment(organizationId, String(input.id), actor);
-      await audit.record(actor, 'credit.deletePayment', 'creditPayment', String(input.id), null);
+    case 'debt.deletePayment': {
+      const input = params as ApiParams<'debt.deletePayment'>;
+      await debt.deletePayment(organizationId, String(input.id), actor);
+      await audit.record(actor, 'debt.deletePayment', 'debtPayment', String(input.id), null);
       return { ok: true } as ApiResult<M>;
     }
 

@@ -43,6 +43,13 @@
       "when": 1788027029755,
       "tag": "0005_credits",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1788029462955,
+      "tag": "0006_debts",
+      "breakpoints": true
     }
   ]
 }
