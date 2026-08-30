@@ -1,16 +1,16 @@
 /**
- * Telegram bot orqali kirish.
+ * Telegram bot orqali kirish — widget yonidagi ikkinchi yo'l.
  *
- * NEGA WIDGET EMAS. Rasmiy Login Widget (oauth.telegram.org) odamdan telefon
- * raqamini so'raydi va tasdiq xabarini Telegramning o'zi yuboradi. O'sha
- * xabar yetib bormasa — noto'g'ri mamlakat kodi, yangi botga qo'yilgan
- * cheklov, operator muammosi — kirish umuman imkonsiz, sababi esa na
- * brauzerda, na server jurnalida ko'rinadi.
+ * Rasmiy Login Widget (oauth.telegram.org) odamdan telefon raqamini so'raydi
+ * va tasdiq xabarini Telegramning o'zi yuboradi. O'sha xabar yetib bormasa —
+ * noto'g'ri mamlakat kodi tanlansa, yangi botga cheklov qo'yilgan bo'lsa —
+ * kirish boshi berk ko'chaga kiradi, sababi esa na brauzerda, na server
+ * jurnalida ko'rinadi.
  *
  * Bu yerdagi yo'l teskari: sayt qisqa umrli havola beradi, odam botni O'ZI
  * ochadi va tasdiqlaydi. Ya'ni «xabar kelmadi» degan holat yo'q, va bu yo'l
  * har qanday domenda — preview manzilida ham, `localhost` da ham — ishlaydi,
- * chunki Telegramning domen ro'yxatiga umuman bog'liq emas.
+ * chunki Telegramning domen ro'yxatiga bog'liq emas.
  *
  * Uch qatlamli himoya:
  *  1. `linkCode` — havoladagi qiymat, faqat Telegramga ketadi;
@@ -123,6 +123,38 @@ export async function ensureWebhook(): Promise<void> {
   }
   registeredUrl = url;
   checkedAt = Date.now();
+}
+
+/**
+ * Token va bot nomi bitta botga tegishlimi.
+ *
+ * Bu jimgina buziladigan sozlama: widget bot NOMI bilan ishlaydi, imzo esa
+ * TOKEN bilan tekshiriladi. Ikkisi turli botniki bo'lsa odam Telegramda
+ * hammasini to'g'ri qiladi, keyin sayt «imzo tasdiqlanmadi» deydi va sabab
+ * hech qayerda ko'rinmaydi. Shuning uchun bir marta so'rab, jurnalga
+ * tushunarli qilib yozamiz.
+ */
+let identityChecked = false;
+
+export async function checkBotIdentity(): Promise<void> {
+  if (identityChecked) return;
+  identityChecked = true;
+
+  const configured = telegramBotUsername();
+  if (!configured) return;
+
+  const me = await callBot<{ username?: string }>('getMe');
+  if (!me.ok) {
+    console.error(`Telegram getMe: ${me.description ?? 'javob yo‘q'} — TELEGRAM_BOT_TOKEN to‘g‘rimi?`);
+    identityChecked = false;
+    return;
+  }
+  if (me.result?.username && me.result.username.toLowerCase() !== configured.toLowerCase()) {
+    console.error(
+      `Telegram sozlamasi mos emas: TELEGRAM_BOT_TOKEN «${me.result.username}» botniki, ` +
+        `NEXT_PUBLIC_TELEGRAM_BOT_USERNAME esa «${configured}». Widget orqali kirish ishlamaydi.`,
+    );
+  }
 }
 
 // ---------------------------------------------------------------------------
