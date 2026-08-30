@@ -26,8 +26,9 @@ import type {
   AuthProvider,
   Catalog,
   CurrencyCode,
-  CreditStatus,
-  CreditSummary,
+  DebtDirection,
+  DebtStatus,
+  DebtSummary,
   DashboardStats,
   DateRange,
   IsoDate,
@@ -223,25 +224,28 @@ export interface PayrollPayInput {
   note?: string;
 }
 
-export interface CreditInput {
+export interface DebtInput {
   id?: string | null;
   name: string;
   contractNumber?: string;
-  /** Kim bergan — bank yoki boshqa qarz beruvchi. Erkin matn. */
-  lender?: string;
   /** Ixtiyoriy: kredit birorta firmaga tegishli bo'lmasligi mumkin. */
   firmId?: string | null;
   currency: CurrencyCode;
   principalMinor: number;
   termMonths?: number;
   startDate: IsoDate;
-  status?: CreditStatus;
+  status?: DebtStatus;
+  /** Yo'nalish: biz qarzdormizmi yoki bizga qarzdormi. */
+  direction?: DebtDirection;
+  counterparty?: string;
+  dueDate?: IsoDate | null;
+  monthlyPlanMinor?: number;
   note?: string;
   sortOrder?: number;
 }
 
-export interface CreditPayInput {
-  creditId: string;
+export interface DebtPayInput {
+  debtId: string;
   date: IsoDate;
   principalMinor?: number;
   interestMinor?: number;
@@ -491,11 +495,11 @@ export interface ApiContract {
   'tx.dashboard': { params: DashboardQuery; result: DashboardStats };
   'tx.report': { params: ReportQuery; result: ReportResult };
 
-  'credit.list': { params: Record<string, never>; result: CreditSummary };
-  'credit.save': { params: CreditInput; result: { id: string } };
-  'credit.delete': { params: DeleteInput; result: { ok: true } };
-  'credit.pay': { params: CreditPayInput; result: { id: string } };
-  'credit.deletePayment': { params: DeleteInput; result: { ok: true } };
+  'debt.list': { params: Record<string, never>; result: DebtSummary };
+  'debt.save': { params: DebtInput; result: { id: string } };
+  'debt.delete': { params: DeleteInput; result: { ok: true } };
+  'debt.pay': { params: DebtPayInput; result: { id: string } };
+  'debt.deletePayment': { params: DeleteInput; result: { ok: true } };
   'ai.summary': { params: ReportQuery; result: AiSummary };
 
   'catalog.get': { params: Record<string, never>; result: Catalog };
