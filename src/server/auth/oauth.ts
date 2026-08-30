@@ -10,7 +10,7 @@
  * Provayder sozlanmagan bo'lsa (env yo'q) — tugma umuman ko'rsatilmaydi.
  */
 
-import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { and, eq, gt, lt } from 'drizzle-orm';
 import { db } from '@/db';
 import { authStates } from '@/db/schema';
@@ -27,10 +27,9 @@ export function googleEnabled(): boolean {
 }
 
 /**
- * Telegram widget'i FAQAT sof bot nomini tushunadi. `@nom`, `t.me/nom` yoki
- * to'liq havola berilsa u sahifada «Username invalid» deb yozadi — bu xato
- * brauzerda paydo bo'ladi, log'da ko'rinmaydi va sababini topish qiyin.
- * Shuning uchun sozlamaga nima yozilganidan qat'i nazar shu yerda tozalanadi.
+ * `t.me` havolasi sof bot nomidan yig'iladi. Sozlamaga `@nom`, `t.me/nom`
+ * yoki to'liq havola yozilgan bo'lsa ham shu yerda tozalanadi — aks holda
+ * havola buzuq chiqadi va xato faqat Telegramda ko'rinadi.
  */
 export function telegramBotUsername(): string | null {
   const raw = process.env.NEXT_PUBLIC_TELEGRAM_BOT_USERNAME?.trim();
@@ -235,66 +234,5 @@ export async function exchangeGoogleCode(code: string, codeVerifier: string): Pr
     emailVerified: claims.email_verified === true || claims.email_verified === 'true',
     displayName: claims.name?.trim() || email?.split('@')[0] || 'Foydalanuvchi',
     avatarUrl: claims.picture ?? null,
-  };
-}
-
-// ---------------------------------------------------------------------------
-// Telegram Login Widget
-// ---------------------------------------------------------------------------
-
-export interface TelegramPayload {
-  id?: string;
-  first_name?: string;
-  last_name?: string;
-  username?: string;
-  photo_url?: string;
-  auth_date?: string;
-  hash?: string;
-}
-
-/**
- * Telegram imzosini tekshiradi.
- *
- * Qoida: `data_check_string` — `hash`dan boshqa barcha maydonlar `kalit=qiymat`
- * ko'rinishida, alifbo tartibida, `\n` bilan ulanadi. Kalit — bot tokenining
- * SHA-256 xeshi. Natija HMAC-SHA256 bilan solishtiriladi.
- */
-export function verifyTelegramPayload(payload: TelegramPayload): ExternalProfile {
-  const botToken = process.env.TELEGRAM_BOT_TOKEN;
-  if (!botToken) throw new AppError('VALIDATION', 'Telegram orqali kirish sozlanmagan');
-
-  const { hash, ...rest } = payload;
-  if (!hash || !rest.id) throw new AppError('UNAUTHENTICATED', 'Telegram javobi to‘liq emas');
-
-  const checkString = Object.keys(rest)
-    .filter((key) => rest[key as keyof typeof rest] !== undefined)
-    .sort()
-    .map((key) => `${key}=${String(rest[key as keyof typeof rest])}`)
-    .join('\n');
-
-  const secret = createHash('sha256').update(botToken).digest();
-  const expected = createHmac('sha256', secret).update(checkString).digest('hex');
-
-  const a = Buffer.from(expected, 'hex');
-  const b = Buffer.from(hash, 'hex');
-  if (a.length !== b.length || !timingSafeEqual(a, b)) {
-    throw new AppError('UNAUTHENTICATED', 'Telegram imzosi tasdiqlanmadi');
-  }
-
-  // Eski javobni qayta ishlatishning oldini olamiz (24 soat).
-  const authDate = Number(rest.auth_date ?? 0);
-  if (!Number.isFinite(authDate) || Date.now() / 1000 - authDate > 86_400) {
-    throw new AppError('UNAUTHENTICATED', 'Telegram javobi muddati o‘tgan, qaytadan urining');
-  }
-
-  const name = [rest.first_name, rest.last_name].filter(Boolean).join(' ').trim();
-  return {
-    provider: 'telegram',
-    providerAccountId: String(rest.id),
-    // Telegram email bermaydi.
-    email: null,
-    emailVerified: false,
-    displayName: name || rest.username || `Telegram ${rest.id}`,
-    avatarUrl: rest.photo_url ?? null,
   };
 }

@@ -139,12 +139,23 @@ So'ng:
 ### Telegram
 
 1. Telegramda [@BotFather](https://t.me/BotFather) → `/newbot` → tokenni oling.
-2. O'sha yerda `/setdomain` → saytingiz domenini kiriting (bu **shart**, aks
-   holda widget ishlamaydi).
-3. `TELEGRAM_BOT_TOKEN` va `NEXT_PUBLIC_TELEGRAM_BOT_USERNAME` ni Vercel'ga
-   qo'ying. Ikkinchisi — **faqat bot nomi**: `moliyapro_bot`. `@` yoki
-   `https://t.me/...` ko'rinishida yozilsa widget «Username invalid» deydi
-   (kod uni tozalashga urinadi, lekin to'g'ri yozgan ma'qul).
+2. `TELEGRAM_BOT_TOKEN` va `NEXT_PUBLIC_TELEGRAM_BOT_USERNAME` ni Vercel'ga
+   qo'ying. Ikkinchisi — **faqat bot nomi**: `moliyapro_bot`.
+
+Boshqa hech narsa qilish shart emas: `/setdomain` ham, `setWebhook` ham
+kerak emas. Webhook birinchi kirish urinishida o'zi ro'yxatdan o'tadi va
+manzil o'zgarsa o'zi yangilanadi.
+
+> **`APP_URL` ni qo'ying.** Webhook shu manzilga ulanadi. U berilmasa
+> so'rov kelgan host ishlatiladi — ya'ni preview joylashtiruvi webhook'ni
+> o'ziga tortib ketishi mumkin. `APP_URL` bo'lsa u doim productionda
+> qoladi (holat bazada bo'lgani uchun preview'dagi kirish shundayam
+> ishlayveradi).
+
+**Kirish qanday ketadi.** Sayt qisqa umrli havola beradi → odam botni ochib
+«Ha, bu men» ni bosadi → sahifa o'zi ochiladi. Sahifadagi to'rt raqamli kod
+botdagi xabardagi bilan bir xil bo'lishi kerak: mos kelmasa, kirishni
+boshqa odam boshlagan.
 
 ### AI xulosasi (Google Gemini)
 

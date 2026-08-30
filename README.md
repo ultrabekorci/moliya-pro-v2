@@ -56,7 +56,8 @@ src/
 │
 ├── app/         Next.js App Router
 │   ├── api/rpc/        POST /api/rpc — yagona endpoint
-│   ├── api/auth/       Google va Telegram qaytish manzillari
+│   ├── api/auth/       Google qaytish manzili
+│   ├── api/telegram/   bot webhook’i (kirish tasdig’i)
 │   ├── login/          Kirish
 │   ├── royxatdan-otish/ Ro'yxatdan o'tish
 │   ├── taklif/         Taklif havolasi

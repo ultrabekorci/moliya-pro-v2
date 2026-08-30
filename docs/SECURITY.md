@@ -58,16 +58,26 @@ Uch xil kirish usuli bitta hisobga bog'lanadi (`identities` jadvali).
 - Hisob email bo'yicha faqat email **tasdiqlangan** bo'lsa bog'lanadi — aks
   holda birov boshqaning emailini da'vo qilib hisobini egallashi mumkin edi.
 
-### Telegram (Login Widget)
+### Telegram (bot havolasi)
 
-- `data_check_string` — `hash` dan boshqa barcha maydonlar alifbo tartibida,
-  `\n` bilan ulanadi; kalit — bot tokenining SHA-256 xeshi; natija
-  HMAC-SHA256 va `timingSafeEqual` bilan solishtiriladi.
-- 24 soatdan eski javob rad etiladi (replay himoyasi).
+Rasmiy Login Widget ishlatilmaydi: u odamdan telefon raqamini so'raydi va
+tasdiq xabarini Telegram yuboradi — o'sha xabar yetib bormasa kirish
+umuman imkonsiz, sababi esa na brauzerda, na jurnalda ko'rinadi. Buning
+o'rniga odam botni o'zi ochadi.
+
+- Har bir urinish uchun uchta qiymat yasaladi: `linkCode` (faqat havolada),
+  `pollKey` (faqat brauzerda) va `confirmCode` (ikkalasida ham ko'rinadi).
+  Havolani ko'rib qolgan odam sessiyani o'zlashtira olmaydi — `pollKey`
+  unda yo'q; begonaga havola yuborib uning nomidan kirmoqchi bo'lsa —
+  botdagi kod brauzerdagiga mos kelmaydi.
+- Urinish **10 daqiqa** yashaydi va ishlatilgach qatori o'chiriladi:
+  bitta havola bir martalik.
+- Webhook `X-Telegram-Bot-Api-Secret-Token` bilan tekshiriladi; maxfiy so'z
+  bot tokenidan keltirib chiqariladi va `timingSafeEqual` bilan
+  solishtiriladi, ya'ni tokensiz soxta yangilanish yuborib bo'lmaydi.
 - Telegram email bermaydi, shuning uchun bunday hisob email bilan **avtomatik
   bog'lanmaydi** — foydalanuvchi keyin o'zi email/parol qo'shadi.
-- 7 ta avtomatlashtirilgan test bu mantiqni qamrab oladi
-  (`tests/telegram.test.ts`).
+- Bu mantiq `tests/telegram.test.ts` da qamrab olingan.
 
 ### Bir martalik havolalar
 
@@ -149,16 +159,10 @@ matn bo'lib chiqadi, DOM'da hech qanday element yaratilmaydi.
 
 Ilova tashqi skript yoki shrift yuklamaydi, shuning uchun CSP qat'iy.
 
-**Yagona istisno — Telegram.** Login Widget rasmiy skriptni `telegram.org`
-dan yuklaydi va `oauth.telegram.org` dagi iframe'ni chizadi. Shuning uchun
-`script-src` va `frame-src` faqat **Telegram yoqilgan bo'lsa** (ya'ni
-`TELEGRAM_BOT_TOKEN` va `NEXT_PUBLIC_TELEGRAM_BOT_USERNAME` berilgan bo'lsa)
-kengaytiriladi — [`next.config.ts`](../next.config.ts). Telegram
-ishlatilmasa siyosat qat'iy holicha qoladi va hech qanday tashqi manbaga
-ruxsat berilmaydi.
-
-Sarlavhalar build paytida hisoblanadi, shuning uchun bu o'zgaruvchilarni
-qo'shgandan keyin **qayta deploy qilish shart**.
+Telegram bilan kirish bot havolasi orqali ishlaydi, ya'ni sahifa
+`telegram.org` dan skript ham yuklamaydi, `oauth.telegram.org` iframe'ini
+ham chizmaydi. Yagona yon manba — `api.telegram.org` dagi avatar rasmi
+(`img-src`). `frame-src` — `'none'`.
 
 ## Ma'lumot yaxlitligi
 

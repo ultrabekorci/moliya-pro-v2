@@ -676,3 +676,46 @@ export const debtPayments = pgTable(
 
 export type DebtRow = typeof debts.$inferSelect;
 export type DebtPaymentRow = typeof debtPayments.$inferSelect;
+
+// ---------------------------------------------------------------------------
+// Telegram bot orqali kirish
+// ---------------------------------------------------------------------------
+
+/**
+ * Telegram orqali kirish urinishi (bot havolasi yo'li).
+ *
+ * Login Widget odamdan telefon raqamini so'raydi va tasdiq xabarini
+ * Telegram o'zi yuboradi — o'sha xabar yetib bormasa kirish umuman
+ * imkonsiz va sababini bilib bo'lmaydi. Bot havolasi teskari ishlaydi:
+ * odam botni O'ZI ochadi, ya'ni «xabar kelmadi» degan holat yo'q.
+ *
+ * Qatorlar qisqa umr ko'radi (10 daqiqa) va ishlatilgach o'chiriladi.
+ */
+export const telegramLogins = pgTable(
+  'telegram_logins',
+  {
+    /** `t.me/bot?start=` havolasidagi qiymat — Telegramga shu ketadi. */
+    linkCode: text('link_code').primaryKey(),
+    /**
+     * Faqat brauzerda qoladi, havolaga tushmaydi. Shu tufayli havolani
+     * ko'rib qolgan odam tayyor sessiyani o'zlashtira olmaydi.
+     */
+    pollKey: text('poll_key').notNull(),
+    /**
+     * To'rt raqam: brauzerda ham, botdagi xabarda ham ko'rinadi. Odam
+     * o'zi boshlamagan kirishni shu yerda payqaydi.
+     */
+    confirmCode: text('confirm_code').notNull(),
+    inviteToken: text('invite_token'),
+    /** Tasdiqlangandan keyin to'ladi. */
+    telegramId: text('telegram_id'),
+    displayName: text('display_name'),
+    photoUrl: text('photo_url'),
+    confirmedAt: timestamp('confirmed_at', { withTimezone: true }),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    createdAt: createdAt(),
+  },
+  (table) => [index('telegram_logins_expiry_idx').on(table.expiresAt)],
+);
+
+export type TelegramLoginRow = typeof telegramLogins.$inferSelect;
