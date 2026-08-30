@@ -1,10 +1,15 @@
 import type { NextConfig } from 'next';
 
 /**
- * Telegram bilan kirish bot havolasi orqali ishlaydi (sahifa telegram.org
- * dan skript ham yuklamaydi, iframe ham chizmaydi). Shuning uchun CSP hech
- * qanday tashqi manbaga ruxsat bermaydi.
+ * Telegram Login Widget rasmiy skriptni telegram.org dan yuklaydi va
+ * oauth.telegram.org dagi iframe'ni chizadi. Shuning uchun CSP faqat
+ * Telegram YOQILGAN bo'lsa kengaytiriladi — aks holda qat'iy holicha
+ * qoladi.
+ *
+ * Muhit o'zgaruvchisi qo'shilgandan so'ng qayta deploy qilish kerak:
+ * sarlavhalar build paytida hisoblanadi.
  */
+const telegram = Boolean(process.env.TELEGRAM_BOT_TOKEN && process.env.NEXT_PUBLIC_TELEGRAM_BOT_USERNAME);
 
 const dev = process.env.NODE_ENV !== 'production';
 
@@ -14,13 +19,14 @@ const csp = {
     "'self'",
     "'unsafe-inline'",
     ...(dev ? ["'unsafe-eval'"] : []),
+    ...(telegram ? ['https://telegram.org'] : []),
   ],
   'style-src': ["'self'", "'unsafe-inline'"],
-  // Telegram avatarlari `api.telegram.org` dan keladi.
-  'img-src': ["'self'", 'data:', 'https://api.telegram.org'],
+  // Avatarlar: widget yo'lida `t.me`, bot yo'lida `api.telegram.org`.
+  'img-src': ["'self'", 'data:', 'https://api.telegram.org', ...(telegram ? ['https://t.me'] : [])],
   'font-src': ["'self'"],
   'connect-src': ["'self'"],
-  'frame-src': ["'none'"],
+  'frame-src': telegram ? ['https://oauth.telegram.org'] : ["'none'"],
   'form-action': ["'self'"],
   'frame-ancestors': ["'none'"],
   'base-uri': ["'self'"],

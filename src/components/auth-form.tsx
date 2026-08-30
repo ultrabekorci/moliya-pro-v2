@@ -12,7 +12,7 @@
  * — parol), ro'yxatdan o'tishda esa YUQORIDA (bir bosishda tugaydigan yo'l).
  */
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { call } from '@/lib/api';
@@ -109,17 +109,126 @@ function PasswordStrength({ password }: { password: string }) {
 }
 
 /**
- * Telegram bilan kirish (bot havolasi yo'li).
+ * Telegram Login Widget — Telegramning rasmiy tugmasi.
  *
- * Rasmiy Login Widget o'rniga shu yo'l tanlangan: widget odamdan telefon
- * raqamini so'raydi va tasdiq xabarini Telegram yuboradi — o'sha xabar
- * yetib bormasa kirish umuman imkonsiz va sababi ko'rinmaydi. Bu yerda esa
- * odam botni o'zi ochadi.
+ * Tugmani Telegram o'z `iframe`ida chizadi, shuning uchun uni bizning
+ * uslublar bilan boshqarib bo'lmaydi. Ikkita shart bor va ikkalasi ham
+ * kod tashqarisida:
+ *  - BotFather'da `/setdomain` shu domenga qo'yilgan bo'lishi;
+ *  - `NEXT_PUBLIC_TELEGRAM_BOT_USERNAME` da SOF bot nomi turishi.
+ *
+ * Ikkinchisi buzilsa Telegram «Username invalid» deb `iframe` ichida
+ * yozadi — biz uni o'qiy olmaymiz (boshqa manba). Shuning uchun `iframe`
+ * paydo bo'lishini kutamiz: chiqmasa, zaxira yo'lga o'tamiz.
+ */
+const WIDGET_SRC = 'https://telegram.org/js/telegram-widget.js?22';
+const WIDGET_TIMEOUT_MS = 5000;
+
+function TelegramWidget({
+  botUsername,
+  inviteToken,
+  onUnavailable,
+}: {
+  botUsername: string;
+  inviteToken?: string | null;
+  onUnavailable: () => void;
+}) {
+  const host = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const container = host.current;
+    if (!container) return;
+    container.replaceChildren();
+
+    const authUrl = new URL('/api/auth/telegram/callback', window.location.origin);
+    if (inviteToken) authUrl.searchParams.set('invite', inviteToken);
+
+    const script = document.createElement('script');
+    script.src = WIDGET_SRC;
+    script.async = true;
+    script.dataset.telegramLogin = botUsername;
+    script.dataset.size = 'large';
+    script.dataset.radius = '10';
+    script.dataset.authUrl = authUrl.toString();
+    script.dataset.requestAccess = 'write';
+    script.onerror = onUnavailable;
+    container.appendChild(script);
+
+    // Skript yuklanib, lekin tugma chizilmasligi mumkin — bot nomi noto'g'ri
+    // bo'lsa aynan shunday bo'ladi. Shuni ham ushlaymiz.
+    const timer = setTimeout(() => {
+      if (!container.querySelector('iframe')) onUnavailable();
+    }, WIDGET_TIMEOUT_MS);
+
+    return () => {
+      clearTimeout(timer);
+      container.replaceChildren();
+    };
+  }, [botUsername, inviteToken, onUnavailable]);
+
+  return <div className="auth__telegram" ref={host} />;
+}
+
+/**
+ * Telegram bo'limi: rasmiy widget, tagida zaxira yo'lga o'tish havolasi.
+ *
+ * Widget asosiy yo'l. Lekin uning eng og'riqli nuqtasi — tasdiq xabari
+ * kelmasligi va bunda hech qanday xato ko'rinmasligi. Shuning uchun
+ * boshqa yo'l doim bir bosish naridaligi aytib turiladi.
+ */
+function TelegramLogin({
+  botUsername,
+  inviteToken,
+}: {
+  botUsername: string | null;
+  inviteToken?: string | null;
+}) {
+  const [useBot, setUseBot] = useState(botUsername === null);
+  const [autoSwitched, setAutoSwitched] = useState(false);
+
+  const fallback = useCallback(() => {
+    setUseBot(true);
+    setAutoSwitched(true);
+  }, []);
+
+  if (useBot || !botUsername) {
+    return (
+      <div className="auth__tg-block">
+        {autoSwitched ? (
+          <p className="auth__tg-note">Telegram tugmasi yuklanmadi — bot orqali kiramiz.</p>
+        ) : null}
+        <TelegramBotLogin inviteToken={inviteToken} />
+        {botUsername && !autoSwitched ? (
+          <button type="button" className="auth__tg-swap" onClick={() => setUseBot(false)}>
+            Telegram tugmasiga qaytish
+          </button>
+        ) : null}
+      </div>
+    );
+  }
+
+  return (
+    <div className="auth__tg-block">
+      <TelegramWidget botUsername={botUsername} inviteToken={inviteToken} onUnavailable={fallback} />
+      <button type="button" className="auth__tg-swap" onClick={() => setUseBot(true)}>
+        Tasdiq xabari kelmayaptimi? Bot orqali kiring
+      </button>
+    </div>
+  );
+}
+
+/**
+ * Zaxira yo'l: bot havolasi.
+ *
+ * Widget odamdan telefon raqamini so'raydi va tasdiq xabarini Telegram
+ * yuboradi. O'sha xabar yetib bormasa (mamlakat kodi noto'g'ri tanlansa,
+ * yangi botga cheklov qo'yilgan bo'lsa) widget boshi berk ko'chaga olib
+ * boradi. Bu yerda esa odam botni o'zi ochadi.
  *
  * Sahifada to'rt raqamli kod ko'rsatiladi va botdagi xabarda ham xuddi
  * shu kod turadi. Ular mos kelmasa — kirishni boshqa odam boshlagan.
  */
-function TelegramButton({ inviteToken }: { inviteToken?: string | null }) {
+function TelegramBotLogin({ inviteToken }: { inviteToken?: string | null }) {
   const router = useRouter();
   const [started, setStarted] = useState<TelegramLoginStart | null>(null);
   const [busy, setBusy] = useState(false);
@@ -214,6 +323,11 @@ const ERROR_LABELS: Record<string, string> = {
   'google-eskirgan': 'Kirish urinishi eskirdi, qaytadan boshlang',
   'google-xato': 'Google orqali kirish amalga oshmadi',
   'telegram-off': 'Telegram orqali kirish sozlanmagan',
+  'telegram-sozlama': 'Telegram orqali kirish sozlanmagan',
+  'telegram-notoliq': 'Telegram javobi to‘liq emas, qaytadan urining',
+  'telegram-muddat': 'Telegram javobi eskirdi, qaytadan urining',
+  // Imzo mos kelmasligi — kirayotgan odamning aybi emas, sozlamaniki.
+  'telegram-imzo': 'Telegram imzosi tasdiqlanmadi — bot tokeni sayt sozlamasiga mos emas',
   'telegram-xato': 'Telegram orqali kirish amalga oshmadi',
 };
 
@@ -321,7 +435,9 @@ export function AuthForm({
             Google bilan davom etish
           </a>
         ) : null}
-        {options.telegram ? <TelegramButton inviteToken={inviteToken} /> : null}
+        {options.telegram ? (
+          <TelegramLogin botUsername={options.telegramBotUsername} inviteToken={inviteToken} />
+        ) : null}
       </div>
       {isSignUp ? (
         <div className="auth__divider">

@@ -2425,6 +2425,44 @@ textarea.input {
   font-weight: 700;
 }
 
+/* Telegram widget'ini Telegram o'z `iframe`ida chizadi — bizga faqat joy
+   va balandlik kerak, aks holda yuklangunicha blok sakrab ketadi. */
+.auth__telegram {
+  display: flex;
+  justify-content: center;
+  min-height: 40px;
+}
+
+.auth__tg-block {
+  display: grid;
+  gap: 8px;
+  justify-items: center;
+}
+
+.auth__tg-note {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 12px;
+  text-align: center;
+}
+
+/* Ikkinchi yo'lga o'tish — tugma emas, havola ko'rinishida: u asosiy
+   harakat emas, faqat chiqish yo'li. */
+.auth__tg-swap {
+  border: 0;
+  background: none;
+  padding: 0;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+.auth__tg-swap:hover {
+  color: var(--text-secondary);
+}
+
 /* Telegramda tasdiqlashni kutish paneli. Kod yirik yozilgan: uni botdagi
    xabar bilan bir qarashda solishtirish kerak. */
 .auth__tg {

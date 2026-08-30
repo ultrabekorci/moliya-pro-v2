@@ -67,6 +67,8 @@ export interface AuthOptions {
   password: boolean;
   google: boolean;
   telegram: boolean;
+  /** Telegram Login Widget uchun bot nomi. Widget faqat sof nomni tushunadi. */
+  telegramBotUsername: string | null;
   /** Email yuborish sozlanganmi — parolni tiklash mavjudmi. */
   emailEnabled: boolean;
 }

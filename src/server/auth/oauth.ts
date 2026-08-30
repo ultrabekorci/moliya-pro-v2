@@ -10,7 +10,7 @@
  * Provayder sozlanmagan bo'lsa (env yo'q) — tugma umuman ko'rsatilmaydi.
  */
 
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { and, eq, gt, lt } from 'drizzle-orm';
 import { db } from '@/db';
 import { authStates } from '@/db/schema';
@@ -234,5 +234,68 @@ export async function exchangeGoogleCode(code: string, codeVerifier: string): Pr
     emailVerified: claims.email_verified === true || claims.email_verified === 'true',
     displayName: claims.name?.trim() || email?.split('@')[0] || 'Foydalanuvchi',
     avatarUrl: claims.picture ?? null,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Telegram Login Widget
+// ---------------------------------------------------------------------------
+
+export interface TelegramPayload {
+  id?: string;
+  first_name?: string;
+  last_name?: string;
+  username?: string;
+  photo_url?: string;
+  auth_date?: string;
+  hash?: string;
+}
+
+/**
+ * Telegram imzosini tekshiradi.
+ *
+ * Qoida: `data_check_string` — `hash`dan boshqa barcha maydonlar `kalit=qiymat`
+ * ko'rinishida, alifbo tartibida, `\n` bilan ulanadi. Kalit — bot tokenining
+ * SHA-256 xeshi. Natija HMAC-SHA256 bilan solishtiriladi.
+ */
+export function verifyTelegramPayload(payload: TelegramPayload): ExternalProfile {
+  const botToken = process.env.TELEGRAM_BOT_TOKEN;
+  if (!botToken) throw new AppError('VALIDATION', 'Telegram orqali kirish sozlanmagan', 'sozlama');
+
+  const { hash, ...rest } = payload;
+  if (!hash || !rest.id) throw new AppError('UNAUTHENTICATED', 'Telegram javobi to‘liq emas', 'notoliq');
+
+  const checkString = Object.keys(rest)
+    .filter((key) => rest[key as keyof typeof rest] !== undefined)
+    .sort()
+    .map((key) => `${key}=${String(rest[key as keyof typeof rest])}`)
+    .join('\n');
+
+  const secret = createHash('sha256').update(botToken).digest();
+  const expected = createHmac('sha256', secret).update(checkString).digest('hex');
+
+  const a = Buffer.from(expected, 'hex');
+  const b = Buffer.from(hash, 'hex');
+  if (a.length !== b.length || !timingSafeEqual(a, b)) {
+    // Bu deyarli har doim sozlama xatosi: `TELEGRAM_BOT_TOKEN` bot nomiga
+    // mos kelmayapti, ya'ni token boshqa botniki.
+    throw new AppError('UNAUTHENTICATED', 'Telegram imzosi tasdiqlanmadi', 'imzo');
+  }
+
+  // Eski javobni qayta ishlatishning oldini olamiz (24 soat).
+  const authDate = Number(rest.auth_date ?? 0);
+  if (!Number.isFinite(authDate) || Date.now() / 1000 - authDate > 86_400) {
+    throw new AppError('UNAUTHENTICATED', 'Telegram javobi muddati o‘tgan, qaytadan urining', 'muddat');
+  }
+
+  const name = [rest.first_name, rest.last_name].filter(Boolean).join(' ').trim();
+  return {
+    provider: 'telegram',
+    providerAccountId: String(rest.id),
+    // Telegram email bermaydi.
+    email: null,
+    emailVerified: false,
+    displayName: name || rest.username || `Telegram ${rest.id}`,
+    avatarUrl: rest.photo_url ?? null,
   };
 }

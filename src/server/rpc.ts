@@ -36,7 +36,7 @@ import {
 } from './session';
 import type { SessionState } from './session';
 import { emailEnabled } from './auth/mailer';
-import { googleEnabled, telegramEnabled } from './auth/oauth';
+import { googleEnabled, telegramBotUsername, telegramEnabled } from './auth/oauth';
 import * as telegramBot from './auth/telegram-bot';
 import * as accounts from './services/accounts';
 import * as ai from './services/ai';
@@ -364,10 +364,13 @@ async function handle<M extends ApiMethod>(
       } as ApiResult<M>;
 
     case 'auth.options':
+      // Sozlama xatosini bir marta jurnalga chiqaradi (natijasi kutilmaydi).
+      if (telegramEnabled()) void telegramBot.checkBotIdentity().catch(() => undefined);
       return {
         password: true,
         google: googleEnabled(),
         telegram: telegramEnabled(),
+        telegramBotUsername: telegramBotUsername(),
         emailEnabled: emailEnabled(),
       } as ApiResult<M>;
 
