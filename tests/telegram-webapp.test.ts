@@ -123,6 +123,20 @@ describe('verifyInitData', () => {
     delete process.env.TELEGRAM_BOT_TOKEN;
     expect(() => verifyInitData(signed)).toThrowError(/sozlanmagan/);
   });
+
+  /**
+   * Token panelga nusxalanganda oxirida qator tashlash qolib ketishi juda
+   * oson. Bunda Bot API ishlayveradi (manzil tahlilchisi bunday belgini
+   * tashlab yuboradi), imzo esa kalit sifatida satrning o'zini oladi —
+   * ya'ni bot xabar yozadi-yu, kirish «imzo tasdiqlanmadi» deb yiqiladi.
+   */
+  it('token chetidagi ortiqcha bo‘sh joyga qaramay ishlaydi', () => {
+    const signed = sign(freshFields());
+    for (const dirty of [`${BOT_TOKEN}\n`, ` ${BOT_TOKEN}`, `  ${BOT_TOKEN}\r\n`]) {
+      process.env.TELEGRAM_BOT_TOKEN = dirty;
+      expect(verifyInitData(signed).profile.providerAccountId).toBe('987654321');
+    }
+  });
 });
 
 describe('miniAppEnabled', () => {

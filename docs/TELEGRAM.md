@@ -118,11 +118,29 @@ tashkilotga taklif qilish mumkin.
 
 ---
 
+## Bot ishlaydi-yu, «imzo tasdiqlanmadi» chiqsa
+
+Eng ko'p uchraydigan sabab — **tokenning chetidagi ko'rinmas belgi** (odatda
+nusxalashda qo'shilib qolgan qator tashlash). Bunda Bot API ishlayveradi:
+manzilni tahlil qiluvchi bunday belgilarni o'zi tashlab yuboradi. Imzo esa
+kalit sifatida **satrning o'zini** oladi — bitta `\n` butunlay boshqa natija
+beradi. Natijada bot xabar yozadi, tugmalar ishlaydi, kirish esa yiqiladi.
+
+Ilova tokenni ishlatishdan oldin o'zi tozalaydi va bunday holatni server
+jurnaliga yozib qo'yadi. Shunga qaramay tokenni sozlamada ham bo'sh joysiz
+saqlagan ma'qul: Vercel'da qiymatni o'chirib, qaytadan — bo'sh joysiz —
+kiriting va **qayta deploy qiling**.
+
+Ikkinchi sabab — token va bot nomi **turli botlarniki**. Buni server jurnali
+aytadi: `Telegram sozlamasi mos emas: TELEGRAM_BOT_TOKEN «…» botniki`.
+
+---
+
 ## Nosozliklar
 
 | Belgi | Sabab |
 |---|---|
-| «Telegram imzosi tasdiqlanmadi» | `TELEGRAM_BOT_TOKEN` boshqa botniki |
+| «Telegram imzosi tasdiqlanmadi» | `TELEGRAM_BOT_TOKEN` boshqa botniki yoki chetida ko'rinmas belgi bor — yuqoridagi bo'limga qarang |
 | «Telegram ma'lumoti eskirdi» | ilova bir sutkadan ortiq ochiq turgan — yopib qayta oching |
 | Menyuda tugma yo'q | `APP_URL` berilmagan yoki `https` emas; deploy'dan keyin saytni bir marta oching |
 | Telegram Web'da oq ekran | eski deploy: `frame-ancestors` hali `none` — qayta deploy qiling |

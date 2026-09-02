@@ -123,6 +123,14 @@ describe('verifyTelegramPayload', () => {
     expect(() => verifyTelegramPayload(signed)).toThrowError(/sozlanmagan/);
   });
 
+  it('token chetidagi ortiqcha bo‘sh joyga qaramay ishlaydi', () => {
+    // Bot API bunday tokenni qabul qilaveradi, imzo esa yiqiladi — shuning
+    // uchun token ishlatilishidan oldin tozalanadi.
+    const signed = sign(freshPayload());
+    process.env.TELEGRAM_BOT_TOKEN = `${BOT_TOKEN}\n`;
+    expect(verifyTelegramPayload(signed).providerAccountId).toBe('987654321');
+  });
+
   it('ismsiz hisob uchun username yoki id dan nom yasaydi', () => {
     const payload = { id: '55', username: 'nomsiz', auth_date: String(Math.floor(Date.now() / 1000)) };
     expect(verifyTelegramPayload(sign(payload)).displayName).toBe('nomsiz');

@@ -51,8 +51,41 @@ export function telegramBotUsername(): string | null {
   return name;
 }
 
+let tokenWhitespaceWarned = false;
+
+/**
+ * Bot tokeni — chetidagi bo'sh joylar OLIB TASHLANGAN holda.
+ *
+ * Nega alohida funksiya: token panelga (Vercel, `.env`) nusxalanganda oxirida
+ * ko'rinmas qator tashlash qolib ketishi juda oson. Bunday token bilan Bot
+ * API **ishlayveradi** — manzilni tahlil qiluvchi bunday belgilarni o'zi
+ * tashlab yuboradi. Imzo esa ishlamaydi: u kalit sifatida SATRNING O'ZINI
+ * oladi, ya'ni bitta `\n` butunlay boshqa natija beradi.
+ *
+ * Natijada eng chalg'ituvchi holat tug'iladi: bot xabar yozadi, tugmalar
+ * ishlaydi, lekin kirishda «Telegram imzosi tasdiqlanmadi» chiqadi. Shuning
+ * uchun token BARCHA joyda faqat shu yerdan olinadi.
+ */
+export function telegramBotToken(): string | null {
+  const raw = process.env.TELEGRAM_BOT_TOKEN;
+  if (!raw) return null;
+
+  const token = raw.trim();
+  if (token === '') return null;
+
+  if (token !== raw && !tokenWhitespaceWarned) {
+    tokenWhitespaceWarned = true;
+    console.warn(
+      'TELEGRAM_BOT_TOKEN chetida ortiqcha bo‘sh joy (yoki qator tashlash) bor edi — ' +
+        'olib tashlandi. Sozlamada tokenni bo‘sh joysiz saqlagan ma’qul: aks holda ' +
+        'bot ishlaydi-yu, imzo tekshiruvi yiqiladi.',
+    );
+  }
+  return token;
+}
+
 export function telegramEnabled(): boolean {
-  return Boolean(process.env.TELEGRAM_BOT_TOKEN && telegramBotUsername());
+  return Boolean(telegramBotToken() && telegramBotUsername());
 }
 
 export interface ExternalProfile {
@@ -259,7 +292,7 @@ export interface TelegramPayload {
  * SHA-256 xeshi. Natija HMAC-SHA256 bilan solishtiriladi.
  */
 export function verifyTelegramPayload(payload: TelegramPayload): ExternalProfile {
-  const botToken = process.env.TELEGRAM_BOT_TOKEN;
+  const botToken = telegramBotToken();
   if (!botToken) throw new AppError('VALIDATION', 'Telegram orqali kirish sozlanmagan', 'sozlama');
 
   const { hash, ...rest } = payload;

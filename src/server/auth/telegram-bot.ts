@@ -26,7 +26,7 @@ import { db } from '@/db';
 import { telegramLogins } from '@/db/schema';
 import { AppError } from '@/shared/api';
 import type { ExternalProfile } from './oauth';
-import { telegramBotUsername } from './oauth';
+import { telegramBotToken, telegramBotUsername } from './oauth';
 import { miniAppEnabled, miniAppUrl } from './telegram-webapp';
 import { appUrl } from './mailer';
 
@@ -34,7 +34,7 @@ import { appUrl } from './mailer';
 const LIFETIME_MS = 10 * 60_000;
 
 function token(): string {
-  const value = process.env.TELEGRAM_BOT_TOKEN;
+  const value = telegramBotToken();
   if (!value) throw new AppError('VALIDATION', 'Telegram orqali kirish sozlanmagan');
   return value;
 }
@@ -73,12 +73,30 @@ export function webhookSecret(): string {
   return createHash('sha256').update(`${token()}|webhook`).digest('hex');
 }
 
-/** Telegram yuborgan sarlavhani tekshiradi (vaqt bo'yicha teng solishtirish). */
+/**
+ * Telegram yuborgan sarlavhani tekshiradi (vaqt bo'yicha teng solishtirish).
+ *
+ * Ikkinchi variant — o'tish davri uchun: token endi tozalangan holda
+ * ishlatiladi, ro'yxatdan o'tgan webhook esa eski (tozalanmagan) qiymatdan
+ * kelib chiqqan maxfiy so'z bilan qolgan bo'lishi mumkin. Token bo'sh
+ * joysiz bo'lsa ikkalasi bir xil, ya'ni odatdagi holatda hech narsa
+ * o'zgarmaydi.
+ */
 export function webhookSecretMatches(given: string | null): boolean {
   if (!given) return false;
-  const a = Buffer.from(webhookSecret());
+
   const b = Buffer.from(given);
-  return a.length === b.length && timingSafeEqual(a, b);
+  const candidates = [webhookSecret()];
+
+  const raw = process.env.TELEGRAM_BOT_TOKEN;
+  if (raw && raw !== raw.trim()) {
+    candidates.push(createHash('sha256').update(`${raw}|webhook`).digest('hex'));
+  }
+
+  return candidates.some((candidate) => {
+    const a = Buffer.from(candidate);
+    return a.length === b.length && timingSafeEqual(a, b);
+  });
 }
 
 /**
