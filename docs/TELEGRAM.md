@@ -59,12 +59,19 @@ sayt ham bitta hisobni ochadi.
 
 ### 2. Muhit o'zgaruvchilari
 
+Uchtasi kerak, boshqasi emas:
+
 | Kalit | Qiymat |
 |---|---|
 | `TELEGRAM_BOT_TOKEN` | BotFather bergan token |
 | `NEXT_PUBLIC_TELEGRAM_BOT_USERNAME` | bot nomi, masalan `moliyapro_bot` |
 | `APP_URL` | saytning aniq manzili (`https://…`) |
-| `TELEGRAM_MINI_APP` | bo'sh qoldiring — o'zi yoqiladi; `0` — o'chiradi |
+
+**`TELEGRAM_MINI_APP` ni qo'shish SHART EMAS** — yuqoridagilar berilgan bo'lsa
+mini ilova o'zi yoqiladi. Uni faqat **o'chirish** kerak bo'lganda, qiymati
+`0` bilan qo'shasiz (Vercel bo'sh qiymatni qabul qilmaydi, shuning uchun
+«bo'sh qo'shib qo'yish» degan yo'l yo'q; ataylab yoqib qo'ymoqchi bo'lsangiz
+`1` yozing).
 
 Vercel'da qo'shgach **qayta deploy qiling**: sarlavhalar build paytida
 hisoblanadi.
