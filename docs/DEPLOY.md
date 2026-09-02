@@ -63,7 +63,7 @@ Kirish usullari uchun (har biri ixtiyoriy, to'liq ro'yxat `.env.example` da):
 | `GEMINI_API_KEY` | Hisobotdagi «Xulosa yozdirish» tugmasi |
 | `GEMINI_MODEL` | Model nomi. Berilmasa dastur mavjudlaridan o'zi tanlaydi |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | «Google bilan davom etish» |
-| `TELEGRAM_BOT_TOKEN`, `NEXT_PUBLIC_TELEGRAM_BOT_USERNAME` | Telegram tugmasi |
+| `TELEGRAM_BOT_TOKEN`, `NEXT_PUBLIC_TELEGRAM_BOT_USERNAME` | Telegram tugmasi va bot ichidagi mini ilova |
 
 Berilmagan usul kirish oynasida **umuman ko'rsatilmaydi** — ishlamaydigan
 tugma chiqib qolmaydi.
@@ -158,7 +158,7 @@ All Environments):
 | --- | --- | --- |
 | `TELEGRAM_BOT_TOKEN` | BotFather bergan token | Imzoni tekshirish |
 | `NEXT_PUBLIC_TELEGRAM_BOT_USERNAME` | `MoliyaProBot` — **faqat nom** | Widget tugmasi |
-| `APP_URL` | `https://moliya-pro-v2.vercel.app` | Zaxira yo'lning webhook manzili |
+| `APP_URL` | `https://moliya-pro-v2.vercel.app` | Webhook va mini ilova manzili |
 
 Bot nomida `@` ham, `https://t.me/...` ham bo'lmasin — kod uni tozalashga
 urinadi, lekin to'g'ri yozgan ma'qul.
@@ -166,7 +166,15 @@ urinadi, lekin to'g'ri yozgan ma'qul.
 **4. Qayta deploy qiling.** CSP sarlavhalari build paytida hisoblanadi,
 ya'ni o'zgaruvchini qo'shibgina qo'yish yetmaydi.
 
-#### Ikkita yo'l bor
+#### Telegram ichidagi mini ilova
+
+Yuqoridagi ikkita o'zgaruvchi berilgan zahoti **mini ilova ham yoqiladi**:
+xuddi shu sayt bot oynasining ichida ochiladi va u yerda kirish Telegram ID
+orqali bo'ladi. Webhook ham, botning «Ilovani ochish» tugmasi ham o'zi
+sozlanadi — BotFather'da qo'shimcha ish yo'q. O'chirish uchun
+`TELEGRAM_MINI_APP=0`. Batafsil: [`TELEGRAM.md`](TELEGRAM.md).
+
+#### Web'da ikkita yo'l bor
 
 Asosiysi — **widget**: Telegram tugmasi, telefon raqami, tasdiq xabari.
 

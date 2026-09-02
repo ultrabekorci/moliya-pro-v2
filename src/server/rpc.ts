@@ -38,6 +38,7 @@ import type { SessionState } from './session';
 import { emailEnabled } from './auth/mailer';
 import { googleEnabled, telegramBotUsername, telegramEnabled } from './auth/oauth';
 import * as telegramBot from './auth/telegram-bot';
+import { miniAppEnabled, verifyInitData } from './auth/telegram-webapp';
 import * as accounts from './services/accounts';
 import * as ai from './services/ai';
 import * as debt from './services/debt';
@@ -84,6 +85,8 @@ const GUARDS: Record<ApiMethod, Guard> = {
   'auth.unlinkProvider': AUTH,
   'auth.telegramStart': PUBLIC,
   'auth.telegramCheck': PUBLIC,
+  'auth.telegramWebApp': PUBLIC,
+  'auth.telegramLink': AUTH,
 
   'org.create': AUTH,
   'org.switch': AUTH,
@@ -322,7 +325,7 @@ async function onboard(user: UserRow, inviteToken: string | null | undefined): P
  */
 export async function completeExternalSignIn(
   profile: Parameters<typeof accounts.findOrCreateFromProfile>[0],
-  options: { inviteToken?: string | null; userAgent?: string } = {},
+  options: { inviteToken?: string | null; userAgent?: string; miniApp?: boolean } = {},
 ): Promise<SessionInfo> {
   const user = await accounts.findOrCreateFromProfile(profile);
 
@@ -335,7 +338,9 @@ export async function completeExternalSignIn(
   const orgId = organizationId ?? (await onboard(user, null));
 
   await accounts.touchLastLogin(user.id);
-  const { expiresAt } = await createSession(user.id, orgId, options.userAgent);
+  const { expiresAt } = await createSession(user.id, orgId, options.userAgent, {
+    ...(options.miniApp === undefined ? {} : { miniApp: options.miniApp }),
+  });
 
   // `onboard` tashkilot ochmasligi ham mumkin — o'shanda odam hali hech
   // qayerga a'zo emas va uni nomlash sahifasi kutadi.
@@ -365,12 +370,18 @@ async function handle<M extends ApiMethod>(
 
     case 'auth.options':
       // Sozlama xatosini bir marta jurnalga chiqaradi (natijasi kutilmaydi).
-      if (telegramEnabled()) void telegramBot.checkBotIdentity().catch(() => undefined);
+      if (telegramEnabled()) {
+        void telegramBot.checkBotIdentity().catch(() => undefined);
+        // Webhook va mini ilova tugmasi o'zi sozlanadi — BotFather'da qo'lda
+        // hech narsa qilish shart emas. Ichida 5 daqiqalik keshi bor.
+        if (miniAppEnabled()) void telegramBot.ensureBotSetup().catch(() => undefined);
+      }
       return {
         password: true,
         google: googleEnabled(),
         telegram: telegramEnabled(),
         telegramBotUsername: telegramBotUsername(),
+        telegramMiniApp: miniAppEnabled(),
         emailEnabled: emailEnabled(),
       } as ApiResult<M>;
 
@@ -447,6 +458,32 @@ async function handle<M extends ApiMethod>(
       return { status: 'ok', session } as ApiResult<M>;
     }
 
+    /**
+     * Telegram ichidagi mini ilovadan kirish.
+     *
+     * Bu yerda hech qanday tugma bosilmaydi va hech narsa so'ralmaydi:
+     * Telegram sahifaga imzolangan `initData` beradi, biz imzoni bot tokeni
+     * bilan tekshiramiz va o'sha Telegram ID ga tegishli hisobga kiritamiz.
+     * Hisob bo'lmasa — o'sha zahoti ochiladi (Telegram ID kalit bo'lib
+     * qoladi, ya'ni odam har safar bir xil hisobga tushadi).
+     */
+    case 'auth.telegramWebApp': {
+      if (!miniAppEnabled()) throw new AppError('VALIDATION', 'Telegram ichidagi ilova sozlanmagan');
+      const input = params as ApiParams<'auth.telegramWebApp'>;
+      const { profile, startParam } = verifyInitData(input.initData);
+
+      // Taklif tokeni ikki yo'l bilan kelishi mumkin: sahifa manzilidan yoki
+      // `t.me/bot/app?startapp=…` havolasidan (`start_param`).
+      const explicit = typeof input.inviteToken === 'string' && input.inviteToken !== '' ? input.inviteToken : null;
+
+      void purgeExpiredSessions().catch(() => undefined);
+      return (await completeExternalSignIn(profile, {
+        inviteToken: explicit ?? startParam,
+        userAgent,
+        miniApp: true,
+      })) as ApiResult<M>;
+    }
+
     case 'auth.requestPasswordReset': {
       const input = params as ApiParams<'auth.requestPasswordReset'>;
       await accounts.requestPasswordReset(input.email);
@@ -499,6 +536,35 @@ async function handle<M extends ApiMethod>(
       const input = params as ApiParams<'auth.unlinkProvider'>;
       await accounts.unlinkProvider(context.user, requireEnum(input.provider, AUTH_PROVIDERS, 'provider'));
       return { ok: true } as ApiResult<M>;
+    }
+
+    /**
+     * Telegramni MAVJUD hisobga ulash.
+     *
+     * Oqim `auth.telegramStart` bilan bir xil (havola + botdagi tasdiq), lekin
+     * yakunda yangi sessiya ochilmaydi: Telegram ID shu hisobga qo'shiladi.
+     * Shundan keyin odam Telegram ichidagi ilovaga kirsa — o'z hisobiga
+     * tushadi, yangisi yaratilmaydi.
+     */
+    case 'auth.telegramLink': {
+      if (!telegramEnabled()) throw new AppError('VALIDATION', 'Telegram orqali kirish sozlanmagan');
+      const input = params as ApiParams<'auth.telegramLink'>;
+      const claim = await telegramBot.claimLogin(input.linkCode, input.pollKey);
+      if (claim.status !== 'ok') return { status: claim.status } as ApiResult<M>;
+
+      await accounts.linkProvider(context.user, claim.profile);
+      // Jurnal tashkilotga bog'liq — hali hech qayerga a'zo bo'lmagan hisob
+      // ham Telegramni ulashi mumkin, o'shanda yozuv qoldirilmaydi.
+      if (context.organization) {
+        await audit.record(
+          actorOf(context.user, context.organization.id),
+          'auth.linkTelegram',
+          'user',
+          context.user.id,
+          null,
+        );
+      }
+      return { status: 'ok' } as ApiResult<M>;
     }
 
     case 'org.create': {

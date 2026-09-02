@@ -60,7 +60,7 @@ Uch xil kirish usuli bitta hisobga bog'lanadi (`identities` jadvali).
 
 ### Telegram
 
-Ikkita yo'l bor va ikkalasi ham bir xil hisobga olib keladi.
+Uchta yo'l bor va uchalasi ham bir xil hisobga olib keladi.
 
 **Login Widget (asosiy).**
 
@@ -86,9 +86,25 @@ Ikkita yo'l bor va ikkalasi ham bir xil hisobga olib keladi.
   bot tokenidan keltirib chiqariladi va `timingSafeEqual` bilan
   solishtiriladi, ya'ni tokensiz soxta yangilanish yuborib bo'lmaydi.
 
+**Mini ilova (Telegram ichida).**
+
+- Telegram bergan `initData` imzosi tekshiriladi: kalit —
+  `HMAC_SHA256("WebAppData", bot_token)`, tekshiruv qatoriga `hash` va
+  `signature` kirmaydi; natija `timingSafeEqual` bilan solishtiriladi.
+  Widget qoidasidan (`SHA256(bot_token)`) ataylab farq qiladi va ikkalasi
+  bir-birining o'rnini bosa olmasligi test bilan qamrab olingan
+  (`tests/telegram-webapp.test.ts`).
+- 24 soatdan eski `initData` qabul qilinmaydi; foydalanuvchisi yo'q
+  (kanal nomidan ochilgan) holatda kirish berilmaydi.
+- Klient yuborgan Telegram ID ga imzo tasdiqlangunicha hech qanday ishonch
+  bildirilmaydi — hisob aynan tekshirilgan ID ga bog'lanadi.
+
 Telegram email bermaydi, shuning uchun bunday hisob email bilan **avtomatik
-bog'lanmaydi** — foydalanuvchi keyin o'zi email/parol qo'shadi. Ikkala yo'l
-ham `tests/telegram.test.ts` da qamrab olingan.
+bog'lanmaydi** — foydalanuvchi keyin o'zi email/parol qo'shadi, yoki mavjud
+hisobiga Telegramni **Sozlamalar → Kirish usullari** dan ulaydi (bunda
+Telegram ID boshqa hisobga bog'langan bo'lsa amal rad etiladi). Yo'llar
+`tests/telegram.test.ts` va `tests/telegram-webapp.test.ts` da qamrab
+olingan.
 
 ### Bir martalik havolalar
 
@@ -106,7 +122,10 @@ ham `tests/telegram.test.ts` da qamrab olingan.
 
 - Token **`httpOnly` cookie**'da: brauzerdagi JavaScript uni o'qiy olmaydi,
   ya'ni XSS orqali o'g'irlab bo'lmaydi.
-- Cookie `secure` (ishlab chiqarishda), `sameSite=lax`, `path=/`.
+- Cookie `secure` (ishlab chiqarishda), `sameSite=lax`, `path=/`. Telegram
+  mini ilovasida ochilgan sessiya bundan mustasno: Telegram Web sahifani
+  `iframe` da ko'rsatgani uchun u `sameSite=none; secure; partitioned`
+  bilan qo'yiladi (web'dagi sessiyalarga tegmaydi).
 - Bazada tokenning o'zi emas, **SHA-256 xeshi** saqlanadi: baza nusxasi sizib
   chiqsa ham tayyor token qo'lga tushmaydi.
 - Sessiyada **ochiq tashkilot** ham saqlanadi (`active_organization_id`), ya'ni
@@ -163,7 +182,7 @@ matn bo'lib chiqadi, DOM'da hech qanday element yaratilmaydi.
 | Sarlavha | Qiymat |
 |---|---|
 | `Content-Security-Policy` | `default-src 'self'`, `frame-ancestors 'none'`, `object-src 'none'` … |
-| `X-Frame-Options` | `DENY` — clickjacking taqiqlanadi |
+| `X-Frame-Options` | `DENY` — clickjacking taqiqlanadi (mini ilovada yuborilmaydi, pastga qarang) |
 | `X-Content-Type-Options` | `nosniff` |
 | `Referrer-Policy` | `strict-origin-when-cross-origin` |
 | `Permissions-Policy` | kamera/mikrofon/geolokatsiya o'chirilgan |
@@ -175,6 +194,12 @@ dan yuklaydi va `oauth.telegram.org` dagi iframe'ni chizadi. Shuning uchun
 `script-src`, `img-src` va `frame-src` faqat **Telegram yoqilgan bo'lsa**
 kengaytiriladi — [`next.config.ts`](../next.config.ts). Avatarlar uchun
 `api.telegram.org` doim ochiq.
+
+**Mini ilova yoqilganda** (`TELEGRAM_MINI_APP` ≠ `0`) sahifani joylashtirish
+faqat `web.telegram.org`, `webk.telegram.org` va `webz.telegram.org` ga
+ruxsat etiladi — Telegram Web mini ilovani `iframe` da ochadi. Boshqa hech
+qaysi saytga emas. `X-Frame-Options` ro'yxatni tushunmagani uchun o'shanda
+umuman yuborilmaydi va uning vazifasini aniqroq `frame-ancestors` bajaradi.
 
 Sarlavhalar build paytida hisoblanadi, shuning uchun bu o'zgaruvchilarni
 qo'shgandan keyin **qayta deploy qilish shart**.

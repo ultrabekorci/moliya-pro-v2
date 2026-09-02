@@ -27,6 +27,7 @@ import { telegramLogins } from '@/db/schema';
 import { AppError } from '@/shared/api';
 import type { ExternalProfile } from './oauth';
 import { telegramBotUsername } from './oauth';
+import { miniAppEnabled, miniAppUrl } from './telegram-webapp';
 import { appUrl } from './mailer';
 
 /** Havola necha vaqt yashaydi. */
@@ -125,6 +126,43 @@ export async function ensureWebhook(): Promise<void> {
   checkedAt = Date.now();
 }
 
+// ---------------------------------------------------------------------------
+// Mini ilova tugmasi
+// ---------------------------------------------------------------------------
+
+let menuUrl: string | null = null;
+let menuCheckedAt = 0;
+
+/**
+ * Botning pastki chap burchagidagi menyu tugmasini ilovaga bog'laydi.
+ *
+ * Shundan keyin odam botni ochsa, klaviatura yonida «Ilovani ochish» turadi —
+ * BotFather'da qo'lda hech narsa sozlash shart emas. Manzil o'zgarsa (yangi
+ * domen) tugma o'zi yangilanadi.
+ */
+export async function ensureMenuButton(): Promise<void> {
+  if (!miniAppEnabled()) return;
+
+  const url = await miniAppUrl();
+  if (menuUrl === url && Date.now() - menuCheckedAt < 5 * 60_000) return;
+
+  const set = await callBot('setChatMenuButton', {
+    menu_button: { type: 'web_app', text: 'Ilovani ochish', web_app: { url } },
+  });
+  if (!set.ok) {
+    console.error('Telegram setChatMenuButton:', set.description);
+    return;
+  }
+  menuUrl = url;
+  menuCheckedAt = Date.now();
+}
+
+/** Bot bilan bog'liq hamma sozlama: webhook + mini ilova tugmasi. */
+export async function ensureBotSetup(): Promise<void> {
+  await ensureWebhook();
+  await ensureMenuButton();
+}
+
 /**
  * Token va bot nomi bitta botga tegishlimi.
  *
@@ -174,7 +212,7 @@ export async function startLogin(inviteToken: string | null): Promise<StartedLog
   const username = telegramBotUsername();
   if (!username) throw new AppError('VALIDATION', 'Telegram orqali kirish sozlanmagan');
 
-  await ensureWebhook();
+  await ensureBotSetup();
   await db.delete(telegramLogins).where(lt(telegramLogins.expiresAt, new Date()));
 
   // `/start` yuki faqat A-Z a-z 0-9 _ - belgilarini ko'taradi — base64url aynan shunday.
@@ -305,9 +343,21 @@ async function onMessage(message: NonNullable<TelegramUpdate['message']>): Promi
 
   const payload = startPayload(message.text);
   if (payload === null) {
+    // Mini ilova yoqilgan bo'lsa — ilovani shu yerdan ochish taklif qilinadi:
+    // Telegram ichida kirish uchun hech qanday parol yoki Google kerak emas,
+    // bot odamni Telegram ID orqali taniydi.
     await callBot('sendMessage', {
       chat_id: chatId,
-      text: 'Bu Moliya-Pro boti. Kirish uchun saytdagi «Telegram bilan kirish» tugmasini bosing.',
+      text: miniAppEnabled()
+        ? 'Bu Moliya-Pro boti. Ilovani shu yerda oching — kirish avtomatik, hisobingiz Telegram hisobingizga bog‘lanadi.'
+        : 'Bu Moliya-Pro boti. Kirish uchun saytdagi «Telegram bilan kirish» tugmasini bosing.',
+      ...(miniAppEnabled()
+        ? {
+            reply_markup: {
+              inline_keyboard: [[{ text: '📊 Ilovani ochish', web_app: { url: await miniAppUrl() } }]],
+            },
+          }
+        : {}),
     });
     return;
   }
@@ -320,9 +370,21 @@ async function onMessage(message: NonNullable<TelegramUpdate['message']>): Promi
   const row = rows[0];
 
   if (!row || row.expiresAt.getTime() < Date.now()) {
+    // Yuk kirish kodi bo'lmasligi ham mumkin — masalan taklif havolasi
+    // (`t.me/bot?start=<taklif>`). Uni ilovaga o'tkazib yuboramiz: yaroqli
+    // bo'lsa odam to'g'ri tashkilotga qo'shiladi, bo'lmasa e'tiborsiz qoladi.
     await callBot('sendMessage', {
       chat_id: chatId,
-      text: 'Havolaning muddati o‘tibdi. Saytda «Telegram bilan kirish» ni qaytadan bosing.',
+      text: miniAppEnabled()
+        ? 'Kirish havolasi eskirgan. Ilovani shu yerdan oching — Telegram hisobingiz orqali o‘zi kiradi.'
+        : 'Havolaning muddati o‘tibdi. Saytda «Telegram bilan kirish» ni qaytadan bosing.',
+      ...(miniAppEnabled()
+        ? {
+            reply_markup: {
+              inline_keyboard: [[{ text: '📊 Ilovani ochish', web_app: { url: await miniAppUrl(payload) } }]],
+            },
+          }
+        : {}),
     });
     return;
   }

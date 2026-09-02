@@ -14,6 +14,13 @@ export async function authPageData(): Promise<{ status: AppStatus; options: Auth
       : { signUpEnabled: true, appName: 'Moliya-Pro' },
     options: optionsResponse.ok
       ? (optionsResponse.data as AuthOptions)
-      : { password: true, google: false, telegram: false, telegramBotUsername: null, emailEnabled: false },
+      : {
+          password: true,
+          google: false,
+          telegram: false,
+          telegramBotUsername: null,
+          telegramMiniApp: false,
+          emailEnabled: false,
+        },
   };
 }

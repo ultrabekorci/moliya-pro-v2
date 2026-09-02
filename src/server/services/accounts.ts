@@ -282,6 +282,49 @@ export async function findOrCreateFromProfile(profile: ExternalProfile): Promise
   return user;
 }
 
+/**
+ * Mavjud hisobga tashqi usulni QO'SHADI (kirish emas, ulash).
+ *
+ * Bu Telegram uchun asosiy yo'l: saytda Google bilan yurgan odam o'z
+ * hisobini Telegram ID siga bog'lab qo'yadi va shundan keyin bot ham, sayt
+ * ham bitta hisobni ochadi. Bog'lanmasa, Telegram ichida ochilgan ilova
+ * unga alohida hisob yasab yuborardi.
+ */
+export async function linkProvider(user: UserRow, profile: ExternalProfile): Promise<void> {
+  const existing = await db
+    .select()
+    .from(identities)
+    .where(and(eq(identities.provider, profile.provider), eq(identities.providerAccountId, profile.providerAccountId)))
+    .limit(1);
+
+  const found = existing[0];
+  if (found) {
+    if (found.userId === user.id) return; // Allaqachon ulangan — hech narsa qilmaymiz.
+    throw new AppError('CONFLICT', 'Bu Telegram hisobi boshqa foydalanuvchiga bog‘langan');
+  }
+
+  const mine = await db
+    .select()
+    .from(identities)
+    .where(and(eq(identities.userId, user.id), eq(identities.provider, profile.provider)))
+    .limit(1);
+  if (mine[0]) {
+    throw new AppError('CONFLICT', 'Bu usul allaqachon ulangan. Avval eskisini uzing.');
+  }
+
+  await db.insert(identities).values({
+    userId: user.id,
+    provider: profile.provider,
+    providerAccountId: profile.providerAccountId,
+    email: profile.email,
+  });
+
+  // Avatar bo'sh bo'lsa — Telegramnikini olib qo'yamiz.
+  if (profile.avatarUrl && !user.avatarUrl) {
+    await db.update(users).set({ avatarUrl: profile.avatarUrl }).where(eq(users.id, user.id));
+  }
+}
+
 /** Kirish usulini uzish. Oxirgi usulni uzib bo'lmaydi. */
 export async function unlinkProvider(user: UserRow, provider: AuthProvider): Promise<void> {
   if (provider === 'password') {

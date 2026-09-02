@@ -3207,3 +3207,77 @@ textarea.input {
   color: var(--text-primary);
   white-space: pre-wrap;
 }
+
+/* --- Telegram mini ilovasi ------------------------------------------------ */
+
+/* Telegram ichida sahifa mijoz oynasining ichida turadi: pastda telefonning
+   «uy» chizig'i, tepada esa Telegramning o'z sarlavhasi. O'lchamlarni
+   `TelegramMiniApp` beradi, bu yerda ular faqat ishlatiladi. */
+html[data-tg-app] {
+  --tg-inset-top: 0px;
+  --tg-inset-bottom: 0px;
+}
+
+html[data-tg-app] .app-shell,
+html[data-tg-app] .auth {
+  /* Telegramda `100vh` mijoz oynasidan baland chiqadi — sahifa keraksiz
+     joyda siltanadi. */
+  min-height: 100dvh;
+}
+
+html[data-tg-app] .content {
+  padding-bottom: calc(16px + var(--tg-inset-bottom));
+}
+
+html[data-tg-app] .auth {
+  padding: calc(16px + var(--tg-inset-top)) 12px calc(16px + var(--tg-inset-bottom));
+}
+
+html[data-tg-app] .auth__card {
+  /* Tor oynada karta soyasi va hoshiyasi ortiqcha — u yerda butun ekran
+     kartaning o'zi. */
+  border: 0;
+  box-shadow: none;
+  background: transparent;
+  padding: 8px 4px;
+}
+
+/* Kirish o'z-o'zidan ketayotgan payt: ekranda faqat holat va, kerak bo'lsa,
+   xato bilan ikkita tugma. */
+.tg-gate {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 28px 4px;
+  text-align: center;
+}
+
+.tg-gate .loading {
+  justify-content: center;
+}
+
+.tg-gate__swap {
+  border: 0;
+  background: none;
+  padding: 0;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 13px;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.tg-gate__swap:hover {
+  color: var(--text-primary);
+}
+
+/* Telegramni hisobga ulash taklifi — «Kirish usullari» kartasining tagida. */
+.tg-link {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}

@@ -3,6 +3,7 @@ import { readSession } from '@/server/session';
 import { dispatch } from '@/server/rpc';
 import { authPageData } from '@/lib/auth-page';
 import { AuthForm } from '@/components/auth-form';
+import { TelegramMiniAppGate } from '@/components/telegram-mini-app';
 import { ROLE_LABELS } from '@/shared/permissions';
 import type { InvitePreview } from '@/shared/api';
 import { AcceptInvite } from './accept-invite';
@@ -76,14 +77,18 @@ export default async function InvitePage({
           Sizni «{preview.organizationName}» tashkilotiga {ROLE_LABELS[preview.role].toLowerCase()} sifatida
           taklif qilishdi.
         </p>
-        <AuthForm
-          mode={preview.accountExists ? 'signin' : 'signup'}
-          appName={status.appName}
-          options={options}
-          signUpEnabled={status.signUpEnabled}
-          inviteToken={token}
-          inviteEmail={preview.email}
-        />
+        {/* Telegram ichida taklif ham avtomatik qabul qilinadi: kirish
+            paytida token bilan birga yuboriladi. */}
+        <TelegramMiniAppGate enabled={options.telegramMiniApp} inviteToken={token}>
+          <AuthForm
+            mode={preview.accountExists ? 'signin' : 'signup'}
+            appName={status.appName}
+            options={options}
+            signUpEnabled={status.signUpEnabled}
+            inviteToken={token}
+            inviteEmail={preview.email}
+          />
+        </TelegramMiniAppGate>
       </div>
     </div>
   );
