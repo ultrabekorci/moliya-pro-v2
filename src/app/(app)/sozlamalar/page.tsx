@@ -28,6 +28,7 @@ import {
   Spinner,
   useFormSubmit,
 } from '@/components/ui';
+import { TelegramLinkCard } from '@/components/telegram-link';
 import { ACTION_LABELS, isOwner, RESOURCE_LABELS, ROLE_DEFAULTS, ROLE_LABELS } from '@/shared/permissions';
 import { ACTIONS, EMPLOYEE_KINDS, EXPENSE_ALLOCATIONS, RESOURCES, ROLES } from '@/shared/types';
 import type {
@@ -1690,6 +1691,17 @@ function ProvidersCard() {
             Bu yagona kirish usulingiz. Uni uzish uchun avval boshqa usul qo‘shing.
           </p>
         ) : null}
+        {/* Telegram ulanmagan bo'lsa — bot ichidagi ilova alohida hisob
+            ochib yuborardi. Shuning uchun ulash aynan shu yerda taklif
+            qilinadi. */}
+        {providers.includes('telegram') ? null : (
+          <TelegramLinkCard
+            onLinked={async () => {
+              toast('Telegram ulandi', 'success');
+              await app.refreshSession();
+            }}
+          />
+        )}
       </Card>
     </>
   );

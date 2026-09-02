@@ -13,6 +13,12 @@ tashkilotini ochadi, xodimlarini taklif qiladi va o'z ma'lumoti bilan ishlaydi.
 Bitta odam bir nechta tashkilotga a'zo bo'lishi mumkin — huquqlari har birida
 alohida. Kirish uchun **email+parol**, **Google** yoki **Telegram**.
 
+Xuddi shu ilova **Telegram bot ichida — mini ilova** sifatida ham ochiladi.
+U yerda kirish **Telegram ID orqali**: hech qanday parol ham, Google ham
+so'ralmaydi, chunki mini ilovaning ichki brauzerida Google oynasi ko'pincha
+umuman ochilmaydi. Web versiyasi o'zgarishsiz qoladi —
+[`docs/TELEGRAM.md`](docs/TELEGRAM.md).
+
 ---
 
 ## Ekranlar
@@ -57,7 +63,7 @@ src/
 ├── app/         Next.js App Router
 │   ├── api/rpc/        POST /api/rpc — yagona endpoint
 │   ├── api/auth/       Google qaytish manzili
-│   ├── api/telegram/   bot webhook’i (kirish tasdig’i)
+│   ├── api/telegram/   bot webhook’i (kirish tasdig’i, mini ilova tugmasi)
 │   ├── login/          Kirish
 │   ├── royxatdan-otish/ Ro'yxatdan o'tish
 │   ├── taklif/         Taklif havolasi
@@ -124,7 +130,8 @@ Batafsil: [`docs/DEPLOY.md`](docs/DEPLOY.md). Qisqacha:
    - `APP_URL` — saytning manzili (email va OAuth havolalari uchun)
    - ixtiyoriy: `RESEND_API_KEY` + `EMAIL_FROM`, `GOOGLE_CLIENT_ID` +
      `GOOGLE_CLIENT_SECRET`, `TELEGRAM_BOT_TOKEN` +
-     `NEXT_PUBLIC_TELEGRAM_BOT_USERNAME`
+     `NEXT_PUBLIC_TELEGRAM_BOT_USERNAME` (shu ikkitasi berilsa Telegram
+     ichidagi mini ilova ham o'zi yoqiladi)
 4. Deploy qiling — migratsiyalar build paytida **avtomatik** qo'llanadi.
 5. Saytni oching va ro'yxatdan o'ting — birinchi tashkilot o'zi ochiladi.
 
@@ -148,8 +155,9 @@ Bepul tarif kichik jamoa uchun yetarli; o'z domeningizni ulash ham bepul.
   yuboriladigan taklif havolasi orqali qo'shiladi.
 - **Umumiy** — tashkilot nomi, hisobot valyutasi, sessiya muddati, maksimal
   summa, kurs manbasi.
-- **Hisobim** — kirish usullari (parol / Google / Telegram), parolni
-  o'zgartirish, email tasdiqlash, tashkilotni tark etish.
+- **Hisobim** — kirish usullari (parol / Google / Telegram), Telegramni
+  hisobga ulash (bot ichidagi ilova o'shanda alohida hisob ochmaydi),
+  parolni o'zgartirish, email tasdiqlash, tashkilotni tark etish.
 
 Har bir tashkilotning sozlamalari **alohida**: bir tashkilotda hisobot
 valyutasi UZS, boshqasida USD bo'lishi mumkin.
@@ -195,6 +203,7 @@ npm run import:v1    # eski versiyadan ma'lumot ko'chirish
 
 ## Hujjatlar
 
+- [`docs/TELEGRAM.md`](docs/TELEGRAM.md) — Telegram ichidagi mini ilova
 - [`docs/SCHEMA.md`](docs/SCHEMA.md) — ma'lumotlar bazasi strukturasi
 - [`docs/SECURITY.md`](docs/SECURITY.md) — xavfsizlik yechimlari
 - [`docs/DEPLOY.md`](docs/DEPLOY.md) — Vercel'ga deploy

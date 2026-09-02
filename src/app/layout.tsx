@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import { ToastProvider } from '@/components/providers';
+import { TelegramMiniApp } from '@/components/telegram-mini-app';
 import './globals.css';
 
 export const metadata: Metadata = {
@@ -33,6 +34,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
       </head>
       <body>
+        {/* Telegramdan tashqarida hech narsa qilmaydi — bitta so'rov ham
+            ketmaydi. Telegram ichida esa qobiqni moslaydi. */}
+        <TelegramMiniApp />
         <ToastProvider>{children}</ToastProvider>
       </body>
     </html>

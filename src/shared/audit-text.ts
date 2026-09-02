@@ -124,6 +124,8 @@ export function describeAudit(entry: AuditEntry, options: AuditTextOptions = {})
     }
     case 'debt.deletePayment':
       return 'Qarz to‘lovi o‘chirildi';
+    case 'auth.linkTelegram':
+      return 'Hisobga Telegram ulandi';
     default:
       // Tanilmagan amal — texnik nomi bilan qoladi.
       return entry.action;

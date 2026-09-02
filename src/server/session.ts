@@ -22,8 +22,36 @@ import { getConfig, DEFAULT_CONFIG } from './services/config';
 
 export const SESSION_COOKIE = 'moliya_session';
 
+/**
+ * Sessiya Telegram mini ilovasi ichida ochilganini eslab qoladigan belgi.
+ *
+ * Telegram Web (`web.telegram.org`) mini ilovani `iframe` da ochadi, ya'ni
+ * bizning sahifamiz u yerda «uchinchi tomon» hisoblanadi va `SameSite=Lax`
+ * cookie umuman yuborilmaydi. Bunday sessiya uchun `SameSite=None; Secure`
+ * kerak. Belgi alohida cookie'da turadi, chunki sessiya keyin ham
+ * yangilanadi (`rotateSession`, tashkilot almashtirish) — o'shanda ham
+ * qaysi rejimda ekanini bilish kerak.
+ */
+export const MINI_APP_COOKIE = 'moliya_tg';
+
+const production = process.env.NODE_ENV === 'production';
+
 function hashToken(token: string): string {
   return createHash('sha256').update(token).digest('base64url');
+}
+
+/**
+ * Cookie'ning «qayerdan yuborilsin» qismi.
+ *
+ * `SameSite=None` faqat `Secure` bilan qabul qilinadi, shuning uchun
+ * `http://localhost` da (ishlab chiqish) odatiy `Lax` ga qaytamiz — u yerda
+ * mini ilova baribir to'g'ridan-to'g'ri ochiladi. `Partitioned` — brauzerlar
+ * uchinchi tomon cookie'larini yopayotgani uchun: sessiya Telegram sahifasi
+ * doirasida saqlanadi.
+ */
+function scopeOptions(crossSite: boolean): { sameSite: 'lax' | 'none'; secure: boolean; partitioned?: boolean } {
+  if (crossSite && production) return { sameSite: 'none', secure: true, partitioned: true };
+  return { sameSite: 'lax', secure: production };
 }
 
 /**
@@ -43,6 +71,7 @@ export async function createSession(
   userId: string,
   organizationId: string | null,
   userAgent?: string,
+  options: { miniApp?: boolean } = {},
 ): Promise<{ expiresAt: Date }> {
   const ttl = await sessionTtlMinutes(organizationId);
   const token = randomBytes(32).toString('base64url');
@@ -57,12 +86,23 @@ export async function createSession(
   });
 
   const store = await cookies();
+  // Belgini bir marta mini ilova qo'yadi, keyingi sessiyalar (yangilash,
+  // tashkilot almashtirish) uni shu yerdan o'qib turadi.
+  const miniApp = options.miniApp ?? store.get(MINI_APP_COOKIE)?.value === '1';
+  if (options.miniApp) {
+    store.set(MINI_APP_COOKIE, '1', {
+      httpOnly: true,
+      path: '/',
+      expires: new Date(Date.now() + 365 * 24 * 60 * 60_000),
+      ...scopeOptions(true),
+    });
+  }
+
   store.set(SESSION_COOKIE, token, {
     httpOnly: true,
-    secure: process.env.NODE_ENV === 'production',
-    sameSite: 'lax',
     path: '/',
     expires: expiresAt,
+    ...scopeOptions(miniApp),
   });
 
   return { expiresAt };
@@ -187,6 +227,8 @@ export async function destroySession(): Promise<void> {
     await db.delete(sessions).where(eq(sessions.tokenHash, hashToken(token)));
   }
   store.delete(SESSION_COOKIE);
+  // Mini ilova belgisi ham ketadi: keyingi kirish uni qaytadan qo'yadi.
+  store.delete(MINI_APP_COOKIE);
 }
 
 /** Parol o'zgarganda yoki foydalanuvchi bloklanganda barcha qurilmalardan chiqarish. */

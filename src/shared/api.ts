@@ -69,6 +69,8 @@ export interface AuthOptions {
   telegram: boolean;
   /** Telegram Login Widget uchun bot nomi. Widget faqat sof nomni tushunadi. */
   telegramBotUsername: string | null;
+  /** Telegram ichidagi mini ilova yoqilganmi (`initData` bilan kirish). */
+  telegramMiniApp: boolean;
   /** Email yuborish sozlanganmi — parolni tiklash mavjudmi. */
   emailEnabled: boolean;
 }
@@ -94,6 +96,26 @@ export type TelegramLoginStatus =
   | { status: 'pending' }
   | { status: 'expired' }
   | { status: 'ok'; session: SessionInfo };
+
+/**
+ * Telegramni MAVJUD hisobga ulash holati.
+ *
+ * Kirishdan farqi: yangi sessiya ochilmaydi, shunchaki hisobga yana bitta
+ * kirish usuli qo'shiladi.
+ */
+export type TelegramLinkStatus = { status: 'pending' } | { status: 'expired' } | { status: 'ok' };
+
+/**
+ * Telegram mini ilovasidan kirish.
+ *
+ * `initData` — Telegram bergan imzolangan satr (`window.Telegram.WebApp`).
+ * Undagi Telegram ID imzo tekshirilgandan keyingina hisobga olinadi.
+ */
+export interface TelegramWebAppInput {
+  initData: string;
+  /** Taklif havolasi orqali kelgan bo'lsa. `initData` dagi `start_param` ham bo'ladi. */
+  inviteToken?: string | null;
+}
 
 export interface SignUpInput {
   email: string;
@@ -495,6 +517,8 @@ export interface ApiContract {
   'auth.unlinkProvider': { params: { provider: AuthProvider }; result: { ok: true } };
   'auth.telegramStart': { params: { inviteToken?: string | null }; result: TelegramLoginStart };
   'auth.telegramCheck': { params: { linkCode: string; pollKey: string }; result: TelegramLoginStatus };
+  'auth.telegramWebApp': { params: TelegramWebAppInput; result: SessionInfo };
+  'auth.telegramLink': { params: { linkCode: string; pollKey: string }; result: TelegramLinkStatus };
 
   'org.create': { params: CreateOrganizationInput; result: { id: string } };
   'org.switch': { params: { organizationId: string }; result: SessionInfo };
