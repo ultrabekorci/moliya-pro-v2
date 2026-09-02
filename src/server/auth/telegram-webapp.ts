@@ -19,10 +19,10 @@
  * `SHA256(bot_token)` edi (`verifyTelegramPayload`).
  */
 
-import { createHmac, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { AppError } from '@/shared/api';
 import type { ExternalProfile } from './oauth';
-import { telegramEnabled } from './oauth';
+import { telegramBotToken, telegramEnabled } from './oauth';
 import { appUrl } from './mailer';
 
 /**
@@ -77,7 +77,7 @@ export interface InitDataResult {
  * faqat imzo tasdiqlangandan keyin hisobga olinadi.
  */
 export function verifyInitData(raw: unknown): InitDataResult {
-  const botToken = process.env.TELEGRAM_BOT_TOKEN;
+  const botToken = telegramBotToken();
   if (!botToken) throw new AppError('VALIDATION', 'Telegram orqali kirish sozlanmagan', 'sozlama');
 
   if (typeof raw !== 'string' || raw.trim() === '') {
@@ -103,6 +103,15 @@ export function verifyInitData(raw: unknown): InitDataResult {
   const b = Buffer.from(hash, 'hex');
   if (a.length !== b.length || !timingSafeEqual(a, b)) {
     // Deyarli har doim sozlama xatosi: `TELEGRAM_BOT_TOKEN` boshqa botniki.
+    // Ekranda buni ko'rsatib bo'lmaydi, shuning uchun jurnalga sabab qidirish
+    // uchun kerak bo'ladigan hamma narsa yoziladi — tokenning O'ZIDAN va
+    // foydalanuvchi ma'lumotidan boshqa.
+    console.error(
+      'Telegram initData imzosi mos kelmadi. Maydonlar: ' +
+        [...params.keys()].sort().join(', ') +
+        `; TELEGRAM_BOT_TOKEN barmoq izi: ${createHash('sha256').update(botToken).digest('hex').slice(0, 8)}` +
+        ` (uzunligi ${botToken.length}). Sabab odatda: token boshqa botniki.`,
+    );
     throw new AppError('UNAUTHENTICATED', 'Telegram imzosi tasdiqlanmadi', 'imzo');
   }
 

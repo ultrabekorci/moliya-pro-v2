@@ -171,8 +171,9 @@ ya'ni o'zgaruvchini qo'shibgina qo'yish yetmaydi.
 Yuqoridagi ikkita o'zgaruvchi berilgan zahoti **mini ilova ham yoqiladi**:
 xuddi shu sayt bot oynasining ichida ochiladi va u yerda kirish Telegram ID
 orqali bo'ladi. Webhook ham, botning «Ilovani ochish» tugmasi ham o'zi
-sozlanadi — BotFather'da qo'shimcha ish yo'q. O'chirish uchun
-`TELEGRAM_MINI_APP=0`. Batafsil: [`TELEGRAM.md`](TELEGRAM.md).
+sozlanadi — BotFather'da qo'shimcha ish yo'q. Qo'shimcha o'zgaruvchi
+qo'shish shart emas; **o'chirish** kerak bo'lsagina `TELEGRAM_MINI_APP` ni
+`0` qiymati bilan qo'shasiz. Batafsil: [`TELEGRAM.md`](TELEGRAM.md).
 
 #### Web'da ikkita yo'l bor
 
