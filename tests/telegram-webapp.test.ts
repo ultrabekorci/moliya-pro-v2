@@ -59,6 +59,39 @@ describe('verifyInitData', () => {
     expect(verifyInitData(initData).startParam).toBe('taklif-tokeni');
   });
 
+  /**
+   * Telegram mijozlarining turli versiyalari tekshiruv qatorini bir xil
+   * yig'maydi: `signature` unda bo'lishi ham, bo'lmasligi ham mumkin, qiymat
+   * esa ochilgan yoki kelgan holicha olinishi mumkin. Ularning har biri —
+   * o'sha bot tokeni bilan qo'yilgan imzo, shuning uchun qabul qilinadi.
+   */
+  it('`signature` ham qatorga kirgan holda imzolanganini qabul qiladi', () => {
+    const fields: Record<string, string> = { ...freshFields(), signature: 'uchinchi-tomon-imzosi' };
+    const checkString = Object.keys(fields)
+      .sort()
+      .map((key) => `${key}=${fields[key]}`)
+      .join('\n');
+
+    const secret = createHmac('sha256', 'WebAppData').update(BOT_TOKEN).digest();
+    const params = new URLSearchParams(fields);
+    params.set('hash', createHmac('sha256', secret).update(checkString).digest('hex'));
+
+    expect(verifyInitData(params.toString()).profile.providerAccountId).toBe('987654321');
+  });
+
+  it('qiymatlar kelgan (ochilmagan) holicha imzolanganini ham qabul qiladi', () => {
+    const user = JSON.stringify({ id: 987654321, first_name: 'Ali' });
+    const authDate = String(Math.floor(Date.now() / 1000));
+    const encoded = encodeURIComponent(user);
+
+    const checkString = `auth_date=${authDate}\nuser=${encoded}`;
+    const secret = createHmac('sha256', 'WebAppData').update(BOT_TOKEN).digest();
+    const hash = createHmac('sha256', secret).update(checkString).digest('hex');
+
+    const initData = `auth_date=${authDate}&user=${encoded}&hash=${hash}`;
+    expect(verifyInitData(initData).profile.providerAccountId).toBe('987654321');
+  });
+
   it('imzo tekshiruvida `signature` maydoni hisobga olinmaydi', () => {
     // Telegram uchinchi tomon uchun qo'shadigan imzo — u `hash` ga kirmaydi,
     // ya'ni bor-yo'qligi tekshiruvni buzmasligi kerak.

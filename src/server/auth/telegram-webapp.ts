@@ -69,6 +69,59 @@ export interface InitDataResult {
   startParam: string | null;
 }
 
+/** Tokenning `:` gacha bo'lgan qismi — botning Telegramdagi id si (maxfiy emas). */
+function botId(token: string): string {
+  return token.split(':')[0] ?? '?';
+}
+
+const PRIMARY_VARIANT = 'signature chiqarilgan, qiymatlar ochilgan';
+
+/**
+ * Tekshiruv qatorining bir necha ko'rinishi.
+ *
+ * Qoida bitta bo'lishi kerak edi, lekin amalda ikkita nozik joy bor:
+ *
+ *  1. `signature` (Bot API 8.0 da qo'shilgan, uchinchi tomon uchun mo'ljallangan
+ *     alohida imzo) qatorga kiradimi yoki yo'qmi — mijozlarning turli
+ *     versiyalari turlicha yuboradi;
+ *  2. qiymatlar foizli kodlash OCHILGAN holda olinadimi yoki qanday kelgan
+ *     bo'lsa shundayligicha — `+` belgisi shu ikkisini ajratib yuboradi
+ *     (`URLSearchParams` uni bo'sh joyga aylantiradi).
+ *
+ * Har bir ko'rinish — o'sha maydonlar ustidan, o'sha bot tokeni bilan
+ * hisoblangan MAC. Ya'ni ularning birortasini qabul qilish himoyani
+ * bo'shatmaydi: tokensiz hech qaysisini yasab bo'lmaydi. Qaysi biri mos
+ * kelgani jurnalga yoziladi.
+ */
+function checkStrings(raw: string, params: URLSearchParams): { name: string; checkString: string }[] {
+  const decoded: [string, string][] = [...params.entries()];
+
+  // Kelgan ko'rinish: `key=value` juftlari, qiymat ochilmagan holda.
+  const asSent: [string, string][] = raw.split('&').map((pair) => {
+    const at = pair.indexOf('=');
+    return at === -1 ? [pair, ''] : [pair.slice(0, at), pair.slice(at + 1)];
+  });
+
+  const build = (pairs: [string, string][], skipSignature: boolean): string =>
+    pairs
+      .filter(([key]) => key !== 'hash' && (skipSignature ? key !== 'signature' : true))
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+      .map(([key, value]) => `${key}=${value}`)
+      .join('\n');
+
+  const variants = [
+    { name: PRIMARY_VARIANT, checkString: build(decoded, true) },
+    { name: 'signature qo‘shilgan, qiymatlar ochilgan', checkString: build(decoded, false) },
+    { name: 'signature chiqarilgan, qiymatlar kelgan holicha', checkString: build(asSent, true) },
+    { name: 'signature qo‘shilgan, qiymatlar kelgan holicha', checkString: build(asSent, false) },
+  ];
+
+  // Ko'p hollarda hammasi bir xil chiqadi (`signature` yo'q, `%` belgisi yo'q).
+  return variants.filter(
+    (variant, index) => variants.findIndex((other) => other.checkString === variant.checkString) === index,
+  );
+}
+
 /**
  * `initData` imzosini tekshiradi va profilni qaytaradi.
  *
@@ -88,31 +141,37 @@ export function verifyInitData(raw: unknown): InitDataResult {
   const hash = params.get('hash');
   if (!hash) throw new AppError('UNAUTHENTICATED', 'Telegram javobi to‘liq emas', 'notoliq');
 
-  // `signature` — uchinchi tomon uchun mo'ljallangan alohida imzo; u
-  // rasmiy qoida bo'yicha tekshiruv qatoriga KIRMAYDI.
-  const checkString = [...params.entries()]
-    .filter(([key]) => key !== 'hash' && key !== 'signature')
-    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-    .map(([key, value]) => `${key}=${value}`)
-    .join('\n');
-
   const secret = createHmac('sha256', 'WebAppData').update(botToken).digest();
-  const expected = createHmac('sha256', secret).update(checkString).digest('hex');
+  const given = Buffer.from(hash, 'hex');
 
-  const a = Buffer.from(expected, 'hex');
-  const b = Buffer.from(hash, 'hex');
-  if (a.length !== b.length || !timingSafeEqual(a, b)) {
-    // Deyarli har doim sozlama xatosi: `TELEGRAM_BOT_TOKEN` boshqa botniki.
-    // Ekranda buni ko'rsatib bo'lmaydi, shuning uchun jurnalga sabab qidirish
-    // uchun kerak bo'ladigan hamma narsa yoziladi — tokenning O'ZIDAN va
+  const matched = checkStrings(raw, params).find(({ checkString }) => {
+    const expected = Buffer.from(createHmac('sha256', secret).update(checkString).digest('hex'), 'hex');
+    return expected.length === given.length && timingSafeEqual(expected, given);
+  });
+
+  if (!matched) {
+    // Bu yerga yetib kelgan bo'lsa sabab deyarli har doim sozlamada:
+    // `TELEGRAM_BOT_TOKEN` boshqa botniki. Jurnalga sabab qidirish uchun
+    // kerak bo'ladigan hamma narsa yoziladi — tokenning O'ZIDAN va
     // foydalanuvchi ma'lumotidan boshqa.
     console.error(
-      'Telegram initData imzosi mos kelmadi. Maydonlar: ' +
-        [...params.keys()].sort().join(', ') +
-        `; TELEGRAM_BOT_TOKEN barmoq izi: ${createHash('sha256').update(botToken).digest('hex').slice(0, 8)}` +
-        ` (uzunligi ${botToken.length}). Sabab odatda: token boshqa botniki.`,
+      `Telegram initData imzosi mos kelmadi. Maydonlar: ${[...params.keys()].sort().join(', ')}; ` +
+        `bot #${botId(botToken)}; token barmoq izi ` +
+        `${createHash('sha256').update(botToken).digest('hex').slice(0, 8)} (uzunligi ${botToken.length}); ` +
+        `kelgan hash ${hash.slice(0, 8)}…`,
     );
-    throw new AppError('UNAUTHENTICATED', 'Telegram imzosi tasdiqlanmadi', 'imzo');
+    // Xabarga texnik ma'lumot ham qo'shiladi: bu xato faqat sozlama noto'g'ri
+    // bo'lganda chiqadi va uni ekrandan o'qiy olmasa, sababini topish
+    // jurnalga kira olmaydigan odam uchun deyarli imkonsiz.
+    throw new AppError(
+      'UNAUTHENTICATED',
+      `Telegram imzosi tasdiqlanmadi (bot #${botId(botToken)}, maydonlar: ${[...params.keys()].sort().join(', ')})`,
+      'imzo',
+    );
+  }
+
+  if (matched.name !== PRIMARY_VARIANT) {
+    console.warn(`Telegram initData imzosi «${matched.name}» qoidasi bo‘yicha tasdiqlandi.`);
   }
 
   const authDate = Number(params.get('auth_date') ?? 0);
