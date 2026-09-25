@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import { ToastProvider } from '@/components/providers';
 import { TelegramMiniApp } from '@/components/telegram-mini-app';
 import './globals.css';
+import './telegram.css';
 
 export const metadata: Metadata = {
   title: 'Moliya-Pro',

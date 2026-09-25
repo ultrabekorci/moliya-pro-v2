@@ -3,6 +3,7 @@ import { readSession } from '@/server/session';
 import { dispatch } from '@/server/rpc';
 import { AppProvider } from '@/components/providers';
 import { AppSidebar } from '@/components/app-sidebar';
+import { TelegramBottomNav, TelegramMobileHeader } from '@/components/telegram-mobile-nav';
 import { effectivePermissions } from '@/shared/permissions';
 import { toPublicUser } from '@/server/services/accounts';
 import { listMemberships, toOrganization } from '@/server/services/organizations';
@@ -46,7 +47,11 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     >
       <div className="app-shell">
         <AppSidebar />
-        <main className="content">{children}</main>
+        <main className="content">
+          <TelegramMobileHeader />
+          {children}
+        </main>
+        <TelegramBottomNav />
       </div>
     </AppProvider>
   );

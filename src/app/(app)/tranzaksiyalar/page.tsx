@@ -254,47 +254,94 @@ export default function TransactionsPage() {
         {loading ? (
           <Spinner />
         ) : (
-          <DataTable<TransactionBatch>
-            rows={page?.items ?? []}
-            rowKey={(batch) => batch.batchId}
-            empty={<EmptyState title="Tranzaksiya topilmadi" hint="Filtrlarni o‘zgartiring yoki yangisini qo‘shing." />}
-            columns={[
-              { header: 'Sana', width: '130px', render: (batch) => formatHuman(batch.date) },
-              kind === 'income'
-                ? { header: 'Savdo nuqtasi', render: (batch) => app.pointById(batch.pointId)?.name ?? '—' }
-                : kind === 'expense'
-                  ? { header: 'Kategoriya', render: (batch) => app.categoryById(batch.categoryId)?.name ?? '—' }
-                  : { header: 'Yo‘nalish', render: (batch) => accountsOf(batch) },
-              ...(kind === 'transfer'
-                ? []
-                : [{ header: 'Hisob', render: (batch: TransactionBatch) => accountsOf(batch) }]),
-              {
-                header: 'Summa',
-                align: 'right' as const,
-                render: (batch) => <span className={`amount amount--${batch.kind}`}>{amountOf(batch)}</span>,
-              },
-              { header: 'Izoh', render: (batch) => batch.note || '—' },
-              ...(canEdit || canDelete
-                ? [
-                    {
-                      header: '',
-                      width: '96px',
-                      align: 'right' as const,
-                      render: (batch: TransactionBatch) => (
-                        <div className="row-actions">
-                          {canEdit ? (
-                            <IconButton label="Tahrirlash" icon="✎" onClick={() => setEditing(batch)} />
-                          ) : null}
-                          {canDelete ? (
-                            <IconButton label="O'chirish" icon="🗑" danger onClick={() => setRemoving(batch)} />
-                          ) : null}
+          <>
+            <div className="tg-tx-table">
+              <DataTable<TransactionBatch>
+                rows={page?.items ?? []}
+                rowKey={(batch) => batch.batchId}
+                empty={<EmptyState title="Tranzaksiya topilmadi" hint="Filtrlarni o‘zgartiring yoki yangisini qo‘shing." />}
+                columns={[
+                  { header: 'Sana', width: '130px', render: (batch) => formatHuman(batch.date) },
+                  kind === 'income'
+                    ? { header: 'Savdo nuqtasi', render: (batch) => app.pointById(batch.pointId)?.name ?? '—' }
+                    : kind === 'expense'
+                      ? { header: 'Kategoriya', render: (batch) => app.categoryById(batch.categoryId)?.name ?? '—' }
+                      : { header: 'Yo‘nalish', render: (batch) => accountsOf(batch) },
+                  ...(kind === 'transfer'
+                    ? []
+                    : [{ header: 'Hisob', render: (batch: TransactionBatch) => accountsOf(batch) }]),
+                  {
+                    header: 'Summa',
+                    align: 'right' as const,
+                    render: (batch) => <span className={`amount amount--${batch.kind}`}>{amountOf(batch)}</span>,
+                  },
+                  { header: 'Izoh', render: (batch) => batch.note || '—' },
+                  ...(canEdit || canDelete
+                    ? [
+                        {
+                          header: '',
+                          width: '96px',
+                          align: 'right' as const,
+                          render: (batch: TransactionBatch) => (
+                            <div className="row-actions">
+                              {canEdit ? (
+                                <IconButton label="Tahrirlash" icon="✎" onClick={() => setEditing(batch)} />
+                              ) : null}
+                              {canDelete ? (
+                                <IconButton label="O'chirish" icon="🗑" danger onClick={() => setRemoving(batch)} />
+                              ) : null}
+                            </div>
+                          ),
+                        },
+                      ]
+                    : []),
+                ]}
+              />
+            </div>
+            <div className="tg-tx-cards">
+              {(page?.items ?? []).length === 0 ? (
+                <EmptyState title="Tranzaksiya topilmadi" hint="Filtrlarni o‘zgartiring yoki yangisini qo‘shing." />
+              ) : (
+                (page?.items ?? []).map((batch) => {
+                  const title =
+                    kind === 'income'
+                      ? (app.pointById(batch.pointId)?.name ?? '—')
+                      : kind === 'expense'
+                        ? (app.categoryById(batch.categoryId)?.name ?? '—')
+                        : accountsOf(batch);
+                  const meta =
+                    kind === 'transfer' ? formatHuman(batch.date) : `${accountsOf(batch)} · ${formatHuman(batch.date)}`;
+                  return (
+                    <div key={batch.batchId} className="tg-tx-card">
+                      <div className="tg-tx-card__top">
+                        <div className="tg-tx-card__main">
+                          <span className="tg-tx-card__title">{title}</span>
+                          <span className="tg-tx-card__meta">{meta}</span>
                         </div>
-                      ),
-                    },
-                  ]
-                : []),
-            ]}
-          />
+                        <span className={`tg-tx-card__amount tg-tx-card__amount--${batch.kind}`}>
+                          {amountOf(batch)}
+                        </span>
+                      </div>
+                      {batch.note ? <div className="tg-tx-card__note">{batch.note}</div> : null}
+                      <div className="tg-tx-card__foot">
+                        <span className="tg-tx-card__date">{formatHuman(batch.date)}</span>
+                        {canEdit || canDelete ? (
+                          <div className="tg-tx-card__actions">
+                            {canEdit ? (
+                              <IconButton label="Tahrirlash" icon="✎" onClick={() => setEditing(batch)} />
+                            ) : null}
+                            {canDelete ? (
+                              <IconButton label="O'chirish" icon="🗑" danger onClick={() => setRemoving(batch)} />
+                            ) : null}
+                          </div>
+                        ) : null}
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </>
         )}
         <Pager offset={offset} limit={PAGE_SIZE} total={page?.total ?? 0} onChange={setOffset} />
       </section>
