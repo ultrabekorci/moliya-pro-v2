@@ -1,0 +1,32 @@
+# Bog'liqliklar va keshlar
+node_modules/
+.next/
+out/
+build/
+.vercel/
+coverage/
+
+# Katta lock fayllar (Bular Cline kontekstini darhol to'ldiradi)
+package-lock.json
+
+# Test va qamrov fayllari (Test yozayotgan bo'lsangizgina kerak, odatda yuklash shart emas)
+tests/
+*.test.ts
+
+# Baza migratsiyalari va seed fayllar
+drizzle/
+src/db/seed.ts
+
+# Import skriptlari va eski ma'lumotlar
+scripts/
+*.csv
+
+# Git va IDE sozlamalari
+.git/
+.idea/
+.vscode/
+
+# Muhit fayllari (Xavfsizlik va ortiqcha tokenlarni tejash uchun)
+.env
+.env.*
+!.env.example

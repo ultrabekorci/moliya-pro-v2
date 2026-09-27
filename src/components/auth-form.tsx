@@ -3,22 +3,43 @@
 /**
  * Kirish va ro'yxatdan o'tish oynasi.
  *
- * Uchta usul bir xil hisobga olib keladi: email+parol, Google, Telegram.
- * Google/Telegram tugmalari faqat server tomonda sozlangan bo'lsagina
- * ko'rsatiladi (`auth.options`) — ishlamaydigan tugma ko'rinmaydi.
- *
- * Ko'rinish: bitta markazlashgan karta, ustida «Kirish / Ro'yxatdan o'tish»
- * almashtirgichi. Kirishda Google/Telegram formadan PASTDA turadi (odatiy yo'l
- * — parol), ro'yxatdan o'tishda esa YUQORIDA (bir bosishda tugaydigan yo'l).
+ * Ikki usul: email+parol va Google. Telegram bilan kirish faqat mini ilova
+ * orqali (Telegram ichida `initData` bilan) — widget va bot-orqali yo'l
+ * olib tashlangan.
+ * Google tugmasi faqat server tomonda sozlangan bo'lsagina ko'rsatiladi.
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { call } from '@/lib/api';
 import { Button, Field, FormError, useAutoFocus, useFormSubmit } from '@/components/ui';
 import { checkPasswordStrength } from '@/shared/validation';
-import type { AuthOptions, TelegramLoginStart } from '@/shared/api';
+import type { AuthOptions } from '@/shared/api';
+
+/** Google rangli logotipi — rasmiy ranglarda SVG (rasmdagi kabi). */
+function GoogleLogo() {
+  return (
+    <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24">
+      <path
+        fill="#4285F4"
+        d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
+      />
+      <path
+        fill="#34A853"
+        d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
+      />
+      <path
+        fill="#FBBC05"
+        d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"
+      />
+      <path
+        fill="#EA4335"
+        d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
+      />
+    </svg>
+  );
+}
 
 export function PasswordInput({
   id,
@@ -108,213 +129,11 @@ function PasswordStrength({ password }: { password: string }) {
   );
 }
 
-/**
- * Telegram Login Widget — Telegramning rasmiy tugmasi.
- *
- * Tugmani Telegram o'z `iframe`ida chizadi, shuning uchun uni bizning
- * uslublar bilan boshqarib bo'lmaydi. Ikkita shart bor va ikkalasi ham
- * kod tashqarisida:
- *  - BotFather'da `/setdomain` shu domenga qo'yilgan bo'lishi;
- *  - `NEXT_PUBLIC_TELEGRAM_BOT_USERNAME` da SOF bot nomi turishi.
- *
- * Ikkinchisi buzilsa Telegram «Username invalid» deb `iframe` ichida
- * yozadi — biz uni o'qiy olmaymiz (boshqa manba). Shuning uchun `iframe`
- * paydo bo'lishini kutamiz: chiqmasa, zaxira yo'lga o'tamiz.
- */
-const WIDGET_SRC = 'https://telegram.org/js/telegram-widget.js?22';
-const WIDGET_TIMEOUT_MS = 5000;
+/* Telegram Login Widget va bot-orqali kirish olib tashlandi — faqat mini ilova (Telegram ichida) qoldi. */
 
-function TelegramWidget({
-  botUsername,
-  inviteToken,
-  onUnavailable,
-}: {
-  botUsername: string;
-  inviteToken?: string | null;
-  onUnavailable: () => void;
-}) {
-  const host = useRef<HTMLDivElement>(null);
+/* TelegramLogin olib tashlandi */
 
-  useEffect(() => {
-    const container = host.current;
-    if (!container) return;
-    container.replaceChildren();
-
-    const authUrl = new URL('/api/auth/telegram/callback', window.location.origin);
-    if (inviteToken) authUrl.searchParams.set('invite', inviteToken);
-
-    const script = document.createElement('script');
-    script.src = WIDGET_SRC;
-    script.async = true;
-    script.dataset.telegramLogin = botUsername;
-    script.dataset.size = 'large';
-    script.dataset.radius = '10';
-    script.dataset.authUrl = authUrl.toString();
-    script.dataset.requestAccess = 'write';
-    script.onerror = onUnavailable;
-    container.appendChild(script);
-
-    // Skript yuklanib, lekin tugma chizilmasligi mumkin — bot nomi noto'g'ri
-    // bo'lsa aynan shunday bo'ladi. Shuni ham ushlaymiz.
-    const timer = setTimeout(() => {
-      if (!container.querySelector('iframe')) onUnavailable();
-    }, WIDGET_TIMEOUT_MS);
-
-    return () => {
-      clearTimeout(timer);
-      container.replaceChildren();
-    };
-  }, [botUsername, inviteToken, onUnavailable]);
-
-  return <div className="auth__telegram" ref={host} />;
-}
-
-/**
- * Telegram bo'limi: rasmiy widget, tagida zaxira yo'lga o'tish havolasi.
- *
- * Widget asosiy yo'l. Lekin uning eng og'riqli nuqtasi — tasdiq xabari
- * kelmasligi va bunda hech qanday xato ko'rinmasligi. Shuning uchun
- * boshqa yo'l doim bir bosish naridaligi aytib turiladi.
- */
-function TelegramLogin({
-  botUsername,
-  inviteToken,
-}: {
-  botUsername: string | null;
-  inviteToken?: string | null;
-}) {
-  const [useBot, setUseBot] = useState(botUsername === null);
-  const [autoSwitched, setAutoSwitched] = useState(false);
-
-  const fallback = useCallback(() => {
-    setUseBot(true);
-    setAutoSwitched(true);
-  }, []);
-
-  if (useBot || !botUsername) {
-    return (
-      <div className="auth__tg-block">
-        {autoSwitched ? (
-          <p className="auth__tg-note">Telegram tugmasi yuklanmadi — bot orqali kiramiz.</p>
-        ) : null}
-        <TelegramBotLogin inviteToken={inviteToken} />
-        {botUsername && !autoSwitched ? (
-          <button type="button" className="auth__tg-swap" onClick={() => setUseBot(false)}>
-            Telegram tugmasiga qaytish
-          </button>
-        ) : null}
-      </div>
-    );
-  }
-
-  return (
-    <div className="auth__tg-block">
-      <TelegramWidget botUsername={botUsername} inviteToken={inviteToken} onUnavailable={fallback} />
-      <button type="button" className="auth__tg-swap" onClick={() => setUseBot(true)}>
-        Tasdiq xabari kelmayaptimi? Bot orqali kiring
-      </button>
-    </div>
-  );
-}
-
-/**
- * Zaxira yo'l: bot havolasi.
- *
- * Widget odamdan telefon raqamini so'raydi va tasdiq xabarini Telegram
- * yuboradi. O'sha xabar yetib bormasa (mamlakat kodi noto'g'ri tanlansa,
- * yangi botga cheklov qo'yilgan bo'lsa) widget boshi berk ko'chaga olib
- * boradi. Bu yerda esa odam botni o'zi ochadi.
- *
- * Sahifada to'rt raqamli kod ko'rsatiladi va botdagi xabarda ham xuddi
- * shu kod turadi. Ular mos kelmasa — kirishni boshqa odam boshlagan.
- */
-function TelegramBotLogin({ inviteToken }: { inviteToken?: string | null }) {
-  const router = useRouter();
-  const [started, setStarted] = useState<TelegramLoginStart | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-
-  // Kutish davri: har 2 soniyada holat so'raladi. Tasdiqlangach javob bilan
-  // birga sessiya cookie'si keladi — qo'shimcha kirish qadami kerak emas.
-  useEffect(() => {
-    if (!started) return;
-    let stopped = false;
-
-    const timer = setInterval(async () => {
-      try {
-        const status = await call('auth.telegramCheck', {
-          linkCode: started.linkCode,
-          pollKey: started.pollKey,
-        });
-        if (stopped) return;
-        if (status.status === 'expired') {
-          setStarted(null);
-          setError('Havolaning muddati o‘tdi — qaytadan urinib ko‘ring');
-        } else if (status.status === 'ok') {
-          stopped = true;
-          clearInterval(timer);
-          router.replace(status.session.organization ? '/tranzaksiyalar' : '/tashkilot/nomlash');
-          router.refresh();
-        }
-      } catch {
-        // Tarmoq uzilishi — keyingi urinishda o'zi tiklanadi.
-      }
-    }, 2000);
-
-    return () => {
-      stopped = true;
-      clearInterval(timer);
-    };
-  }, [started, router]);
-
-  const begin = async () => {
-    setBusy(true);
-    setError('');
-    // Oyna bosish paytida ochiladi: `await` dan keyin ochilsa brauzer to'sadi.
-    const popup = window.open('', '_blank');
-    try {
-      const result = await call('auth.telegramStart', { inviteToken });
-      if (popup) popup.location.href = result.url;
-      setStarted(result);
-    } catch (cause) {
-      popup?.close();
-      setError(cause instanceof Error ? cause.message : 'Telegram bilan kirish amalga oshmadi');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  if (!started) {
-    return (
-      <>
-        <Button variant="ghost" block busy={busy} onClick={begin}>
-          <span className="auth__provider-icon" aria-hidden="true">
-            T
-          </span>
-          Telegram bilan kirish
-        </Button>
-        {error ? <FormError message={error} /> : null}
-      </>
-    );
-  }
-
-  return (
-    <div className="auth__tg" role="status">
-      <p className="auth__tg-text">
-        Telegramda botdan xabar keldi. U yerdagi kod shu bo‘lsa — tasdiqlang:
-      </p>
-      <strong className="auth__tg-code">{started.confirmCode}</strong>
-      <p className="auth__tg-links">
-        <a href={started.url} target="_blank" rel="noreferrer">
-          Telegramni ochish
-        </a>
-        <button type="button" className="auth__tg-cancel" onClick={() => setStarted(null)}>
-          Bekor qilish
-        </button>
-      </p>
-    </div>
-  );
-}
+/* Telegram bot-orqali kirish olib tashlandi */
 
 const ERROR_LABELS: Record<string, string> = {
   'google-off': 'Google orqali kirish sozlanmagan',
@@ -404,7 +223,7 @@ export function AuthForm({
   const oauthQuery = new URLSearchParams();
   if (inviteToken) oauthQuery.set('invite', inviteToken);
   const googleHref = `/api/auth/google/start${oauthQuery.size > 0 ? `?${oauthQuery.toString()}` : ''}`;
-  const hasExternal = options.google || options.telegram;
+  const hasExternal = options.google;
 
   // Taklif havolasi bitta yo'lni ko'rsatadi (hisob bor yoki yo'q) — u yerda
   // almashtirgich chalg'itadi.
@@ -428,15 +247,10 @@ export function AuthForm({
       )}
       <div className="auth__providers">
         {options.google ? (
-          <a className="button button--ghost button--block auth__provider" href={googleHref}>
-            <span className="auth__provider-icon" aria-hidden="true">
-              G
-            </span>
-            Google bilan davom etish
+          <a className="auth__google" href={googleHref}>
+            <GoogleLogo />
+            Continue with Google
           </a>
-        ) : null}
-        {options.telegram ? (
-          <TelegramLogin botUsername={options.telegramBotUsername} inviteToken={inviteToken} />
         ) : null}
       </div>
       {isSignUp ? (

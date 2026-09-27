@@ -1,0 +1,10 @@
+# Moliya-Pro Qoidalari (Token tejash rejimi)
+
+- **Qat'iy qoida:** Har qanday topshiriqda butun loyiha kataloglarini o'qish taqiqlanadi. Faqat so'ralgan aniq faylni o'qi.
+- **Arxitektura:**
+  - `src/shared/`: Server va klient umumiy mantiqi (pul `money.ts`, sana `dates.ts`, turlar `types.ts`).
+  - `src/db/`: Drizzle ORM sxemalari (`schema.ts`).
+  - `src/server/`: Backend xizmatlari va API eshigi (`rpc.ts`).
+  - `src/app/`: Next.js App Router (UI va sahifalar).
+- **Javoblar:** Qisqa, lo'nda va faqat o'zgarishi kerak bo'lgan kod bloklarini ko'rsat (butun faylni qayta yozma).
+- **Terminal:** `npm run check` yoki `npm test` buyruqlarini foydalanuvchi so'ramaguncha o'zboshimchalik bilan bajarma.
