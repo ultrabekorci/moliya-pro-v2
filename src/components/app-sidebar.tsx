@@ -24,16 +24,16 @@ interface NavItem {
 const NAV: NavItem[] = [
   { href: '/dashboard', label: 'Dashboard', visible: (allowed) => allowed('dashboard', 'view') },
   {
-    href: '/tranzaksiyalar',
+    href: '/transactions',
     label: 'Tranzaksiyalar',
     visible: (allowed) => allowed('income', 'view') || allowed('expense', 'view') || allowed('transfer', 'view'),
   },
-  { href: '/hisoblar', label: 'Hisoblar', visible: (allowed) => allowed('catalog', 'view') },
-  { href: '/hisobotlar', label: 'Hisobotlar', visible: (allowed) => allowed('dashboard', 'view') },
-  { href: '/oylik', label: 'Oylik', visible: (allowed) => allowed('payroll', 'view') },
-  { href: '/qarzlar', label: 'Qarzlar', visible: (allowed) => allowed('debt', 'view') },
+  { href: '/accounts', label: 'Hisoblar', visible: (allowed) => allowed('catalog', 'view') },
+  { href: '/reports', label: 'Hisobotlar', visible: (allowed) => allowed('dashboard', 'view') },
+  { href: '/payroll', label: 'Oylik', visible: (allowed) => allowed('payroll', 'view') },
+  { href: '/debts', label: 'Qarzlar', visible: (allowed) => allowed('debt', 'view') },
   {
-    href: '/sozlamalar',
+    href: '/settings',
     label: 'Sozlamalar',
     // Sozlamalar sahifasi har doim ochiq: unda shaxsiy profil bo'limi ham bor.
     visible: () => true,
@@ -115,7 +115,7 @@ function OrganizationSwitcher() {
               <div className="org-switcher__sep" />
             </>
           ) : null}
-          <Link className="org-switcher__item" href="/tashkilot/yangi" role="menuitem" onClick={() => setOpen(false)}>
+          <Link className="org-switcher__item" href="/organization/new" role="menuitem" onClick={() => setOpen(false)}>
             + Yangi tashkilot
           </Link>
         </div>

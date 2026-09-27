@@ -163,7 +163,7 @@ function AuthTabs({ mode }: { mode: 'signin' | 'signup' }) {
       </Link>
       <Link
         className={`auth__tab${mode === 'signup' ? ' auth__tab--active' : ''}`}
-        href="/royxatdan-otish"
+        href="/signup"
         aria-current={mode === 'signup' ? 'page' : undefined}
       >
         Ro‘yxatdan o‘tish
@@ -211,11 +211,11 @@ export function AuthForm({
       });
       // Taklif bilan kelgan odam tayyor tashkilotga qo'shildi — nomlash qadami
       // faqat o'ziga tashkilot ochganlarga tegishli.
-      router.replace(inviteToken ? '/tranzaksiyalar' : '/tashkilot/nomlash');
+      router.replace(inviteToken ? '/transactions' : '/organization/setup');
     } else {
       await call('auth.signIn', { identifier: email, password });
       if (inviteToken) await call('org.acceptInvite', { token: inviteToken }).catch(() => undefined);
-      router.replace('/tranzaksiyalar');
+      router.replace('/transactions');
     }
     router.refresh();
   });
@@ -375,8 +375,8 @@ export function AuthForm({
           showTabs ? null : <Link href="/login">Hisobingiz bormi? Kiring</Link>
         ) : (
           <>
-            {signUpEnabled && !showTabs ? <Link href="/royxatdan-otish">Yangi hisob yaratish</Link> : null}
-            {options.emailEnabled ? <Link href="/parolni-tiklash">Parolni unutdingizmi?</Link> : null}
+            {signUpEnabled && !showTabs ? <Link href="/signup">Yangi hisob yaratish</Link> : null}
+            {options.emailEnabled ? <Link href="/reset-password">Parolni unutdingizmi?</Link> : null}
           </>
         )}
       </div>

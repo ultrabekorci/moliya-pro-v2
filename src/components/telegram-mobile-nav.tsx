@@ -20,17 +20,17 @@ interface MobileNavItem {
 const MOBILE_NAV: MobileNavItem[] = [
   { href: '/dashboard', label: 'Asosiy', shortLabel: 'Asosiy', icon: '◉', visible: (a) => a('dashboard', 'view') },
   {
-    href: '/tranzaksiyalar',
+    href: '/transactions',
     label: 'Tranzaksiyalar',
     shortLabel: 'Pul',
     icon: '⇄',
     visible: (a) => a('income', 'view') || a('expense', 'view') || a('transfer', 'view'),
   },
-  { href: '/hisoblar', label: 'Hisoblar', shortLabel: 'Hisob', icon: '▭', visible: (a) => a('catalog', 'view') },
-  { href: '/hisobotlar', label: 'Hisobot', shortLabel: 'Hisobot', icon: '▦', visible: (a) => a('dashboard', 'view') },
-  { href: '/oylik', label: 'Oylik', shortLabel: 'Oylik', icon: '◐', visible: (a) => a('payroll', 'view') },
-  { href: '/qarzlar', label: 'Qarzlar', shortLabel: 'Qarz', icon: '♡', visible: (a) => a('debt', 'view') },
-  { href: '/sozlamalar', label: 'Profil', shortLabel: 'Profil', icon: '⚙', visible: () => true },
+  { href: '/accounts', label: 'Hisoblar', shortLabel: 'Hisob', icon: '▭', visible: (a) => a('catalog', 'view') },
+  { href: '/reports', label: 'Hisobot', shortLabel: 'Hisobot', icon: '▦', visible: (a) => a('dashboard', 'view') },
+  { href: '/payroll', label: 'Oylik', shortLabel: 'Oylik', icon: '◐', visible: (a) => a('payroll', 'view') },
+  { href: '/debts', label: 'Qarzlar', shortLabel: 'Qarz', icon: '♡', visible: (a) => a('debt', 'view') },
+  { href: '/settings', label: 'Profil', shortLabel: 'Profil', icon: '⚙', visible: () => true },
 ];
 
 export function TelegramMobileHeader() {

@@ -1812,7 +1812,7 @@ function LeaveOrganizationCard() {
             void (async () => {
               try {
                 await call('org.leave', {});
-                router.replace('/tranzaksiyalar');
+                router.replace('/transactions');
                 router.refresh();
               } catch (error) {
                 toast(errorMessage(error), 'error');

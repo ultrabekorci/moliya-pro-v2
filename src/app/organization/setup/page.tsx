@@ -15,7 +15,7 @@ export const dynamic = 'force-dynamic';
 export default async function NameOrganizationPage() {
   const session = await readSession();
   if (!session) redirect('/login');
-  if (!session.organization) redirect('/tashkilot/yangi');
+  if (!session.organization) redirect('/organization/new');
 
   const { status } = await authPageData();
 

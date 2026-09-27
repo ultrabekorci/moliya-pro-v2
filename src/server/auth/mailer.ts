@@ -146,7 +146,7 @@ export async function sendEmail(options: SendOptions): Promise<SendResult> {
 // ---------------------------------------------------------------------------
 
 export async function sendVerificationEmail(to: string, token: string): Promise<boolean> {
-  const url = `${await appUrl()}/tasdiqlash?token=${encodeURIComponent(token)}`;
+  const url = `${await appUrl()}/verify?token=${encodeURIComponent(token)}`;
   const result = await sendEmail({
     to,
     subject: 'Email manzilingizni tasdiqlang',
@@ -159,7 +159,7 @@ export async function sendVerificationEmail(to: string, token: string): Promise<
 }
 
 export async function sendPasswordResetEmail(to: string, token: string): Promise<boolean> {
-  const url = `${await appUrl()}/parolni-tiklash?token=${encodeURIComponent(token)}`;
+  const url = `${await appUrl()}/reset-password?token=${encodeURIComponent(token)}`;
   const result = await sendEmail({
     to,
     subject: 'Parolni tiklash',
@@ -178,7 +178,7 @@ export async function sendInviteEmail(
   organizationName: string,
   invitedBy: string,
 ): Promise<boolean> {
-  const url = `${await appUrl()}/taklif?token=${encodeURIComponent(token)}`;
+  const url = `${await appUrl()}/invite?token=${encodeURIComponent(token)}`;
   const result = await sendEmail({
     to,
     subject: `«${organizationName}» tashkilotiga taklif`,

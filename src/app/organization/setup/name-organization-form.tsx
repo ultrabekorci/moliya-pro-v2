@@ -1,28 +1,28 @@
 'use client';
 
 import { useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { call } from '@/lib/api';
 import { Button, Field, FormError, useAutoFocus, useFormSubmit } from '@/components/ui';
 
-export function NewOrganizationForm({ first }: { first: boolean }) {
+export function NameOrganizationForm({ currentName }: { currentName: string }) {
   const router = useRouter();
-  const [name, setName] = useState('');
+  const [name, setName] = useState(currentName);
   const nameRef = useAutoFocus<HTMLInputElement>();
 
   const form = useFormSubmit(async () => {
-    await call('org.create', { name });
-    router.replace('/sozlamalar');
+    const trimmed = name.trim();
+    // Nom o'zgarmagan bo'lsa serverni bezovta qilishning hojati yo'q.
+    if (trimmed !== '' && trimmed !== currentName) await call('org.rename', { name: trimmed });
+    router.replace('/transactions');
     router.refresh();
   });
 
   return (
     <>
-      <h1 className="auth__title">{first ? 'Tashkilot oching' : 'Yangi tashkilot'}</h1>
       <p className="auth__subtitle">
-        {first
-          ? 'Barcha moliyaviy yozuvlar tashkilotga tegishli. Nomni keyin ham o‘zgartirish mumkin.'
-          : 'Yangi tashkilotda siz egasi bo‘lasiz. Tashkilotlar orasida yuqoridagi almashtirgich orqali o‘tasiz.'}
+        Barcha yozuvlar shu tashkilotga tegishli bo‘ladi. Nomni keyin Sozlamalardan o‘zgartirsa bo‘ladi.
       </p>
 
       <form className="auth__form" onSubmit={form.submit}>
@@ -43,9 +43,13 @@ export function NewOrganizationForm({ first }: { first: boolean }) {
         <FormError message={form.error} />
 
         <Button type="submit" variant="primary" block busy={form.busy}>
-          Yaratish
+          Boshlash →
         </Button>
       </form>
+
+      <div className="auth__links auth__links--center">
+        <Link href="/transactions">Hozircha o‘tkazib yuborish</Link>
+      </div>
     </>
   );
 }

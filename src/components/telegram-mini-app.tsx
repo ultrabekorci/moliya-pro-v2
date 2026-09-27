@@ -157,7 +157,7 @@ export function TelegramMiniAppGate({
         initData: app.initData,
         inviteToken: inviteToken ?? startParam(app),
       });
-      router.replace(session.organization ? '/tranzaksiyalar' : '/tashkilot/nomlash');
+      router.replace(session.organization ? '/transactions' : '/organization/setup');
       router.refresh();
     } catch (cause) {
       setError(errorMessage(cause));

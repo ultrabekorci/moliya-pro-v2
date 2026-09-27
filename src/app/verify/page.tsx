@@ -28,7 +28,7 @@ export default async function VerifyEmailPage({
             : 'Havola muddati o‘tgan yoki allaqachon ishlatilgan. Sozlamalardan yangi havola so‘rashingiz mumkin.'}
         </p>
         <div className="auth__links">
-          <Link href="/tranzaksiyalar">Ilovaga o‘tish</Link>
+          <Link href="/transactions">Ilovaga o‘tish</Link>
         </div>
       </div>
     </div>

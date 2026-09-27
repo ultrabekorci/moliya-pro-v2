@@ -127,7 +127,7 @@ export function RecentFeed({ rows, loading }: { rows: readonly Transaction[]; lo
     <section className="panel">
       <div className="panel__head">
         <h2 className="panel__title">So‘nggi tranzaksiyalar</h2>
-        <Link className="panel__action" href="/tranzaksiyalar">
+        <Link className="panel__action" href="/transactions">
           Barchasi →
         </Link>
       </div>

@@ -403,7 +403,7 @@ export async function invite(
   const sent = await sendInviteEmail(email, token, organization.name, actor.user.displayName);
 
   // Email sozlanmagan bo'lsa havolani administratorning o'zi uzatadi.
-  const url = `${await appUrl()}/taklif?token=${encodeURIComponent(token)}`;
+  const url = `${await appUrl()}/invite?token=${encodeURIComponent(token)}`;
   return { id: inviteId, inviteUrl: sent && emailEnabled() ? null : url };
 }
 

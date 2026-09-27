@@ -17,7 +17,7 @@ export default async function HomePage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const session = await readSession();
-  if (session) redirect('/tranzaksiyalar');
+  if (session) redirect('/transactions');
 
   const start = (await searchParams).start;
   redirect(typeof start === 'string' && start !== '' ? `/login?start=${encodeURIComponent(start)}` : '/login');

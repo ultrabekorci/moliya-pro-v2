@@ -17,7 +17,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   if (!session) redirect('/login');
 
   // Hisob bor, lekin hali hech qanday tashkilotga a'zo emas — avval tashkilot.
-  if (!session.organization || !session.membership) redirect('/tashkilot/yangi');
+  if (!session.organization || !session.membership) redirect('/organization/new');
 
   // Boshlang'ich ma'lumot serverda tayyorlanadi — sahifa bo'sh holatda chaqnamaydi.
   const response = await dispatch({ method: 'app.bootstrap', params: {} });

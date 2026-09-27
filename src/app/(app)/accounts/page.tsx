@@ -258,7 +258,7 @@ export default function AccountsPage() {
                 <section className="panel">
                   <div className="panel__head">
                     <h3 className="panel__title">So‘nggi harakatlar</h3>
-                    <Link className="panel__action" href="/tranzaksiyalar">
+                    <Link className="panel__action" href="/transactions">
                       Tranzaksiyalarda ko‘rish →
                     </Link>
                   </div>

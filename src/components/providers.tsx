@@ -212,7 +212,7 @@ export function AppProvider({
     async (organizationId: string) => {
       try {
         await call('org.switch', { organizationId });
-        router.replace('/tranzaksiyalar');
+        router.replace('/transactions');
         router.refresh();
       } catch (error) {
         toast(errorMessage(error), 'error');

@@ -18,7 +18,7 @@ export default async function NewOrganizationPage() {
         <NewOrganizationForm first={memberships.length === 0} />
         {memberships.length > 0 ? (
           <div className="auth__links">
-            <Link href="/tranzaksiyalar">Orqaga</Link>
+            <Link href="/transactions">Orqaga</Link>
           </div>
         ) : null}
       </div>

@@ -57,6 +57,37 @@ const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
 
+  async redirects() {
+    return [
+      { source: '/tranzaksiyalar/:path*', destination: '/transactions/:path*', permanent: true },
+      { source: '/tranzaksiyalar', destination: '/transactions', permanent: true },
+      { source: '/hisoblar/:path*', destination: '/accounts/:path*', permanent: true },
+      { source: '/hisoblar', destination: '/accounts', permanent: true },
+      { source: '/hisobotlar/:path*', destination: '/reports/:path*', permanent: true },
+      { source: '/hisobotlar', destination: '/reports', permanent: true },
+      { source: '/oylik/:path*', destination: '/payroll/:path*', permanent: true },
+      { source: '/oylik', destination: '/payroll', permanent: true },
+      { source: '/qarzlar/:path*', destination: '/debts/:path*', permanent: true },
+      { source: '/qarzlar', destination: '/debts', permanent: true },
+      { source: '/sozlamalar/:path*', destination: '/settings/:path*', permanent: true },
+      { source: '/sozlamalar', destination: '/settings', permanent: true },
+      { source: '/tashkilot/nomlash/:path*', destination: '/organization/setup/:path*', permanent: true },
+      { source: '/tashkilot/nomlash', destination: '/organization/setup', permanent: true },
+      { source: '/tashkilot/yangi/:path*', destination: '/organization/new/:path*', permanent: true },
+      { source: '/tashkilot/yangi', destination: '/organization/new', permanent: true },
+      { source: '/tashkilot/:path*', destination: '/organization/:path*', permanent: true },
+      { source: '/tashkilot', destination: '/organization', permanent: true },
+      { source: '/parolni-tiklash/:path*', destination: '/reset-password/:path*', permanent: true },
+      { source: '/parolni-tiklash', destination: '/reset-password', permanent: true },
+      { source: '/royxatdan-otish/:path*', destination: '/signup/:path*', permanent: true },
+      { source: '/royxatdan-otish', destination: '/signup', permanent: true },
+      { source: '/taklif/:path*', destination: '/invite/:path*', permanent: true },
+      { source: '/taklif', destination: '/invite', permanent: true },
+      { source: '/tasdiqlash/:path*', destination: '/verify/:path*', permanent: true },
+      { source: '/tasdiqlash', destination: '/verify', permanent: true },
+    ];
+  },
+
   async headers() {
     return [
       {
