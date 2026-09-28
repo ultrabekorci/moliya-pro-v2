@@ -25,15 +25,27 @@ export interface Sheet {
   rows: (Cell | undefined)[][];
 }
 
+/**
+ * Ochilgan ma'lumotning umumiy chegarasi. Siqilgan XML ~10-20 marta kichrayadi,
+ * 3 MB lik haqiqiy fayl bunga yetmaydi; «zip-bomba» esa (bir necha MB dan
+ * gigabaytlar) shu yerda to'xtaydi va server xotirasi to'lmaydi.
+ */
+export const MAX_UNZIPPED_BYTES = 100 * 1024 * 1024;
+const MAX_ENTRIES = 1000;
+
+const tooBig = (): Error => new Error('Fayl ochilganda juda katta — bu haqiqiy .xlsx emasga o‘xshaydi');
+
 /** ZIP markaziy katalogini o'qib, fayllarni nom bo'yicha qaytaradi. */
-function unzip(buffer: Buffer): Map<string, Buffer> {
+export function unzip(buffer: Buffer): Map<string, Buffer> {
   const files = new Map<string, Buffer>();
+  let budget = MAX_UNZIPPED_BYTES;
 
   let end = buffer.length - 22;
   while (end >= 0 && buffer.readUInt32LE(end) !== 0x06054b50) end -= 1;
   if (end < 0) throw new Error('ZIP tuzilmasi topilmadi — fayl .xlsx emasmi?');
 
   const count = buffer.readUInt16LE(end + 10);
+  if (count > MAX_ENTRIES) throw tooBig();
   let offset = buffer.readUInt32LE(end + 16);
 
   for (let i = 0; i < count; i += 1) {
@@ -51,7 +63,20 @@ function unzip(buffer: Buffer): Map<string, Buffer> {
     const localExtraLength = buffer.readUInt16LE(localOffset + 28);
     const start = localOffset + 30 + localNameLength + localExtraLength;
     const raw = buffer.subarray(start, start + compressedSize);
-    files.set(name, method === 0 ? raw : inflateRawSync(raw));
+    let content: Buffer;
+    if (method === 0) {
+      content = raw;
+    } else {
+      try {
+        content = inflateRawSync(raw, { maxOutputLength: Math.max(budget, 1) });
+      } catch (error) {
+        if ((error as { code?: string }).code === 'ERR_BUFFER_TOO_LARGE') throw tooBig();
+        throw error;
+      }
+    }
+    budget -= content.length;
+    if (budget < 0) throw tooBig();
+    files.set(name, content);
 
     offset += 46 + nameLength + extraLength + commentLength;
   }

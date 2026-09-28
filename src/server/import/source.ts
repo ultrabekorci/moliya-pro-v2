@@ -6,6 +6,7 @@
  * umuman bilmaydi.
  */
 
+import { AppError } from '@/shared/api';
 import { readWorkbook, readWorkbookFromBuffer } from './xlsx';
 import type { Cell, Sheet } from './xlsx';
 
@@ -84,7 +85,13 @@ export function readSheets(fileName: string, data: Buffer): Sheet[] {
   }
 
   if (lower.endsWith('.xlsx') || lower.endsWith('.xlsm')) {
-    return readWorkbookFromBuffer(data);
+    try {
+      return readWorkbookFromBuffer(data);
+    } catch (error) {
+      // Buzuq yoki shubhali fayl — foydalanuvchi sababini ko'rsin, «server
+      // xatosi» emas.
+      throw new AppError('VALIDATION', error instanceof Error ? error.message : 'Faylni o‘qib bo‘lmadi');
+    }
   }
 
   throw new Error('Faqat .xlsx va .csv fayllar qabul qilinadi');
