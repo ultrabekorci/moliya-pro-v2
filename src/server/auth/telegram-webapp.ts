@@ -16,7 +16,7 @@
  *   hash             = HMAC_SHA256(key: secret_key, data: data_check_string)
  *
  * E'tibor bering: bu Login Widget'nikidan BOSHQACHA — u yerda kalit
- * `SHA256(bot_token)` edi (`verifyTelegramPayload`).
+ * `SHA256(bot_token)` edi (widget yo'li olib tashlangan).
  */
 
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';

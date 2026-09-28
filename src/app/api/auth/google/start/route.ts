@@ -5,6 +5,7 @@
 
 import { NextResponse } from 'next/server';
 import { googleAuthorizationUrl, googleEnabled } from '@/server/auth/oauth';
+import { safeRedirectPath } from '@/shared/redirect';
 
 export const dynamic = 'force-dynamic';
 
@@ -15,8 +16,7 @@ export async function GET(request: Request): Promise<Response> {
 
   const params = new URL(request.url).searchParams;
   // Ochiq yo'naltirishning oldini olamiz: faqat ilova ichidagi manzil.
-  const rawRedirect = params.get('redirectTo');
-  const redirectTo = rawRedirect && /^\/(?!\/)/.test(rawRedirect) ? rawRedirect : null;
+  const redirectTo = safeRedirectPath(params.get('redirectTo'));
 
   const url = await googleAuthorizationUrl({
     redirectTo,
