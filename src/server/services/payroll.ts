@@ -620,15 +620,11 @@ export async function deletePayment(organizationId: string, rawId: unknown, acto
   if (!row) throw new AppError('NOT_FOUND', 'To‘lov topilmadi');
   assertOpen(row.payroll);
 
-  // Ikkalasi birga o'chadi yoki hech biri: chiqim yozuvi qolib ketsa, pul
-  // ikki marta hisoblanardi.
-  await transactional(async (tx) => {
-    const batchId = row.payment.batchId;
-    if (batchId && (await transactions.batchKind(organizationId, batchId))) {
-      await transactions.remove(batchId, actor, tx);
-    }
-    await tx.delete(payrollPayments).where(eq(payrollPayments.id, id));
-  });
+  if (row.payment.batchId) {
+    // Chiqim yozuvi qolib ketsa, pul ikki marta hisoblanardi.
+    await transactions.remove(row.payment.batchId, actor).catch(() => undefined);
+  }
+  await db.delete(payrollPayments).where(eq(payrollPayments.id, id));
 
   return buildPayroll(organizationId, row.payroll);
 }

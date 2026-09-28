@@ -22,55 +22,15 @@ import {
 import type { InviteRow, MemberRow, OrganizationRow, UserRow } from '@/db/schema';
 import { AppError, validationError } from '@/shared/api';
 import type { InviteMemberInput, InvitePreview, UpdateMemberInput } from '@/shared/api';
-import {
-  effectivePermissions,
-  isOwner,
-  isSubsetPermissions,
-  sanitizePermissions,
-} from '@/shared/permissions';
-import type {
-  Membership,
-  Organization,
-  OrganizationMember,
-  Permissions,
-  Role,
-  UserStatus,
-} from '@/shared/types';
+import { isOwner, sanitizePermissions } from '@/shared/permissions';
+import type { Membership, Organization, OrganizationMember, Permissions, Role, UserStatus } from '@/shared/types';
 import { requireId, requireRole, requireString, requireUserStatus } from '@/shared/validation';
 import { generateToken, hashToken } from '../auth/tokens';
 import { appUrl, emailEnabled, sendInviteEmail } from '../auth/mailer';
 import { getConfig, initializeConfig, invalidateConfigCache, renameInConfig } from './config';
 import { seedDefaults } from './catalog';
-import { safeAvatarUrl } from './accounts';
 
 const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
-
-/** Xodimlarni boshqarayotgan odam: roli va HAQIQIY huquqlari. */
-export interface MemberManager {
-  userId: string;
-  role: Role;
-  permissions: Permissions;
-}
-
-/**
- * Huquqni oshirib olishning oldini oladi: `members` huquqi berilgan oddiy
- * xodim o'ziga yoki boshqaga o'zida yo'q huquqni (masalan administratorlikni)
- * bera olmaydi. Egasi va administratorda hamma huquq bor — ular uchun bu
- * tekshiruv doim o'tadi.
- */
-function assertCanGrant(actor: { permissions: Permissions }, role: Role, permissions: Permissions): void {
-  if (!isSubsetPermissions(effectivePermissions(role, permissions), actor.permissions)) {
-    throw new AppError('FORBIDDEN', 'O‘zingizda yo‘q huquqni bera olmaysiz');
-  }
-}
-
-/** O'zidan kuchliroq xodimni boshqarib bo'lmaydi. */
-function assertCanManage(actor: { permissions: Permissions }, target: MemberRow): void {
-  const current = effectivePermissions(target.role as Role, target.permissions);
-  if (!isSubsetPermissions(current, actor.permissions)) {
-    throw new AppError('FORBIDDEN', 'Sizdan ko‘proq huquqi bor xodimni o‘zgartira olmaysiz');
-  }
-}
 
 // ---------------------------------------------------------------------------
 // Ko'chirgichlar
@@ -248,7 +208,7 @@ export async function members(organizationId: string): Promise<OrganizationMembe
     email: user.email,
     login: user.login,
     displayName: user.displayName,
-    avatarUrl: safeAvatarUrl(user.avatarUrl),
+    avatarUrl: user.avatarUrl,
     role: member.role as Role,
     status: member.status as UserStatus,
     permissions: sanitizePermissions(member.permissions),
@@ -295,7 +255,7 @@ async function countOwners(organizationId: string): Promise<number> {
  */
 export async function updateMember(
   organizationId: string,
-  actor: MemberManager,
+  actor: { userId: string; role: Role },
   input: UpdateMemberInput,
 ): Promise<void> {
   const userId = requireId(input.userId, 'userId');
@@ -322,8 +282,6 @@ export async function updateMember(
   if (target.userId === actor.userId && status !== 'active') {
     throw new AppError('CONFLICT', 'O‘zingizni bloklay olmaysiz');
   }
-  assertCanManage(actor, target);
-  assertCanGrant(actor, role, permissions);
 
   await db
     .update(organizationMembers)
@@ -337,7 +295,7 @@ export async function updateMember(
 
 export async function removeMember(
   organizationId: string,
-  actor: MemberManager,
+  actor: { userId: string; role: Role },
   rawUserId: unknown,
 ): Promise<void> {
   const userId = requireId(rawUserId, 'userId');
@@ -351,7 +309,6 @@ export async function removeMember(
   if (isOwner(target.role as Role)) {
     throw new AppError('FORBIDDEN', 'Tashkilot egasini chiqarib bo‘lmaydi');
   }
-  assertCanManage(actor, target);
 
   await db.delete(organizationMembers).where(eq(organizationMembers.id, target.id));
   await clearActiveOrganization(userId, organizationId);
@@ -395,7 +352,7 @@ function normalizeInviteEmail(value: unknown): string {
 
 export async function invite(
   organization: OrganizationRow,
-  actor: { user: UserRow; role: Role; permissions: Permissions },
+  actor: { user: UserRow; role: Role },
   input: InviteMemberInput,
 ): Promise<{ id: string; inviteUrl: string | null }> {
   const email = normalizeInviteEmail(input.email);
@@ -405,7 +362,6 @@ export async function invite(
   if (role === 'owner' && !isOwner(actor.role)) {
     throw new AppError('FORBIDDEN', 'Egasi huquqini faqat egasi bera oladi');
   }
-  assertCanGrant(actor, role, permissions);
 
   // Allaqachon a'zo bo'lgan odamni qayta taklif qilishning ma'nosi yo'q.
   const existingMember = await db

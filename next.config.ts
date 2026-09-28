@@ -1,9 +1,10 @@
 import type { NextConfig } from 'next';
 
 /**
- * Mini ilova Telegram SDK skriptini telegram.org dan yuklaydi. Shuning uchun
- * CSP faqat Telegram YOQILGAN bo'lsa kengaytiriladi — aks holda qat'iy
- * holicha qoladi.
+ * Telegram Login Widget rasmiy skriptni telegram.org dan yuklaydi va
+ * oauth.telegram.org dagi iframe'ni chizadi. Shuning uchun CSP faqat
+ * Telegram YOQILGAN bo'lsa kengaytiriladi — aks holda qat'iy holicha
+ * qoladi.
  *
  * Muhit o'zgaruvchisi qo'shilgandan so'ng qayta deploy qilish kerak:
  * sarlavhalar build paytida hisoblanadi.
@@ -41,12 +42,11 @@ const csp = {
     ...(telegram ? ['https://telegram.org'] : []),
   ],
   'style-src': ["'self'", "'unsafe-inline'"],
-  // Mini ilova avatari `t.me` dan keladi. `api.telegram.org` ataylab yo'q:
-  // u yerdagi fayl manzilida bot tokeni turadi.
-  'img-src': ["'self'", 'data:', ...(telegram ? ['https://t.me'] : [])],
+  // Avatarlar: widget yo'lida `t.me`, bot yo'lida `api.telegram.org`.
+  'img-src': ["'self'", 'data:', 'https://api.telegram.org', ...(telegram ? ['https://t.me'] : [])],
   'font-src': ["'self'"],
   'connect-src': ["'self'"],
-  'frame-src': ["'none'"],
+  'frame-src': telegram ? ['https://oauth.telegram.org'] : ["'none'"],
   'form-action': ["'self'"],
   'frame-ancestors': miniApp ? TELEGRAM_FRAME_HOSTS : ["'none'"],
   'base-uri': ["'self'"],

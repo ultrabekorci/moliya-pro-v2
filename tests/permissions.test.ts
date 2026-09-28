@@ -3,7 +3,6 @@ import {
   can,
   canAny,
   effectivePermissions,
-  isSubsetPermissions,
   mergePermissions,
   sanitizePermissions,
 } from '../src/shared/permissions';
@@ -122,30 +121,5 @@ describe('canAny', () => {
     const permissions = { expense: { view: true } };
     expect(canAny(permissions, ['income', 'expense', 'transfer'], 'view')).toBe(true);
     expect(canAny(permissions, ['income', 'transfer'], 'view')).toBe(false);
-  });
-});
-
-describe('isSubsetPermissions — huquqni oshirib olishning oldini olish', () => {
-  const admin = effectivePermissions('admin', {});
-  const operator = effectivePermissions('operator', {
-    members: { view: true, edit: true },
-    income: { view: true },
-  });
-
-  it('administrator har qanday rolni bera oladi', () => {
-    for (const role of ['admin', 'manager', 'operator', 'viewer'] as const) {
-      expect(isSubsetPermissions(effectivePermissions(role, {}), admin)).toBe(true);
-    }
-  });
-
-  it('members huquqi bor oddiy xodim administratorlikni bera olmaydi', () => {
-    expect(isSubsetPermissions(effectivePermissions('admin', {}), operator)).toBe(false);
-    expect(isSubsetPermissions(effectivePermissions('manager', {}), operator)).toBe(false);
-  });
-
-  it('o‘zidagi huquqdan kamini bera oladi, ortig‘ini — yo‘q', () => {
-    expect(isSubsetPermissions({ income: { view: true } }, operator)).toBe(true);
-    expect(isSubsetPermissions({ income: { view: true, delete: true } }, operator)).toBe(false);
-    expect(isSubsetPermissions({}, operator)).toBe(true);
   });
 });

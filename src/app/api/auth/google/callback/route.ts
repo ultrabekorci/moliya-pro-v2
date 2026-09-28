@@ -8,7 +8,6 @@
 import { NextResponse } from 'next/server';
 import { headers } from 'next/headers';
 import { AppError } from '@/shared/api';
-import { safeRedirectPath } from '@/shared/redirect';
 import { consumeState, exchangeGoogleCode } from '@/server/auth/oauth';
 import { completeExternalSignIn } from '@/server/rpc';
 
@@ -42,6 +41,6 @@ export async function GET(request: Request): Promise<Response> {
     return fail(request, 'google-xato');
   }
 
-  const target = safeRedirectPath(saved.redirectTo) ?? '/dashboard';
+  const target = saved.redirectTo && /^\/(?!\/)/.test(saved.redirectTo) ? saved.redirectTo : '/dashboard';
   return NextResponse.redirect(new URL(target, request.url));
 }

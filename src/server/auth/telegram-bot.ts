@@ -327,6 +327,19 @@ export function startPayload(text: string): string | null {
   return match[1] ?? null;
 }
 
+async function avatarUrl(userId: number): Promise<string | null> {
+  const photos = await callBot<{ total_count: number; photos: { file_id: string }[][] }>('getUserProfilePhotos', {
+    user_id: userId,
+    limit: 1,
+  });
+  const fileId = photos.result?.photos?.[0]?.[0]?.file_id;
+  if (!fileId) return null;
+
+  const file = await callBot<{ file_path?: string }>('getFile', { file_id: fileId });
+  const path = file.result?.file_path;
+  return path ? `https://api.telegram.org/file/bot${token()}/${path}` : null;
+}
+
 /**
  * Telegramdan kelgan bitta yangilanishni qayta ishlaydi.
  *
@@ -437,15 +450,13 @@ async function onCallback(query: NonNullable<TelegramUpdate['callback_query']>):
     return;
   }
 
-  // Avatar bot orqali OLINMAYDI: Bot API fayl manzili ichida bot tokeni
-  // turadi (`/file/bot<token>/…`), u esa bazaga va klientga chiqib ketardi.
-  // Mini ilova avatarni tokensiz `photo_url` bilan o'zi beradi.
+  const photoUrl = await avatarUrl(query.from.id);
   const updated = await db
     .update(telegramLogins)
     .set({
       telegramId: String(query.from.id),
       displayName: fullName(query.from),
-      photoUrl: null,
+      photoUrl,
       confirmedAt: new Date(),
     })
     .where(and(eq(telegramLogins.linkCode, linkCode), isNull(telegramLogins.confirmedAt)))

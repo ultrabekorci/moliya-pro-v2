@@ -14,7 +14,7 @@
  */
 
 import { and, asc, eq, inArray } from 'drizzle-orm';
-import { db, transactional } from '@/db';
+import { db } from '@/db';
 import { accounts, debtPayments, debts, firms } from '@/db/schema';
 import type { DebtPaymentRow, DebtRow } from '@/db/schema';
 import { AppError, validationError } from '@/shared/api';
@@ -23,15 +23,7 @@ import { debtTotals, summarizeDebts } from '@/shared/debt';
 import { todayIso } from '@/shared/dates';
 import { minorToMajor } from '@/shared/money';
 import { DEBT_DIRECTIONS, DEBT_STATUSES } from '@/shared/types';
-import type {
-  Debt,
-  DebtDirection,
-  DebtPayment,
-  DebtStatus,
-  DebtSummary,
-  DebtView,
-  TransactionKind,
-} from '@/shared/types';
+import type { Debt, DebtDirection, DebtPayment, DebtStatus, DebtSummary, DebtView } from '@/shared/types';
 import {
   LIMITS,
   optionalId,
@@ -122,12 +114,6 @@ async function requireDebt(organizationId: string, id: string): Promise<DebtRow>
   const row = rows[0];
   if (!row) throw new AppError('NOT_FOUND', 'Qarz topilmadi');
   return row;
-}
-
-/** To'lov kassaga yozilsa qaysi turdagi yozuv ochilishi — huquq tekshiruvi uchun. */
-export async function paymentKind(organizationId: string, id: unknown): Promise<TransactionKind> {
-  const debt = await requireDebt(organizationId, requireId(id, 'debtId'));
-  return debt.direction === 'receivable' ? 'income' : 'expense';
 }
 
 export async function save(organizationId: string, input: DebtInput, actor: Actor): Promise<{ id: string }> {
@@ -283,13 +269,9 @@ export async function deletePayment(organizationId: string, id: string, actor: A
   const row = rows[0];
   if (!row) throw new AppError('NOT_FOUND', 'To‘lov topilmadi');
 
-  // Ikkalasi birga o'chadi yoki hech biri: yarmi qolib ketsa qoldiq buziladi.
-  await transactional(async (tx) => {
-    const batchId = row.payment.batchId;
-    // Yozuv allaqachon qo'lda o'chirilgan bo'lishi mumkin — bu xato emas.
-    if (batchId && (await transactions.batchKind(organizationId, batchId))) {
-      await transactions.remove(batchId, actor, tx);
-    }
-    await tx.delete(debtPayments).where(eq(debtPayments.id, paymentId));
-  });
+  // Yozuv allaqachon qo'lda o'chirilgan bo'lishi mumkin — bu xato emas.
+  if (row.payment.batchId) {
+    await transactions.remove(row.payment.batchId, actor).catch(() => undefined);
+  }
+  await db.delete(debtPayments).where(eq(debtPayments.id, paymentId));
 }

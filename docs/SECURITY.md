@@ -57,25 +57,23 @@ Uch xil kirish usuli bitta hisobga bog'lanadi (`identities` jadvali).
   cheklanilmaydi.
 - Hisob email bo'yicha faqat email **tasdiqlangan** bo'lsa bog'lanadi — aks
   holda birov boshqaning emailini da'vo qilib hisobini egallashi mumkin edi.
-- Mavjud hisobning emaili hali tasdiqlanmagan bo'lsa (ya'ni uni kim ochgani
-  noma'lum), Google orqali kelgan email egasiga bog'lashdan oldin undagi
-  parol, boshqa ulangan usullar va ochiq sessiyalar bekor qilinadi. Aks
-  holda birov begona email bilan oldindan ro'yxatdan o'tib, egasi kelishini
-  kutib turishi mumkin edi (account pre-hijacking).
-- Taklif havolasi bilan ro'yxatdan o'tganda email faqat taklif AYNAN shu
-  emailga yuborilgan bo'lsa tasdiqlangan hisoblanadi.
 
 ### Telegram
 
-Ikki yo'l bor va ikkalasi ham bir xil hisobga olib keladi. (Login Widget
-yo'li — `/api/auth/telegram/callback` — olib tashlangan.)
+Uchta yo'l bor va uchalasi ham bir xil hisobga olib keladi.
 
-- Bot tokeni hech qachon klientga yoki bazaga tushmaydi. Bot API fayl
-  manzilida (`api.telegram.org/file/bot<token>/…`) token turgani uchun
-  avatar bot orqali olinmaydi, va bunday manzil `safeAvatarUrl` tomonidan
-  har doim rad etiladi.
+**Login Widget (asosiy).**
 
-**Bot havolasi.**
+- `data_check_string` — `hash` dan boshqa barcha maydonlar alifbo
+  tartibida, `
+` bilan ulanadi; kalit — bot tokenining SHA-256 xeshi;
+  natija HMAC-SHA256 va `timingSafeEqual` bilan solishtiriladi.
+- 24 soatdan eski javob rad etiladi (replay himoyasi).
+- Xato sababi yo'qolmaydi: imzo mos kelmasligi (sozlama xatosi) muddat
+  o'tishidan alohida ko'rsatiladi, va token bot nomiga mos kelmasa server
+  jurnaliga ikkala nom ham yoziladi.
+
+**Bot havolasi (zaxira).**
 
 - Har bir urinish uchun uchta qiymat yasaladi: `linkCode` (faqat havolada),
   `pollKey` (faqat brauzerda) va `confirmCode` (ikkalasida ham ko'rinadi).

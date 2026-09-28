@@ -96,23 +96,6 @@ export function can(permissions: Permissions | null | undefined, resource: Resou
   return entry[action] === true;
 }
 
-/**
- * `inner` dagi har bir ruxsat `outer` da ham bormi.
- *
- * Xodimlarni boshqarishda ishlatiladi: odam boshqaga (yoki o'ziga) o'zida
- * YO'Q huquqni bera olmaydi va o'zidan kuchliroq odamni boshqara olmaydi.
- */
-export function isSubsetPermissions(inner: Permissions, outer: Permissions): boolean {
-  for (const resource of RESOURCES) {
-    const entry = inner[resource];
-    if (!entry) continue;
-    for (const action of ACTIONS) {
-      if (entry[action] === true && !can(outer, resource, action)) return false;
-    }
-  }
-  return true;
-}
-
 /** Berilgan resurslardan kamida bittasida `action` ruxsati bormi. */
 export function canAny(
   permissions: Permissions | null | undefined,

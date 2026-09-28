@@ -524,24 +524,6 @@ export const fxRates = pgTable(
   (table) => [uniqueIndex('fx_rates_date_currency_key').on(table.date, table.currency)],
 );
 
-/**
- * Qo'lda kiritilgan kurslar — HAR BIR TASHKILOTNIKI alohida.
- *
- * `fx_rates` rasmiy manbadan olingan umumiy kesh; unga tashkilot yoza
- * olmaydi, aks holda bitta tashkilot hammaning kursini buzib qo'yardi.
- */
-export const fxManualRates = pgTable(
-  'fx_manual_rates',
-  {
-    organizationId: orgId(),
-    date: date('date').notNull(),
-    currency: text('currency').notNull(),
-    rate: doublePrecision('rate').notNull(),
-    updatedAt: updatedAt(),
-  },
-  (table) => [primaryKey({ columns: [table.organizationId, table.date, table.currency] })],
-);
-
 export const appConfig = pgTable(
   'app_config',
   {

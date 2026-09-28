@@ -141,19 +141,29 @@ So'ng:
 **1. Bot yarating.** Telegramda [@BotFather](https://t.me/BotFather) — `/newbot`.
 Chiqqan tokenni saqlang.
 
-**2. Vercel'ga uchta o'zgaruvchi qo'ying** (Settings — Environment Variables,
+**2. Domenni bog'lang.** O'sha yerda `/setdomain` — botni tanlang — domenni
+yozing. Faqat domen, `https://` va yo'lsiz:
+
+```
+moliya-pro-v2.vercel.app
+```
+
+Bu **widget uchun shart**. Bitta botga bitta domen: preview manzillarida
+(`...-git-branch-...vercel.app`) widget ishlamaydi.
+
+**3. Vercel'ga uchta o'zgaruvchi qo'ying** (Settings — Environment Variables,
 All Environments):
 
 | Nomi | Qiymati | Nima uchun |
 | --- | --- | --- |
 | `TELEGRAM_BOT_TOKEN` | BotFather bergan token | Imzoni tekshirish |
-| `NEXT_PUBLIC_TELEGRAM_BOT_USERNAME` | `MoliyaProBot` — **faqat nom** | Bot havolalari |
+| `NEXT_PUBLIC_TELEGRAM_BOT_USERNAME` | `MoliyaProBot` — **faqat nom** | Widget tugmasi |
 | `APP_URL` | `https://moliya-pro-v2.vercel.app` | Webhook va mini ilova manzili |
 
 Bot nomida `@` ham, `https://t.me/...` ham bo'lmasin — kod uni tozalashga
 urinadi, lekin to'g'ri yozgan ma'qul.
 
-**3. Qayta deploy qiling.** CSP sarlavhalari build paytida hisoblanadi,
+**4. Qayta deploy qiling.** CSP sarlavhalari build paytida hisoblanadi,
 ya'ni o'zgaruvchini qo'shibgina qo'yish yetmaydi.
 
 #### Telegram ichidagi mini ilova
@@ -165,15 +175,21 @@ sozlanadi — BotFather'da qo'shimcha ish yo'q. Qo'shimcha o'zgaruvchi
 qo'shish shart emas; **o'chirish** kerak bo'lsagina `TELEGRAM_MINI_APP` ni
 `0` qiymati bilan qo'shasiz. Batafsil: [`TELEGRAM.md`](TELEGRAM.md).
 
-#### Web'da Telegramni ulash
+#### Web'da ikkita yo'l bor
 
-Saytda Telegram bilan alohida kirish yo'q — Telegram Sozlamalardan mavjud
-hisobga **ulanadi**: odam botni o'zi ochib tasdiqlaydi (telefon raqami
-so'ralmaydi). Bu domenga bog'liq emas, ya'ni preview manzillarida ham
-ishlaydi. Shundan keyin mini ilova o'sha hisobni ochadi.
+Asosiysi — **widget**: Telegram tugmasi, telefon raqami, tasdiq xabari.
+
+Tagida — «Tasdiq xabari kelmayaptimi? Bot orqali kiring». Bu ikkinchi yo'l
+telefon raqamini umuman so'ramaydi: odam botni o'zi ochib tasdiqlaydi. U
+domenga bog'liq emas, ya'ni preview manzillarida ham ishlaydi. Widget
+yuklanmasa sahifa unga o'zi o'tadi.
 
 #### Nima ishlamayotganini qanday bilish mumkin
 
+- **«Bot domain invalid»** — 2-qadam bajarilmagan yoki boshqa domen yozilgan.
+- **Telefondan keyin xabar kelmasa** — oynadagi mamlakat kodini tekshiring: u
+  IP bo'yicha tanlanadi va Telegram hisobingiz boshqa mamlakat raqamiga
+  bog'langan bo'lishi mumkin.
 - **«Telegram imzosi tasdiqlanmadi»** — `TELEGRAM_BOT_TOKEN` va
   `NEXT_PUBLIC_TELEGRAM_BOT_USERNAME` turli botlarniki. Server jurnalida
   ikkala nom ham yozib qo'yiladi.

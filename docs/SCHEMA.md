@@ -20,9 +20,8 @@ Sxema ikki qatlamdan iborat:
 
 Har bir moliyaviy jadvalda `organization_id` bor — **NOT NULL**, tashkilot
 o'chirilsa `ON DELETE CASCADE`. Nomlarning yagonaligi ham tashkilot ichida:
-`unique (organization_id, lower(name))`. `fx_rates` yagona istisno — rasmiy
-manbadan olingan kurs ochiq ma'lumot va barcha tashkilotlar uchun umumiy
-(qo'lda kiritilgan kurslar esa `fx_manual_rates` da, tashkilot bo'yicha).
+`unique (organization_id, lower(name))`. `fx_rates` yagona istisno — valyuta
+kursi ochiq ma'lumot va barcha tashkilotlar uchun umumiy.
 
 ```
 users ──< identities            (google, telegram)
@@ -354,20 +353,10 @@ server ham klient ham o'shani chaqiradi:
 |---|---|---|
 | `date` + `currency` | | Birgalikda takrorlanmas |
 | `rate` | double | 1 birlik = necha hisobot valyutasi |
-| `source` | text | `cbu.uz` |
+| `source` | text | `cbu.uz`, `manual`, `base` |
 
-Umumiy kesh: bu jadvalga faqat rasmiy manbadan (cbu.uz) olingan kurs yoziladi.
-
-## `fx_manual_rates`
-
-| Ustun | Tur | Izoh |
-|---|---|---|
-| `organization_id` + `date` + `currency` | | Birlamchi kalit |
-| `rate` | double | 1 birlik = necha hisobot valyutasi |
-
-Qo'lda kiritilgan kurs (Sozlamalar → Valyuta kursi) **faqat o'z tashkilotiga**
-ta'sir qiladi. Qidiruv tartibi: tashkilotning shu sanadagi kursi → umumiy
-kesh → cbu.uz → eng yaqin oldingi sanadagi kurs (ikkala jadvaldan).
+Kurs topilmasa eng yaqin oldingi sanadagi kurs ishlatiladi. Internet ishlamasa
+kursni Sozlamalar → Valyuta kursi bo'limidan qo'lda kiritish mumkin.
 
 ## `app_config`
 

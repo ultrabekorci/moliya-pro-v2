@@ -18,12 +18,12 @@ import { db } from '@/db';
 import { loginAttempts } from '@/db/schema';
 import type { MemberRow, OrganizationRow, UserRow } from '@/db/schema';
 import { AppError } from '@/shared/api';
-import type { ApiMethod, ApiParams, ApiResult, Bootstrap, RpcResponse, SessionInfo } from '@/shared/api';
+import type { ApiMethod, ApiParams, ApiResult, RpcResponse, SessionInfo } from '@/shared/api';
 import { can, effectivePermissions } from '@/shared/permissions';
 import { TRANSACTION_KINDS } from '@/shared/types';
 import type { Action, Permissions, Resource, Role, TransactionKind } from '@/shared/types';
 import { todayIso } from '@/shared/dates';
-import { optionalId, requireEnum, requireString } from '@/shared/validation';
+import { requireEnum, requireString } from '@/shared/validation';
 import { AUTH_PROVIDERS } from '@/shared/types';
 import {
   createSession,
@@ -34,7 +34,7 @@ import {
   rotateSession,
   setActiveOrganization,
 } from './session';
-import type { OrgContext, SessionState } from './session';
+import type { SessionState } from './session';
 import { emailEnabled } from './auth/mailer';
 import { googleEnabled, telegramBotUsername, telegramEnabled } from './auth/oauth';
 import * as telegramBot from './auth/telegram-bot';
@@ -230,12 +230,6 @@ function requireTransactionPermission(membership: MemberRow | null, kind: unknow
   requirePermission(membership, resource, action);
 }
 
-/** Foydalanuvchi ko'ra oladigan yozuv turlari. */
-function visibleKinds(membership: MemberRow | null): TransactionKind[] {
-  const permissions = permissionsOf(membership);
-  return TRANSACTION_KINDS.filter((kind) => can(permissions, kind, 'view'));
-}
-
 /**
  * So'rovni foydalanuvchi ko'ra oladigan turlar bilan cheklaydi. Klient qanday
  * filtr yuborishidan qat'i nazar, ruxsatsiz tur natijaga tushmaydi.
@@ -244,7 +238,8 @@ function scopeToVisibleKinds<T extends { filter?: { kinds?: TransactionKind[] } 
   query: T,
   membership: MemberRow | null,
 ): T {
-  const visible = visibleKinds(membership);
+  const permissions = permissionsOf(membership);
+  const visible = TRANSACTION_KINDS.filter((kind) => can(permissions, kind, 'view'));
   if (visible.length === 0) throw new AppError('FORBIDDEN', 'Yozuvlarni ko‘rish huquqingiz yo‘q');
 
   const requested = query.filter?.kinds;
@@ -395,18 +390,11 @@ async function handle<M extends ApiMethod>(
         throw new AppError('FORBIDDEN', 'Ochiq ro‘yxatdan o‘tish o‘chirilgan. Taklif havolasini so‘rang.');
       }
       const input = params as ApiParams<'auth.signUp'>;
-      // Taklif emailni faqat O'SHA email uchun tasdiqlaydi. Aks holda istalgan
-      // taklif havolasi bilan begona emailni «tasdiqlangan» qilib olish
-      // mumkin bo'lardi.
-      const invited = input.inviteToken
-        ? await orgs.invitePreview(input.inviteToken).catch(() => null)
-        : null;
-      const email = accounts.normalizeEmail(input.email);
       const created = await accounts.createWithPassword({
-        email,
+        email: input.email,
         password: input.password,
         ...(input.displayName === undefined ? {} : { displayName: input.displayName }),
-        emailVerified: invited !== null && invited.email.toLowerCase() === email,
+        emailVerified: Boolean(input.inviteToken),
       });
 
       const organizationId = await onboard(created, input.inviteToken);
@@ -609,41 +597,6 @@ async function handle<M extends ApiMethod>(
   }
 }
 
-/**
- * Ilova ochilgandagi boshlang'ich ma'lumot. Layout ham shuni to'g'ridan-to'g'ri
- * chaqiradi — sessiyani ikkinchi marta o'qimaslik uchun.
- *
- * Katalog va kurslar bir marta o'qiladi va balansga uzatiladi (avval ikki
- * martadan o'qilardi).
- */
-export async function buildBootstrap(ctx: OrgContext): Promise<Bootstrap> {
-  const organizationId = ctx.organization.id;
-  const zone = process.env.APP_TIMEZONE || 'UTC';
-  const today = todayIso(zone);
-
-  const [config, cat] = await Promise.all([
-    configService.getConfig(organizationId),
-    catalog.getCatalog(organizationId),
-  ]);
-  const rates = await fx.currentRates(
-    organizationId,
-    cat.accounts.map((account) => account.currency),
-    today,
-  );
-  const balanceList = await transactions.balances(organizationId, {}, { catalog: cat, rates });
-
-  return {
-    organization: orgs.toOrganization(ctx.organization),
-    config,
-    catalog: cat,
-    balances: balanceList,
-    rates,
-    today,
-    serverTimeZone: zone,
-    aiEnabled: ai.aiEnabled(),
-  };
-}
-
 function requireOrgContextOf(context: Context) {
   return requireOrgContext(context.session);
 }
@@ -675,11 +628,7 @@ async function handleOrgScoped<M extends ApiMethod>(
 
     case 'org.invite': {
       const input = params as ApiParams<'org.invite'>;
-      const result = await orgs.invite(
-        ctx.organization,
-        { user: ctx.user, role: ctx.role, permissions: permissionsOf(membership) },
-        input,
-      );
+      const result = await orgs.invite(ctx.organization, { user: ctx.user, role: ctx.role }, input);
       await audit.record(actor, 'org.invite', 'invite', result.id, { email: input.email, role: input.role });
       return result as ApiResult<M>;
     }
@@ -693,28 +642,43 @@ async function handleOrgScoped<M extends ApiMethod>(
 
     case 'org.updateMember': {
       const input = params as ApiParams<'org.updateMember'>;
-      await orgs.updateMember(
-        organizationId,
-        { userId: ctx.user.id, role: ctx.role, permissions: permissionsOf(membership) },
-        input,
-      );
+      await orgs.updateMember(organizationId, { userId: ctx.user.id, role: ctx.role }, input);
       await audit.record(actor, 'org.updateMember', 'member', input.userId, input);
       return { ok: true } as ApiResult<M>;
     }
 
     case 'org.removeMember': {
       const input = params as ApiParams<'org.removeMember'>;
-      await orgs.removeMember(
-        organizationId,
-        { userId: ctx.user.id, role: ctx.role, permissions: permissionsOf(membership) },
-        input.userId,
-      );
+      await orgs.removeMember(organizationId, { userId: ctx.user.id, role: ctx.role }, input.userId);
       await audit.record(actor, 'org.removeMember', 'member', String(input.userId), null);
       return { ok: true } as ApiResult<M>;
     }
 
-    case 'app.bootstrap':
-      return (await buildBootstrap(ctx)) as ApiResult<M>;
+    case 'app.bootstrap': {
+      const [config, cat] = await Promise.all([
+        configService.getConfig(organizationId),
+        catalog.getCatalog(organizationId),
+      ]);
+      const today = todayIso(process.env.APP_TIMEZONE || 'UTC');
+      const [balanceList, rates] = await Promise.all([
+        transactions.balances(organizationId, {}),
+        fx.currentRates(
+          organizationId,
+          cat.accounts.map((account) => account.currency),
+          today,
+        ),
+      ]);
+      return {
+        organization: orgs.toOrganization(ctx.organization),
+        config,
+        catalog: cat,
+        balances: balanceList,
+        rates,
+        today,
+        serverTimeZone: process.env.APP_TIMEZONE || 'UTC',
+        aiEnabled: ai.aiEnabled(),
+      } as ApiResult<M>;
+    }
 
     case 'tx.list':
       return (await transactions.list(
@@ -731,14 +695,6 @@ async function handleOrgScoped<M extends ApiMethod>(
     case 'tx.save': {
       const input = params as ApiParams<'tx.save'>;
       requireTransactionPermission(membership, input.kind, input.batchId ? 'edit' : 'create');
-      const batchId = optionalId(input.batchId, 'batchId');
-      if (batchId) {
-        // Tahrirda MAVJUD yozuvning turi ham tekshiriladi — aks holda faqat
-        // kirim huquqi bor odam chiqim yozuvini kirimga aylantirib yuborardi.
-        const existingKind = await transactions.batchKind(organizationId, batchId);
-        if (!existingKind) throw new AppError('NOT_FOUND', 'Tahrirlanayotgan yozuv topilmadi');
-        requireTransactionPermission(membership, existingKind, 'edit');
-      }
       return (await transactions.save(input, actor)) as ApiResult<M>;
     }
 
@@ -758,7 +714,6 @@ async function handleOrgScoped<M extends ApiMethod>(
       return (await transactions.accountLedger(
         organizationId,
         params as ApiParams<'tx.accountLedger'>,
-        visibleKinds(membership),
       )) as ApiResult<M>;
 
     case 'tx.dashboard':
@@ -789,14 +744,6 @@ async function handleOrgScoped<M extends ApiMethod>(
 
     case 'debt.pay': {
       const input = params as ApiParams<'debt.pay'>;
-      // Kassaga yozuv ochilsa — o'sha tur uchun ham huquq kerak.
-      if (input.postExpense) {
-        requireTransactionPermission(
-          membership,
-          await debt.paymentKind(organizationId, input.debtId),
-          'create',
-        );
-      }
       const result = await debt.pay(organizationId, input, actor);
       await audit.record(actor, 'debt.pay', 'debtPayment', result.id, {
         principalMinor: input.principalMinor ?? 0,
@@ -888,7 +835,7 @@ async function handleOrgScoped<M extends ApiMethod>(
 
     case 'fx.setManual': {
       const input = params as ApiParams<'fx.setManual'>;
-      const result = await fx.setManualRate(organizationId, input.date, input.currency, input.rate);
+      const result = await fx.setManualRate(input.date, input.currency, input.rate);
       await audit.record(actor, 'fx.setManual', 'fx', `${input.currency}:${input.date}`, input);
       return result as ApiResult<M>;
     }
@@ -969,8 +916,6 @@ async function handleOrgScoped<M extends ApiMethod>(
 
     case 'payroll.pay': {
       const input = params as ApiParams<'payroll.pay'>;
-      // Kassada chiqim ochiladi — uning uchun ham huquq kerak.
-      if (input.postExpense) requirePermission(membership, 'expense', 'create');
       const updated = await payroll.pay(organizationId, input, actor);
       await audit.record(actor, 'payroll.pay', 'payrollPayment', input.lineId, { amountMinor: input.amountMinor });
       return updated as ApiResult<M>;
