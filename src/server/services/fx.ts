@@ -37,7 +37,7 @@ async function fetchFromCbu(date: IsoDate, currency: CurrencyCode): Promise<FxRa
   const url = `https://cbu.uz/uz/arkhiv-kursov-valyut/json/${encodeURIComponent(currency)}/${date}/`;
   try {
     const response = await fetch(url, {
-      signal: AbortSignal.timeout(8000),
+      signal: AbortSignal.timeout(4000),
       headers: { accept: 'application/json' },
       cache: 'no-store',
     });
@@ -55,6 +55,35 @@ async function fetchFromCbu(date: IsoDate, currency: CurrencyCode): Promise<FxRa
     console.warn('FX fetch failed:', error instanceof Error ? error.message : error);
     return null;
   }
+}
+
+/**
+ * cbu.uz javobi shu server nusxasida qancha eslab qolinadi.
+ *
+ * Nega kerak: dam olish kunlari (va kurs hali e'lon qilinmagan paytda) cbu.uz
+ * so'ralgan sana uchun OLDINGI kunning kursini qaytaradi. U bazaga o'z sanasi
+ * bilan yoziladi — so'ralgan sana bilan yozilsa, keyin e'lon qilingan haqiqiy
+ * kurs o'rniga eskisi abadiy qolib ketardi. Natijada so'ralgan sana bazada
+ * topilmaydi va xotirasiz HAR bir sahifa ochilishi va har bir yozuv saqlanishi
+ * cbu.uz'ga qayta murojaat qilardi (8 soniyagacha kutib). Muvaffaqiyatsiz
+ * urinish ham eslab qolinadi: sayt javob bermasa, har so'rovda kutib o'tirmaymiz.
+ */
+const FETCH_MEMO_MS = 30 * 60_000;
+const fetchMemo = new Map<string, { at: number; result: Promise<FxRateResult | null> }>();
+
+export function fetchFromCbuOnce(date: IsoDate, currency: CurrencyCode): Promise<FxRateResult | null> {
+  const key = `${currency}:${date}`;
+  const hit = fetchMemo.get(key);
+  if (hit && Date.now() - hit.at < FETCH_MEMO_MS) return hit.result;
+
+  if (fetchMemo.size > 500) fetchMemo.clear();
+  // Va'da saqlanadi — bir vaqtda kelgan so'rovlar bitta murojaatni kutadi.
+  const result = fetchFromCbu(date, currency).then(async (fetched) => {
+    if (fetched) await persist(fetched).catch(() => undefined);
+    return fetched;
+  });
+  fetchMemo.set(key, { at: Date.now(), result });
+  return result;
 }
 
 async function persist(result: FxRateResult): Promise<void> {
@@ -158,11 +187,8 @@ export async function getRate(
   if (exact) return exact;
 
   if (config.fxProvider === 'cbu.uz') {
-    const fetched = await fetchFromCbu(date, upper);
-    if (fetched) {
-      await persist(fetched);
-      return fetched;
-    }
+    const fetched = await fetchFromCbuOnce(date, upper);
+    if (fetched) return fetched;
   }
 
   const earlier = await nearestEarlierRate(organizationId, date, upper);

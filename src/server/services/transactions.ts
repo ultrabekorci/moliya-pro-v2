@@ -31,6 +31,7 @@ import type {
   AccountBalance,
   AccountLedger,
   AccountLedgerMove,
+  Catalog,
   IsoDate,
   MinorUnits,
   DashboardStats,
@@ -618,9 +619,17 @@ export async function listGrouped(
 // Balans
 // ---------------------------------------------------------------------------
 
-export async function balances(organizationId: string, query: BalanceQuery): Promise<AccountBalance[]> {
+/**
+ * `preloaded` — chaqiruvchi allaqachon o'qib qo'ygan katalog va kurslar
+ * (masalan boshlang'ich yuklashda), ular qayta so'ralmaydi.
+ */
+export async function balances(
+  organizationId: string,
+  query: BalanceQuery,
+  preloaded: { catalog?: Catalog; rates?: Record<string, number> } = {},
+): Promise<AccountBalance[]> {
   const config = await getConfig(organizationId);
-  const catalog = await getCatalog(organizationId);
+  const catalog = preloaded.catalog ?? (await getCatalog(organizationId));
   const asOf = query.asOf && isIsoDate(query.asOf) ? query.asOf : undefined;
 
   const conditions: SQL[] = [eq(transactions.organizationId, organizationId), isNull(transactions.deletedAt)];
@@ -666,11 +675,13 @@ export async function balances(organizationId: string, query: BalanceQuery): Pro
     });
   }
 
-  const rates = await currentRates(
-    organizationId,
-    catalog.accounts.map((account) => account.currency),
-    todayIso(),
-  );
+  const rates =
+    preloaded.rates ??
+    (await currentRates(
+      organizationId,
+      catalog.accounts.map((account) => account.currency),
+      todayIso(process.env.APP_TIMEZONE || 'UTC'),
+    ));
 
   return combineBalances(catalog.accounts, movements, {
     baseCurrency: config.baseCurrency,

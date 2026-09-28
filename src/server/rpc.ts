@@ -18,7 +18,7 @@ import { db } from '@/db';
 import { loginAttempts } from '@/db/schema';
 import type { MemberRow, OrganizationRow, UserRow } from '@/db/schema';
 import { AppError } from '@/shared/api';
-import type { ApiMethod, ApiParams, ApiResult, RpcResponse, SessionInfo } from '@/shared/api';
+import type { ApiMethod, ApiParams, ApiResult, Bootstrap, RpcResponse, SessionInfo } from '@/shared/api';
 import { can, effectivePermissions } from '@/shared/permissions';
 import { TRANSACTION_KINDS } from '@/shared/types';
 import type { Action, Permissions, Resource, Role, TransactionKind } from '@/shared/types';
@@ -34,7 +34,7 @@ import {
   rotateSession,
   setActiveOrganization,
 } from './session';
-import type { SessionState } from './session';
+import type { OrgContext, SessionState } from './session';
 import { emailEnabled } from './auth/mailer';
 import { googleEnabled, telegramBotUsername, telegramEnabled } from './auth/oauth';
 import * as telegramBot from './auth/telegram-bot';
@@ -609,6 +609,41 @@ async function handle<M extends ApiMethod>(
   }
 }
 
+/**
+ * Ilova ochilgandagi boshlang'ich ma'lumot. Layout ham shuni to'g'ridan-to'g'ri
+ * chaqiradi — sessiyani ikkinchi marta o'qimaslik uchun.
+ *
+ * Katalog va kurslar bir marta o'qiladi va balansga uzatiladi (avval ikki
+ * martadan o'qilardi).
+ */
+export async function buildBootstrap(ctx: OrgContext): Promise<Bootstrap> {
+  const organizationId = ctx.organization.id;
+  const zone = process.env.APP_TIMEZONE || 'UTC';
+  const today = todayIso(zone);
+
+  const [config, cat] = await Promise.all([
+    configService.getConfig(organizationId),
+    catalog.getCatalog(organizationId),
+  ]);
+  const rates = await fx.currentRates(
+    organizationId,
+    cat.accounts.map((account) => account.currency),
+    today,
+  );
+  const balanceList = await transactions.balances(organizationId, {}, { catalog: cat, rates });
+
+  return {
+    organization: orgs.toOrganization(ctx.organization),
+    config,
+    catalog: cat,
+    balances: balanceList,
+    rates,
+    today,
+    serverTimeZone: zone,
+    aiEnabled: ai.aiEnabled(),
+  };
+}
+
 function requireOrgContextOf(context: Context) {
   return requireOrgContext(context.session);
 }
@@ -678,31 +713,8 @@ async function handleOrgScoped<M extends ApiMethod>(
       return { ok: true } as ApiResult<M>;
     }
 
-    case 'app.bootstrap': {
-      const [config, cat] = await Promise.all([
-        configService.getConfig(organizationId),
-        catalog.getCatalog(organizationId),
-      ]);
-      const today = todayIso(process.env.APP_TIMEZONE || 'UTC');
-      const [balanceList, rates] = await Promise.all([
-        transactions.balances(organizationId, {}),
-        fx.currentRates(
-          organizationId,
-          cat.accounts.map((account) => account.currency),
-          today,
-        ),
-      ]);
-      return {
-        organization: orgs.toOrganization(ctx.organization),
-        config,
-        catalog: cat,
-        balances: balanceList,
-        rates,
-        today,
-        serverTimeZone: process.env.APP_TIMEZONE || 'UTC',
-        aiEnabled: ai.aiEnabled(),
-      } as ApiResult<M>;
-    }
+    case 'app.bootstrap':
+      return (await buildBootstrap(ctx)) as ApiResult<M>;
 
     case 'tx.list':
       return (await transactions.list(
