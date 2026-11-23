@@ -1,5 +1,5 @@
 {
-  "id": "0697f95e-eed0-4a0f-8fbd-85978825ce79",
+  "id": "c36d3f88-8e5c-491e-a828-e417c256d3a3",
   "prevId": "acff8b62-56dd-411c-9e77-4a324d1eb451",
   "version": "7",
   "dialect": "postgresql",
@@ -1249,6 +1249,73 @@
         }
       },
       "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.fx_manual_rates": {
+      "name": "fx_manual_rates",
+      "schema": "",
+      "columns": {
+        "organization_id": {
+          "name": "organization_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "date": {
+          "name": "date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "currency": {
+          "name": "currency",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "rate": {
+          "name": "rate",
+          "type": "double precision",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "fx_manual_rates_organization_id_organizations_id_fk": {
+          "name": "fx_manual_rates_organization_id_organizations_id_fk",
+          "tableFrom": "fx_manual_rates",
+          "tableTo": "organizations",
+          "columnsFrom": [
+            "organization_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "fx_manual_rates_organization_id_date_currency_pk": {
+          "name": "fx_manual_rates_organization_id_date_currency_pk",
+          "columns": [
+            "organization_id",
+            "date",
+            "currency"
+          ]
+        }
+      },
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},

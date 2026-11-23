@@ -43,7 +43,7 @@ export async function toPublicUser(row: UserRow, identityRows?: IdentityRow[]): 
     email: row.email,
     login: row.login,
     displayName: row.displayName || row.email || row.login || 'Foydalanuvchi',
-    avatarUrl: row.avatarUrl,
+    avatarUrl: safeAvatarUrl(row.avatarUrl),
     emailVerified: row.emailVerifiedAt !== null,
     hasPassword: row.passwordHash !== null,
     providers,
@@ -219,6 +219,22 @@ export async function resetPassword(token: string, password: string): Promise<vo
 // ---------------------------------------------------------------------------
 
 /**
+ * Avatar manzili bazaga va klientga faqat xavfsiz ko'rinishda o'tadi:
+ * `https` va Bot API fayl manzili EMAS (unda bot tokeni turadi).
+ */
+export function safeAvatarUrl(value: string | null | undefined): string | null {
+  if (!value) return null;
+  try {
+    const url = new URL(value);
+    if (url.protocol !== 'https:') return null;
+    if (url.hostname === 'api.telegram.org') return null;
+    return url.toString();
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Google/Telegram profilidan hisob topadi yoki yaratadi.
  *
  * Tartib:
@@ -236,11 +252,13 @@ export async function findOrCreateFromProfile(profile: ExternalProfile): Promise
     )
     .limit(1);
 
+  const avatarUrl = safeAvatarUrl(profile.avatarUrl);
+
   if (linked[0]) {
     const user = linked[0].user;
     // Avatar/ism o'zgargan bo'lishi mumkin — yangilab qo'yamiz.
-    if (profile.avatarUrl && profile.avatarUrl !== user.avatarUrl) {
-      await db.update(users).set({ avatarUrl: profile.avatarUrl }).where(eq(users.id, user.id));
+    if (avatarUrl && avatarUrl !== user.avatarUrl) {
+      await db.update(users).set({ avatarUrl }).where(eq(users.id, user.id));
     }
     return user;
   }
@@ -248,16 +266,27 @@ export async function findOrCreateFromProfile(profile: ExternalProfile): Promise
   if (profile.email && profile.emailVerified) {
     const existing = await findByEmail(profile.email);
     if (existing) {
+      if (!existing.emailVerifiedAt) {
+        // Email hech qachon tasdiqlanmagan — ya'ni hisobni kim ochgani
+        // noma'lum: birov boshqa odamning emaili bilan oldindan ro'yxatdan
+        // o'tib, egasi Google bilan kelishini kutayotgan bo'lishi mumkin.
+        // Email egasi hozirgina isbotlandi, shuning uchun undan boshqa
+        // barcha kirish yo'llari (parol, boshqa ulangan usullar, ochiq
+        // sessiyalar) bekor qilinadi.
+        await db
+          .update(users)
+          .set({ emailVerifiedAt: new Date(), passwordHash: null, updatedAt: new Date() })
+          .where(eq(users.id, existing.id));
+        await db.delete(identities).where(eq(identities.userId, existing.id));
+        await destroyAllSessionsFor(existing.id);
+      }
       await db.insert(identities).values({
         userId: existing.id,
         provider: profile.provider,
         providerAccountId: profile.providerAccountId,
         email: profile.email,
       });
-      if (!existing.emailVerifiedAt) {
-        await db.update(users).set({ emailVerifiedAt: new Date() }).where(eq(users.id, existing.id));
-      }
-      return existing;
+      return (await findById(existing.id)) ?? existing;
     }
   }
 
@@ -267,7 +296,7 @@ export async function findOrCreateFromProfile(profile: ExternalProfile): Promise
       email: profile.email,
       emailVerifiedAt: profile.email && profile.emailVerified ? new Date() : null,
       displayName: profile.displayName,
-      avatarUrl: profile.avatarUrl,
+      avatarUrl,
       passwordHash: null,
     })
     .returning();
@@ -320,8 +349,9 @@ export async function linkProvider(user: UserRow, profile: ExternalProfile): Pro
   });
 
   // Avatar bo'sh bo'lsa — Telegramnikini olib qo'yamiz.
-  if (profile.avatarUrl && !user.avatarUrl) {
-    await db.update(users).set({ avatarUrl: profile.avatarUrl }).where(eq(users.id, user.id));
+  const avatarUrl = safeAvatarUrl(profile.avatarUrl);
+  if (avatarUrl && !user.avatarUrl) {
+    await db.update(users).set({ avatarUrl }).where(eq(users.id, user.id));
   }
 }
 

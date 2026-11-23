@@ -61,8 +61,15 @@
     {
       "idx": 8,
       "version": "7",
+      "when": 1790598308395,
+      "tag": "0008_security_fixes",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
       "when": 1795420800000,
-      "tag": "0008_lock_public_api",
+      "tag": "0009_lock_public_api",
       "breakpoints": true
     }
   ]

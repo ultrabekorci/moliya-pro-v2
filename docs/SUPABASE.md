@@ -8,8 +8,10 @@ eski bazaga yozilgan narsa yangisiga tushmaydi.
 ## 1. Supabase loyihasi
 
 1. [supabase.com](https://supabase.com) → **New project**.
-2. **Region** — Vercel funksiyalari turgan joyga yaqin. Neon `eu-central-1` da
-   bo'lsa, **Central EU (Frankfurt)** ni tanlang.
+2. **Region** — Vercel funksiyalari turgan joyga yaqin (Vercel → Project →
+   Settings → Functions → Region). Hozirgi Neon bazasi `us-east-2` da; Vercel
+   standart `iad1` (Washington) bo'lsa, **East US (North Virginia)** ni tanlang.
+   Quyidagi misollardagi `eu-central-1` o'rniga o'z mintaqangiz turadi.
 3. **Database password** ni saqlab qo'ying. Unda `@ : / ? #` kabi belgilar
    bo'lsa, manzilga qo'yishda URL-kodlash kerak — oddiy harf-raqamli parol qulay.
 
@@ -40,7 +42,7 @@ postgresql://postgres.abcdefgh:PAROL@aws-0-eu-central-1.pooler.supabase.com:5432
 Supabase `public` sxemasini avtomatik ravishda REST API (`anon` kalit) orqali
 ochadi. Ilovaga bu kerak emas.
 
-- `0008_lock_public_api` migratsiyasi buni o'zi yopadi: har bir jadvalda RLS
+- `0009_lock_public_api` migratsiyasi buni o'zi yopadi: har bir jadvalda RLS
   yoqiladi va `anon`/`authenticated` rollaridan huquqlar olinadi.
 - Qo'shimcha ehtiyot uchun: **Project Settings → Data API** → **Enable Data API**
   ni o'chiring (yoki «Exposed schemas» dan `public` ni olib tashlang).
@@ -104,5 +106,5 @@ ishga tushiring.
 - `.env.migrate.local` ni o'chiring — unda ikkala bazaning paroli bor.
 - Supabase bepul tarifida loyiha **7 kun faoliyatsiz** qolsa uxlab qoladi va
   qo'lda uyg'otish kerak bo'ladi. Doimiy ishlatiladigan sayt uchun muammo emas.
-- Yangi jadval qo'shilganda Data API orqali ochilib qolmaydi: `0008`
+- Yangi jadval qo'shilganda Data API orqali ochilib qolmaydi: `0009`
   migratsiyasi `anon`/`authenticated` uchun standart huquqlarni ham olib tashlagan.

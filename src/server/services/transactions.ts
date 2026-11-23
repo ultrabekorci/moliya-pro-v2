@@ -14,6 +14,7 @@
 import { and, desc, eq, gte, ilike, inArray, isNull, lt, lte, or, sql } from 'drizzle-orm';
 import type { SQL } from 'drizzle-orm';
 import { db, transactional } from '@/db';
+import type { Tx } from '@/db';
 import { accounts, categories, points, transactions } from '@/db/schema';
 import type { TransactionRow } from '@/db/schema';
 import { AppError, validationError } from '@/shared/api';
@@ -30,6 +31,7 @@ import type {
   AccountBalance,
   AccountLedger,
   AccountLedgerMove,
+  Catalog,
   IsoDate,
   MinorUnits,
   DashboardStats,
@@ -415,8 +417,9 @@ export async function batchKind(organizationId: string, batchId: string): Promis
   return (rows[0]?.kind as TransactionKind | undefined) ?? null;
 }
 
-export async function remove(batchId: string, actor: Actor): Promise<void> {
-  await transactional(async (tx) => {
+/** `outer` berilsa — chaqiruvchining tranzaksiyasi ichida bajariladi. */
+export async function remove(batchId: string, actor: Actor, outer?: Tx): Promise<void> {
+  const run = async (tx: Tx): Promise<void> => {
     const updated = await tx
       .update(transactions)
       .set({ deletedAt: new Date(), deletedBy: actor.id })
@@ -431,7 +434,8 @@ export async function remove(batchId: string, actor: Actor): Promise<void> {
 
     if (updated.length === 0) throw new AppError('NOT_FOUND', 'Yozuv topilmadi');
     await audit.record(actor, 'transaction.delete', 'transaction', batchId, { rows: updated.length }, tx);
-  });
+  };
+  await (outer ? run(outer) : transactional(run));
 }
 
 // ---------------------------------------------------------------------------
@@ -615,9 +619,17 @@ export async function listGrouped(
 // Balans
 // ---------------------------------------------------------------------------
 
-export async function balances(organizationId: string, query: BalanceQuery): Promise<AccountBalance[]> {
+/**
+ * `preloaded` — chaqiruvchi allaqachon o'qib qo'ygan katalog va kurslar
+ * (masalan boshlang'ich yuklashda), ular qayta so'ralmaydi.
+ */
+export async function balances(
+  organizationId: string,
+  query: BalanceQuery,
+  preloaded: { catalog?: Catalog; rates?: Record<string, number> } = {},
+): Promise<AccountBalance[]> {
   const config = await getConfig(organizationId);
-  const catalog = await getCatalog(organizationId);
+  const catalog = preloaded.catalog ?? (await getCatalog(organizationId));
   const asOf = query.asOf && isIsoDate(query.asOf) ? query.asOf : undefined;
 
   const conditions: SQL[] = [eq(transactions.organizationId, organizationId), isNull(transactions.deletedAt)];
@@ -663,11 +675,13 @@ export async function balances(organizationId: string, query: BalanceQuery): Pro
     });
   }
 
-  const rates = await currentRates(
-    organizationId,
-    catalog.accounts.map((account) => account.currency),
-    todayIso(),
-  );
+  const rates =
+    preloaded.rates ??
+    (await currentRates(
+      organizationId,
+      catalog.accounts.map((account) => account.currency),
+      todayIso(process.env.APP_TIMEZONE || 'UTC'),
+    ));
 
   return combineBalances(catalog.accounts, movements, {
     baseCurrency: config.baseCurrency,
@@ -687,7 +701,16 @@ export async function balances(organizationId: string, query: BalanceQuery): Pro
  * Kunlik yig'indilar SQL'da hisoblanadi — butun tarix xotiraga yuklanmaydi.
  * Faqat ko'rsatiladigan harakatlar (`limit`) to'liq qator sifatida olinadi.
  */
-export async function accountLedger(organizationId: string, query: AccountLedgerQuery): Promise<AccountLedger> {
+/**
+ * `visibleKinds` — foydalanuvchi ko'ra oladigan yozuv turlari. Qolgan turdagi
+ * harakatlar ro'yxatda summasi bilan qoladi (aks holda qoldiq zanjiri
+ * uziladi), lekin tafsiloti (izoh, nuqta, kategoriya, `batchId`) yashiriladi.
+ */
+export async function accountLedger(
+  organizationId: string,
+  query: AccountLedgerQuery,
+  visibleKinds: readonly TransactionKind[],
+): Promise<AccountLedger> {
   const catalog = await getCatalog(organizationId);
   const accountId = requireId(query.accountId, 'hisob');
   const account = catalog.accounts.find((item) => item.id === accountId);
@@ -809,17 +832,18 @@ export async function accountLedger(organizationId: string, query: AccountLedger
   for (const row of moveRows) {
     const tx = toDomain(row);
     const deltaMinor = movementDelta(tx, accountId);
+    const visible = visibleKinds.includes(tx.kind);
     moves.push({
       id: tx.id,
-      batchId: tx.batchId,
+      batchId: visible ? tx.batchId : '',
       date: tx.date,
       kind: tx.kind,
       deltaMinor,
       balanceAfterMinor: after,
-      pointId: tx.pointId,
-      categoryId: tx.categoryId,
+      pointId: visible ? tx.pointId : null,
+      categoryId: visible ? tx.categoryId : null,
       counterAccountId: tx.accountId === accountId ? tx.counterAccountId : tx.accountId,
-      note: tx.note,
+      note: visible ? tx.note : '',
     });
     after -= deltaMinor;
   }

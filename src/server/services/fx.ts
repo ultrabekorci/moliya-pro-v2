@@ -1,14 +1,18 @@
 /**
  * Valyuta kurslari.
  *
- * Tartib: baza (aniq sana) → tashqi API → baza (eng yaqin oldingi sana).
+ * Tartib: tashkilotning qo'lda kiritgan kursi (aniq sana) → umumiy kesh (aniq
+ * sana) → tashqi API → eng yaqin oldingi sana (ikkala manbadan).
+ *
+ * Qo'lda kiritilgan kurs faqat o'z tashkilotiga ta'sir qiladi (`fx_manual_rates`);
+ * umumiy `fx_rates` jadvaliga faqat rasmiy manbadan olingan kurs yoziladi.
  * Hech qaysi manba javob bermasa xato qaytariladi — jimgina 0 emas.
  * Internet ishlamasa kursni qo'lda kiritish mumkin.
  */
 
 import { and, desc, eq, lte, sql } from 'drizzle-orm';
 import { db } from '@/db';
-import { fxRates } from '@/db/schema';
+import { fxManualRates, fxRates } from '@/db/schema';
 import { AppError } from '@/shared/api';
 import type { FxRateResult } from '@/shared/api';
 import type { CurrencyCode, IsoDate } from '@/shared/types';
@@ -33,7 +37,7 @@ async function fetchFromCbu(date: IsoDate, currency: CurrencyCode): Promise<FxRa
   const url = `https://cbu.uz/uz/arkhiv-kursov-valyut/json/${encodeURIComponent(currency)}/${date}/`;
   try {
     const response = await fetch(url, {
-      signal: AbortSignal.timeout(8000),
+      signal: AbortSignal.timeout(4000),
       headers: { accept: 'application/json' },
       cache: 'no-store',
     });
@@ -51,6 +55,35 @@ async function fetchFromCbu(date: IsoDate, currency: CurrencyCode): Promise<FxRa
     console.warn('FX fetch failed:', error instanceof Error ? error.message : error);
     return null;
   }
+}
+
+/**
+ * cbu.uz javobi shu server nusxasida qancha eslab qolinadi.
+ *
+ * Nega kerak: dam olish kunlari (va kurs hali e'lon qilinmagan paytda) cbu.uz
+ * so'ralgan sana uchun OLDINGI kunning kursini qaytaradi. U bazaga o'z sanasi
+ * bilan yoziladi — so'ralgan sana bilan yozilsa, keyin e'lon qilingan haqiqiy
+ * kurs o'rniga eskisi abadiy qolib ketardi. Natijada so'ralgan sana bazada
+ * topilmaydi va xotirasiz HAR bir sahifa ochilishi va har bir yozuv saqlanishi
+ * cbu.uz'ga qayta murojaat qilardi (8 soniyagacha kutib). Muvaffaqiyatsiz
+ * urinish ham eslab qolinadi: sayt javob bermasa, har so'rovda kutib o'tirmaymiz.
+ */
+const FETCH_MEMO_MS = 30 * 60_000;
+const fetchMemo = new Map<string, { at: number; result: Promise<FxRateResult | null> }>();
+
+export function fetchFromCbuOnce(date: IsoDate, currency: CurrencyCode): Promise<FxRateResult | null> {
+  const key = `${currency}:${date}`;
+  const hit = fetchMemo.get(key);
+  if (hit && Date.now() - hit.at < FETCH_MEMO_MS) return hit.result;
+
+  if (fetchMemo.size > 500) fetchMemo.clear();
+  // Va'da saqlanadi — bir vaqtda kelgan so'rovlar bitta murojaatni kutadi.
+  const result = fetchFromCbu(date, currency).then(async (fetched) => {
+    if (fetched) await persist(fetched).catch(() => undefined);
+    return fetched;
+  });
+  fetchMemo.set(key, { at: Date.now(), result });
+  return result;
 }
 
 async function persist(result: FxRateResult): Promise<void> {
@@ -78,15 +111,59 @@ async function storedRate(date: IsoDate, currency: CurrencyCode): Promise<FxRate
   return row ? { currency, rate: row.rate, effectiveDate: row.date, source: row.source } : null;
 }
 
-async function nearestEarlierRate(date: IsoDate, currency: CurrencyCode): Promise<FxRateResult | null> {
+async function manualRate(
+  organizationId: string,
+  date: IsoDate,
+  currency: CurrencyCode,
+): Promise<FxRateResult | null> {
   const rows = await db
     .select()
-    .from(fxRates)
-    .where(and(eq(fxRates.currency, currency), lte(fxRates.date, date)))
-    .orderBy(desc(fxRates.date))
+    .from(fxManualRates)
+    .where(
+      and(
+        eq(fxManualRates.organizationId, organizationId),
+        eq(fxManualRates.date, date),
+        eq(fxManualRates.currency, currency),
+      ),
+    )
     .limit(1);
   const row = rows[0];
-  return row ? { currency, rate: row.rate, effectiveDate: row.date, source: row.source } : null;
+  return row ? { currency, rate: row.rate, effectiveDate: row.date, source: 'manual' } : null;
+}
+
+/** Sanagacha bo'lgan eng so'nggi kurs — tashkilotning qo'lda kiritgani yoki umumiy keshdagi. */
+async function nearestEarlierRate(
+  organizationId: string,
+  date: IsoDate,
+  currency: CurrencyCode,
+): Promise<FxRateResult | null> {
+  const [shared, manual] = await Promise.all([
+    db
+      .select()
+      .from(fxRates)
+      .where(and(eq(fxRates.currency, currency), lte(fxRates.date, date)))
+      .orderBy(desc(fxRates.date))
+      .limit(1),
+    db
+      .select()
+      .from(fxManualRates)
+      .where(
+        and(
+          eq(fxManualRates.organizationId, organizationId),
+          eq(fxManualRates.currency, currency),
+          lte(fxManualRates.date, date),
+        ),
+      )
+      .orderBy(desc(fxManualRates.date))
+      .limit(1),
+  ]);
+
+  const a = shared[0];
+  const b = manual[0];
+  // Bir xil sanada tashkilotning o'z kursi ustun turadi.
+  if (b && (!a || b.date >= a.date))
+    return { currency, rate: b.rate, effectiveDate: b.date, source: 'manual' };
+  return a ? { currency, rate: a.rate, effectiveDate: a.date, source: a.source } : null;
 }
 
 export async function getRate(
@@ -103,35 +180,45 @@ export async function getRate(
   }
   if (!isIsoDate(date)) throw new AppError('VALIDATION', 'Sana noto‘g‘ri');
 
+  const own = await manualRate(organizationId, date, upper);
+  if (own) return own;
+
   const exact = await storedRate(date, upper);
   if (exact) return exact;
 
   if (config.fxProvider === 'cbu.uz') {
-    const fetched = await fetchFromCbu(date, upper);
-    if (fetched) {
-      await persist(fetched);
-      return fetched;
-    }
+    const fetched = await fetchFromCbuOnce(date, upper);
+    if (fetched) return fetched;
   }
 
-  const earlier = await nearestEarlierRate(date, upper);
+  const earlier = await nearestEarlierRate(organizationId, date, upper);
   if (earlier) return earlier;
 
   throw new AppError('NOT_FOUND', `${upper} uchun kurs topilmadi. Sozlamalardan kursni qo‘lda kiriting.`);
 }
 
-export async function setManualRate(date: IsoDate, currency: CurrencyCode, rate: number): Promise<FxRateResult> {
+export async function setManualRate(
+  organizationId: string,
+  date: IsoDate,
+  currency: CurrencyCode,
+  rate: number,
+): Promise<FxRateResult> {
   if (!isIsoDate(date)) throw new AppError('VALIDATION', 'Sana noto‘g‘ri');
   if (!Number.isFinite(rate) || rate <= 0) throw new AppError('VALIDATION', 'Kurs musbat son bo‘lishi kerak');
+  const upper = String(currency ?? '')
+    .trim()
+    .toUpperCase();
+  if (!/^[A-Z]{3}$/.test(upper)) throw new AppError('VALIDATION', 'Valyuta kodi noto‘g‘ri');
 
-  const result: FxRateResult = {
-    currency: currency.toUpperCase(),
-    rate,
-    effectiveDate: date,
-    source: 'manual',
-  };
-  await persist(result);
-  return result;
+  await db
+    .insert(fxManualRates)
+    .values({ organizationId, date, currency: upper, rate })
+    .onConflictDoUpdate({
+      target: [fxManualRates.organizationId, fxManualRates.date, fxManualRates.currency],
+      set: { rate, updatedAt: new Date() },
+    });
+
+  return { currency: upper, rate, effectiveDate: date, source: 'manual' };
 }
 
 /**
@@ -156,7 +243,7 @@ export async function currentRates(
       try {
         rates[currency] = (await getRate(organizationId, today, currency)).rate;
       } catch {
-        const fallback = await nearestEarlierRate(today, currency);
+        const fallback = await nearestEarlierRate(organizationId, today, currency);
         if (fallback) rates[currency] = fallback.rate;
       }
     }),
