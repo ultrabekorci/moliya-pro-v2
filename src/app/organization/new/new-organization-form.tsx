@@ -19,14 +19,9 @@ export function NewOrganizationForm({ first }: { first: boolean }) {
   return (
     <>
       <h1 className="auth__title">{first ? 'Tashkilot oching' : 'Yangi tashkilot'}</h1>
-      <p className="auth__subtitle">
-        {first
-          ? 'Barcha moliyaviy yozuvlar tashkilotga tegishli. Nomni keyin ham o‘zgartirish mumkin.'
-          : 'Yangi tashkilotda siz egasi bo‘lasiz. Tashkilotlar orasida yuqoridagi almashtirgich orqali o‘tasiz.'}
-      </p>
 
       <form className="auth__form" onSubmit={form.submit}>
-        <Field label="Tashkilot nomi" hint="Masalan: Greenpen Holding">
+        <Field label="Tashkilot nomi">
           {(id) => (
             <input
               id={id}

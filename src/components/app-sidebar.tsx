@@ -12,28 +12,32 @@ import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useApp, useTheme } from './providers';
-import { Button, IconButton } from './ui';
-import { formatHuman } from '@/shared/dates';
+import { IconButton } from './ui';
+import { Icon } from './icons';
+import type { IconName } from './icons';
 
 interface NavItem {
   href: string;
   label: string;
+  icon: IconName;
   visible(allowed: ReturnType<typeof useApp>['allowed']): boolean;
 }
 
 const NAV: NavItem[] = [
-  { href: '/dashboard', label: 'Dashboard', visible: (allowed) => allowed('dashboard', 'view') },
+  { href: '/dashboard', icon: 'dashboard', label: 'Dashboard', visible: (allowed) => allowed('dashboard', 'view') },
   {
     href: '/transactions',
+    icon: 'transactions',
     label: 'Tranzaksiyalar',
     visible: (allowed) => allowed('income', 'view') || allowed('expense', 'view') || allowed('transfer', 'view'),
   },
-  { href: '/accounts', label: 'Hisoblar', visible: (allowed) => allowed('catalog', 'view') },
-  { href: '/reports', label: 'Hisobotlar', visible: (allowed) => allowed('dashboard', 'view') },
-  { href: '/payroll', label: 'Oylik', visible: (allowed) => allowed('payroll', 'view') },
-  { href: '/debts', label: 'Qarzlar', visible: (allowed) => allowed('debt', 'view') },
+  { href: '/accounts', icon: 'wallet', label: 'Hisoblar', visible: (allowed) => allowed('catalog', 'view') },
+  { href: '/reports', icon: 'chart', label: 'Hisobotlar', visible: (allowed) => allowed('dashboard', 'view') },
+  { href: '/payroll', icon: 'users', label: 'Oylik', visible: (allowed) => allowed('payroll', 'view') },
+  { href: '/debts', icon: 'landmark', label: 'Qarzlar', visible: (allowed) => allowed('debt', 'view') },
   {
     href: '/settings',
+    icon: 'settings',
     label: 'Sozlamalar',
     // Sozlamalar sahifasi har doim ochiq: unda shaxsiy profil bo'limi ham bor.
     visible: () => true,
@@ -80,16 +84,13 @@ function OrganizationSwitcher() {
         onClick={() => setOpen((current) => !current)}
       >
         <span className="sidebar__logo" aria-hidden="true">
-          ₴
+          {organization.name.trim().charAt(0).toUpperCase() || 'M'}
         </span>
         <span className="sidebar__brand-text">
           <strong className="sidebar__org">{organization.name}</strong>
-          <span className="sidebar__org-hint">
-            tashkilot{' '}
-            <span className="org-switcher__caret" aria-hidden="true">
-              ▾
-            </span>
-          </span>
+        </span>
+        <span className="org-switcher__caret" aria-hidden="true">
+          <Icon name="chevron" size={16} />
         </span>
       </button>
 
@@ -129,7 +130,7 @@ function OrganizationSwitcher() {
  * ishlatilayotgan bo'lsagina ko'rsatiladi — aks holda aytadigan gapi yo'q.
  */
 function RateCard() {
-  const { rates, baseCurrency, config, today } = useApp();
+  const { rates, baseCurrency, config } = useApp();
 
   const others = Object.entries(rates)
     .filter(([currency]) => currency !== baseCurrency)
@@ -147,9 +148,14 @@ function RateCard() {
           1 {currency} = {rate.toLocaleString('ru-RU', { maximumFractionDigits: 2 })} {baseCurrency}
         </span>
       ))}
-      <span className="sidebar__rates-hint">{formatHuman(today)} holatiga</span>
     </div>
   );
+}
+
+function initials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  const letters = (parts[0]?.charAt(0) ?? '') + (parts.length > 1 ? (parts[parts.length - 1]?.charAt(0) ?? '') : '');
+  return letters.toUpperCase() || '?';
 }
 
 export function AppSidebar() {
@@ -169,7 +175,8 @@ export function AppSidebar() {
             className={`sidebar__link${pathname.startsWith(item.href) ? ' sidebar__link--active' : ''}`}
             aria-current={pathname.startsWith(item.href) ? 'page' : undefined}
           >
-            {item.label}
+            <Icon name={item.icon} />
+            <span>{item.label}</span>
           </Link>
         ))}
       </nav>
@@ -177,13 +184,16 @@ export function AppSidebar() {
       <div className="sidebar__foot">
         <RateCard />
         <div className="sidebar__user">
+          <span className="sidebar__avatar" aria-hidden="true">
+            {initials(user.displayName)}
+          </span>
           <span className="sidebar__user-name" title={user.displayName}>
             {user.displayName}
           </span>
           <IconButton label="Mavzuni almashtirish" icon="◐" onClick={toggle} />
-          <Button size="small" onClick={() => void logout()}>
-            Chiqish
-          </Button>
+          <button className="icon-button" type="button" title="Chiqish" aria-label="Chiqish" onClick={() => void logout()}>
+            <Icon name="logout" size={16} />
+          </button>
         </div>
       </div>
     </aside>

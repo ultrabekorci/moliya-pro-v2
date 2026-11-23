@@ -91,12 +91,12 @@ export default function AccountsPage() {
   }, [load]);
 
   if (!app.allowed('catalog', 'view')) {
-    return <EmptyState title="Ruxsat yo‘q" hint="Hisoblarni ko‘rish huquqi berilmagan." />;
+    return <EmptyState title="Ruxsat yo‘q" />;
   }
 
   if (rows.length === 0) {
     return (
-      <EmptyState title="Hisoblar yo‘q" hint="Naqd, Uzcard, Bank, Dollar kassa… Sozlamalardan qo‘shing." />
+      <EmptyState title="Hisoblar yo‘q" />
     );
   }
 
@@ -164,7 +164,7 @@ export default function AccountsPage() {
 
       <section className="ledger__detail">
         {!account ? (
-          <EmptyState title="Hisob tanlanmagan" hint="Chapdagi ro‘yxatdan birini tanlang." />
+          <EmptyState title="Hisob tanlanmagan" />
         ) : (
           <>
             <div className="ledger__head">
@@ -175,7 +175,7 @@ export default function AccountsPage() {
                   {account.showInBalance ? <span className="badge badge--muted">Balansda</span> : null}
                 </div>
                 <p className="ledger__meta">
-                  {account.currency} · tartib {account.sortOrder}
+                  {account.currency}
                   {ledger?.firstDate ? ` · birinchi harakat ${formatHuman(ledger.firstDate)}` : ''}
                   {ledger ? ` · ${ledger.entryCount} tranzaksiya` : ''}
                 </p>
@@ -241,14 +241,12 @@ export default function AccountsPage() {
                       {netMinor > 0 ? '+' : netMinor < 0 ? '−' : ''}
                       {formatMinor(Math.abs(netMinor), account.currency, { maxDecimals: 0 })}
                     </strong>
-                    <span className="stat__hint">o‘tkazmalar ham hisobga kiradi</span>
                   </div>
                 </div>
 
                 <section className="panel">
                   <div className="panel__head">
                     <h3 className="panel__title">Qoldiq tarixi</h3>
-                    <span className="panel__hint">harakat bo‘lgan kunlar</span>
                   </div>
                   <div className="panel__body">
                     <BalanceHistory points={ledger.history} currency={account.currency} />

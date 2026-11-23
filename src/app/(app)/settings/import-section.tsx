@@ -181,7 +181,7 @@ export function ImportSection() {
 
           {kind === 'payroll' ? (
             <>
-              <Field label="Qaysi oy" hint="Shablon shu oy uchun tayyorlanadi">
+              <Field label="Qaysi oy">
                 {(id) => (
                   <input
                     id={id}
@@ -193,7 +193,7 @@ export function ImportSection() {
                 )}
               </Field>
 
-              <Field label="Qo‘shimcha oy" hint="Eski oy uchun to‘lov kelsa — o‘sha oy ham ustun bo‘ladi">
+              <Field label="Qo‘shimcha oy">
                 {(id) => (
                   <Select
                     id={id}
@@ -474,7 +474,7 @@ export function ImportSection() {
       ) : null}
 
       {!file && !result ? (
-        <EmptyState title="Fayl tanlanmagan" hint="Yuqoridagi maydondan faylni tanlang." />
+        <EmptyState title="Fayl tanlanmagan" />
       ) : null}
     </>
   );

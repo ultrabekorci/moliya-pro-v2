@@ -58,7 +58,6 @@ export function RequestResetForm({ enabled }: { enabled: boolean }) {
   return (
     <>
       <h1 className="auth__title">Parolni tiklash</h1>
-      <p className="auth__subtitle">Hisobingiz emailini kiriting — yangi parol o‘rnatish havolasini yuboramiz.</p>
 
       <form className="auth__form" onSubmit={form.submit}>
         <Field label="Email">
@@ -124,7 +123,6 @@ export function NewPasswordForm({ token }: { token: string }) {
   return (
     <>
       <h1 className="auth__title">Yangi parol</h1>
-      <p className="auth__subtitle">Yangi parolni ikki marta kiriting.</p>
 
       <form className="auth__form" onSubmit={form.submit}>
         <Field label="Yangi parol" hint="Kamida 8 ta belgi, harf va raqam bo‘lsin">

@@ -16,7 +16,6 @@ import { Button, EmptyState, Select, Spinner } from '@/components/ui';
 import { formatHuman, formatShort, previousPeriod, resolvePeriod } from '@/shared/dates';
 import type { PeriodPreset } from '@/shared/dates';
 import { formatMinor } from '@/shared/money';
-import { growthPercent } from '@/shared/stats';
 import type { ReportResult } from '@/shared/api';
 import type { DateRange, NamedTotal } from '@/shared/types';
 
@@ -31,11 +30,11 @@ const TREND_METRICS: { id: TrendMetric; label: string }[] = [
   { id: 'profitMinor', label: 'Foyda' },
 ];
 
-const REPORT_TYPES: { id: ReportKind; name: string; about: string }[] = [
-  { id: 'pnl', name: 'Foyda va zarar', about: 'Firmalar kesimida kirim, chiqim va marja' },
-  { id: 'trend', name: 'Dinamika', about: 'Oylar bo‘yicha firma kesimi — nima o‘zgarganini ko‘rsatadi' },
-  { id: 'points', name: 'Kirim — nuqtalar bo‘yicha', about: 'Har bir savdo nuqtasining kirimi va ulushi' },
-  { id: 'categories', name: 'Chiqim — kategoriyalar bo‘yicha', about: 'Kategoriyalar kesimidagi chiqim' },
+const REPORT_TYPES: { id: ReportKind; name: string }[] = [
+  { id: 'pnl', name: 'Foyda va zarar' },
+  { id: 'trend', name: 'Dinamika' },
+  { id: 'points', name: 'Kirim — nuqtalar bo‘yicha' },
+  { id: 'categories', name: 'Chiqim — kategoriyalar bo‘yicha' },
 ];
 
 const PERIOD_TABS: { preset: PeriodPreset; label: string }[] = [
@@ -44,12 +43,6 @@ const PERIOD_TABS: { preset: PeriodPreset; label: string }[] = [
   { preset: 'this_year', label: 'Yil' },
   { preset: 'custom', label: 'Boshqa' },
 ];
-
-const ALLOCATION_TEXT: Record<string, string> = {
-  direct: 'taqsimlanmaydi',
-  proRataIncome: 'daromadga proporsional taqsimlanadi',
-  equal: 'firmalar orasida teng taqsimlanadi',
-};
 
 /** Yuklab olinadigan CSV. Nuqtali vergul — Excel uni o'zi ustunlarga bo'ladi. */
 function downloadCsv(name: string, rows: readonly (readonly string[])[]): void {
@@ -118,7 +111,7 @@ export default function ReportsPage() {
   }, [load]);
 
   if (!app.allowed('dashboard', 'view')) {
-    return <EmptyState title="Ruxsat yo‘q" hint="Hisobotlarni ko‘rish huquqi berilmagan." />;
+    return <EmptyState title="Ruxsat yo‘q" />;
   }
 
   const currency = result?.baseCurrency ?? app.baseCurrency;
@@ -157,13 +150,6 @@ export default function ReportsPage() {
   const sliceRows: NamedTotal[] =
     kind === 'points' ? (stats?.byPoint ?? []) : kind === 'categories' ? (stats?.byCategory ?? []) : [];
   const sliceTotal = sliceRows.reduce((sum, row) => sum + row.totalMinor, 0);
-
-  const sharedNote =
-    report === null || report.sharedTotalMinor === 0
-      ? 'Bu davrda firmaga bog‘lanmagan xarajat bo‘lmagan.'
-      : `Umumiy chiqim ${money(report.sharedTotalMinor)} — ${report.sharedShares
-          .map((share) => `${share.name} ${percentText(share.percent)}`)
-          .join(', ')}.`;
 
   const exportCsv = (): void => {
     if (!stats) return;
@@ -247,7 +233,6 @@ export default function ReportsPage() {
               />
               <span className="builder__type-text">
                 <strong>{item.name}</strong>
-                <span className="builder__type-about">{item.about}</span>
               </span>
             </label>
           ))}
@@ -314,11 +299,6 @@ export default function ReportsPage() {
           />
         </div>
 
-        <p className="builder__note">
-          Umumiy (firmaga bog‘lanmagan) xarajat{' '}
-          <strong>{ALLOCATION_TEXT[app.config.sharedExpenseAllocation] ?? '—'}</strong> — Sozlamalardan.
-          Daromadga kirmaydigan nuqtalar hisobga olinmaydi, o‘tkazmalar esa hisobotga umuman kirmaydi.
-        </p>
 
         <div className="builder__actions">
           <Button variant="primary" block busy={loading} onClick={() => void load()}>
@@ -387,7 +367,6 @@ export default function ReportsPage() {
               <section className="panel ai-summary">
                 <div className="panel__head">
                   <h2 className="panel__title">Xulosa</h2>
-                  <span className="panel__hint">Gemini yozgan</span>
                 </div>
                 <p className="ai-summary__text">{summary}</p>
               </section>
@@ -398,24 +377,21 @@ export default function ReportsPage() {
                 <span className="stat__label">Kirim</span>
                 <strong className="stat__value">{money(stats.current.incomeMinor)}</strong>
                 <span className="stat__hint">
-                  oldingi davr {money(stats.previous.incomeMinor)} ·{' '}
-                  {percentText(growthPercent(stats.current.incomeMinor, stats.previous.incomeMinor))}
+                  oldingi: {money(stats.previous.incomeMinor)}
                 </span>
               </div>
               <div className="stat">
                 <span className="stat__label">Chiqim</span>
                 <strong className="stat__value">{money(stats.current.expenseMinor)}</strong>
                 <span className="stat__hint">
-                  oldingi davr {money(stats.previous.expenseMinor)} ·{' '}
-                  {percentText(growthPercent(stats.current.expenseMinor, stats.previous.expenseMinor))}
+                  oldingi: {money(stats.previous.expenseMinor)}
                 </span>
               </div>
               <div className="stat">
                 <span className="stat__label">Foyda</span>
                 <strong className="stat__value">{money(stats.current.profitMinor)}</strong>
                 <span className="stat__hint">
-                  oldingi davr {money(stats.previous.profitMinor)} ·{' '}
-                  {percentText(growthPercent(stats.current.profitMinor, stats.previous.profitMinor))}
+                  oldingi: {money(stats.previous.profitMinor)}
                 </span>
               </div>
               <div className="stat">
@@ -428,7 +404,7 @@ export default function ReportsPage() {
                   )}
                 </strong>
                 <span className="stat__hint">
-                  oldingi davr{' '}
+                  oldingi:{' '}
                   {percentText(
                     stats.previous.incomeMinor > 0
                       ? (stats.previous.profitMinor / stats.previous.incomeMinor) * 100
@@ -508,7 +484,6 @@ export default function ReportsPage() {
                     </tbody>
                   </table>
                 </div>
-                <p className="panel__foot">{sharedNote}</p>
               </section>
             ) : null}
 
@@ -587,10 +562,6 @@ export default function ReportsPage() {
                     </table>
                   </div>
                 )}
-                <p className="panel__foot">
-                  Umumiy xarajat har {trend.grouping === 'year' ? 'yil' : 'oy'} uchun alohida
-                  taqsimlanadi.
-                </p>
               </section>
             ) : null}
 

@@ -116,10 +116,6 @@ export function TelegramLinkCard({ onLinked }: { onLinked: () => void | Promise<
 
   return (
     <div className="tg-link">
-      <p className="field__hint">
-        Telegramni ulasangiz, ilovani bot ichida ham shu hisob bilan ochasiz — u sizni Telegram ID orqali
-        taniydi.
-      </p>
       <Button size="small" busy={busy} onClick={() => void begin()}>
         Telegramni ulash
       </Button>

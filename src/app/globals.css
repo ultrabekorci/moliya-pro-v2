@@ -5,101 +5,121 @@
 :root {
   color-scheme: light;
 
-  --surface-0: #f4f5f3;
-  --surface-1: #fcfcfb;
-  --surface-2: #f0efec;
-  --border: #dcdbd5;
-  --border-strong: #c3c2b7;
+  --surface-0: #f4f6fa;
+  --surface-1: #ffffff;
+  --surface-2: #f1f3f8;
+  --border: #e5e8ef;
+  --border-strong: #d3d8e2;
 
-  --text-primary: #0b0b0b;
-  --text-secondary: #52514e;
-  --text-muted: #74736e;
+  --text-primary: #0f1729;
+  --text-secondary: #4a5568;
+  --text-muted: #8590a3;
 
-  --accent: #2a78d6;
+  --accent: #4f46e5;
   --accent-ink: #ffffff;
-  --danger: #e34948;
-  --success: #1baf7a;
-  --warning: #eda100;
+  --accent-soft: #eef0ff;
+  --danger: #e5484d;
+  --success: #12a05c;
+  --warning: #f59e0b;
 
-  /* Grafik ranglari — validatordan o'tgan juftlik (adjacent CVD ΔE 9.2). */
-  --viz-income: #1baf7a;
-  --viz-expense: #eb6834;
-  --viz-bar: #2a78d6;
-  --viz-grid: #e2e1dc;
+  /* Grafik ranglari — kirim/chiqim juftligi rang ko'rmaslikda ham ajraladi. */
+  --viz-income: #12a05c;
+  --viz-expense: #f2711c;
+  --viz-bar: #4f46e5;
+  --viz-grid: #eceff4;
   /* Rangli belgi ustidagi siyoh — har uchala mavzuda bir xil: fon doim to'q
      rangli doira, shuning uchun u mavzuga qarab o'zgarmaydi. */
   --on-swatch-ink: #101010;
 
   /* Kirish ekranining foni — karta undan bir pog'ona yorug' turishi kerak. */
-  --auth-canvas: var(--surface-2);
+  --auth-canvas: var(--surface-0);
 
-  --radius: 10px;
-  --radius-sm: 6px;
-  --shadow: 0 1px 2px rgb(0 0 0 / 6%), 0 8px 24px rgb(0 0 0 / 6%);
-  --font: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --hero-from: #4f46e5;
+  --hero-to: #7c3aed;
+
+  --shadow: 0 1px 2px rgb(16 24 40 / 4%), 0 4px 16px rgb(16 24 40 / 5%);
+  --shadow-sm: 0 1px 2px rgb(16 24 40 / 5%);
+  --shadow-lg: 0 12px 40px rgb(16 24 40 / 14%);
+
+  --radius: 16px;
+  --radius-sm: 10px;
+  --font: var(--font-inter), -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
     color-scheme: dark;
 
-    --surface-0: #121211;
-    --surface-1: #1a1a19;
-    --surface-2: #232322;
-    --border: #383835;
-    --border-strong: #4a4a46;
+    --surface-0: #0b0e14;
+    --surface-1: #131720;
+    --surface-2: #1b202b;
+    --border: #252b37;
+    --border-strong: #343b4a;
 
-    --text-primary: #ffffff;
-    --text-secondary: #c3c2b7;
-    --text-muted: #9a9a92;
+    --text-primary: #f2f4f8;
+    --text-secondary: #b3bccc;
+    --text-muted: #7d889b;
 
-    --accent: #3987e5;
-    --accent-ink: #0b0b0b;
-    --danger: #e66767;
-    --success: #199e70;
-    --warning: #c98500;
+    --accent: #7c74ff;
+    --accent-ink: #ffffff;
+    --accent-soft: #1f2040;
+    --danger: #f2686c;
+    --success: #2fbf7a;
+    --warning: #f5b03c;
 
-    --viz-income: #199e70;
-    --viz-expense: #d95926;
-    --viz-bar: #3987e5;
-    --viz-grid: #2e2e2c;
-  --on-swatch-ink: #101010;
+    --viz-income: #2fbf7a;
+    --viz-expense: #f58a3d;
+    --viz-bar: #7c74ff;
+    --viz-grid: #232936;
+    --on-swatch-ink: #101010;
 
     /* Qorong'ida tartib teskari: eng to'q qatlam fon bo'ladi. */
     --auth-canvas: var(--surface-0);
 
-    --shadow: 0 1px 2px rgb(0 0 0 / 40%), 0 8px 24px rgb(0 0 0 / 35%);
+    --hero-from: #4338ca;
+    --hero-to: #6d28d9;
+
+    --shadow: 0 1px 2px rgb(0 0 0 / 30%), 0 4px 16px rgb(0 0 0 / 25%);
+    --shadow-sm: 0 1px 2px rgb(0 0 0 / 30%);
+    --shadow-lg: 0 12px 40px rgb(0 0 0 / 50%);
   }
 }
 
 :root[data-theme='dark'] {
   color-scheme: dark;
 
-  --surface-0: #121211;
-  --surface-1: #1a1a19;
-  --surface-2: #232322;
-  --border: #383835;
-  --border-strong: #4a4a46;
+  --surface-0: #0b0e14;
+  --surface-1: #131720;
+  --surface-2: #1b202b;
+  --border: #252b37;
+  --border-strong: #343b4a;
 
-  --text-primary: #ffffff;
-  --text-secondary: #c3c2b7;
-  --text-muted: #9a9a92;
+  --text-primary: #f2f4f8;
+  --text-secondary: #b3bccc;
+  --text-muted: #7d889b;
 
-  --accent: #3987e5;
-  --accent-ink: #0b0b0b;
-  --danger: #e66767;
-  --success: #199e70;
-  --warning: #c98500;
+  --accent: #7c74ff;
+  --accent-ink: #ffffff;
+  --accent-soft: #1f2040;
+  --danger: #f2686c;
+  --success: #2fbf7a;
+  --warning: #f5b03c;
 
-  --viz-income: #199e70;
-  --viz-expense: #d95926;
-  --viz-bar: #3987e5;
-  --viz-grid: #2e2e2c;
+  --viz-income: #2fbf7a;
+  --viz-expense: #f58a3d;
+  --viz-bar: #7c74ff;
+  --viz-grid: #232936;
   --on-swatch-ink: #101010;
 
+  /* Qorong'ida tartib teskari: eng to'q qatlam fon bo'ladi. */
   --auth-canvas: var(--surface-0);
 
-  --shadow: 0 1px 2px rgb(0 0 0 / 40%), 0 8px 24px rgb(0 0 0 / 35%);
+  --hero-from: #4338ca;
+  --hero-to: #6d28d9;
+
+  --shadow: 0 1px 2px rgb(0 0 0 / 30%), 0 4px 16px rgb(0 0 0 / 25%);
+  --shadow-sm: 0 1px 2px rgb(0 0 0 / 30%);
+  --shadow-lg: 0 12px 40px rgb(0 0 0 / 50%);
 }
 
 * {
@@ -134,9 +154,11 @@ body {
   background: var(--surface-0);
   color: var(--text-primary);
   font-family: var(--font);
-  font-size: 15px;
+  font-size: 14.5px;
   line-height: 1.5;
+  font-feature-settings: 'cv11', 'ss01';
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
 body.modal-open {
@@ -148,7 +170,7 @@ h2,
 h3 {
   margin: 0;
   font-weight: 650;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.02em;
 }
 
 /* --- Qobiq: chap yon panel + kontent ------------------------------------- */
@@ -156,15 +178,15 @@ h3 {
 .app-shell {
   min-height: 100vh;
   display: grid;
-  grid-template-columns: 216px 1fr;
+  grid-template-columns: 248px 1fr;
   background: var(--surface-0);
 }
 
 .sidebar {
   display: flex;
   flex-direction: column;
-  gap: 18px;
-  padding: 14px 12px;
+  gap: 20px;
+  padding: 18px 14px;
   background: var(--surface-1);
   border-right: 1px solid var(--border);
   position: sticky;
@@ -177,22 +199,23 @@ h3 {
   width: 100%;
   display: flex;
   align-items: center;
-  gap: 9px;
-  padding: 4px 6px;
+  gap: 10px;
+  padding: 6px;
   text-align: left;
 }
 
 .sidebar__logo {
   display: grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
-  border-radius: 8px;
-  background: var(--accent);
-  color: var(--accent-ink);
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, var(--hero-from), var(--hero-to));
+  color: #ffffff;
   font-size: 15px;
   font-weight: 700;
   flex-shrink: 0;
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--accent) 35%, transparent);
 }
 
 .sidebar__brand-text {
@@ -200,20 +223,18 @@ h3 {
   flex-direction: column;
   line-height: 1.2;
   min-width: 0;
+  flex: 1;
 }
 
 .sidebar__org {
   font-size: 14px;
+  font-weight: 650;
   color: var(--text-primary);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.sidebar__org-hint {
-  font-size: 11px;
-  color: var(--text-muted);
-}
 
 .sidebar__nav {
   display: flex;
@@ -222,11 +243,16 @@ h3 {
 }
 
 .sidebar__link {
-  padding: 8px 12px;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 9px 12px;
   border-radius: var(--radius-sm);
   color: var(--text-secondary);
   font-size: 14px;
+  font-weight: 500;
   text-decoration: none;
+  transition: background 0.15s ease, color 0.15s ease;
 }
 
 .sidebar__link:hover {
@@ -235,14 +261,37 @@ h3 {
 }
 
 .sidebar__link--active {
-  background: var(--accent);
-  color: var(--accent-ink);
-  font-weight: 550;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
 }
 
 .sidebar__link--active:hover {
-  background: var(--accent);
-  color: var(--accent-ink);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.sidebar__link .icon {
+  flex-shrink: 0;
+  opacity: 0.85;
+}
+
+.sidebar__link--active .icon {
+  opacity: 1;
+}
+
+.sidebar__avatar {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
 }
 
 .sidebar__foot {
@@ -255,11 +304,10 @@ h3 {
 .sidebar__rates {
   display: flex;
   flex-direction: column;
-  gap: 3px;
-  padding: 10px;
+  gap: 4px;
+  padding: 12px;
   background: var(--surface-2);
-  border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
 }
 
 .sidebar__rates-title,
@@ -277,15 +325,17 @@ h3 {
 .sidebar__user {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 0 2px;
+  gap: 8px;
+  padding: 12px 4px 0;
+  border-top: 1px solid var(--border);
 }
 
 .sidebar__user-name {
   flex: 1;
   min-width: 0;
   font-size: 13px;
-  color: var(--text-secondary);
+  font-weight: 550;
+  color: var(--text-primary);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -293,10 +343,12 @@ h3 {
 
 .content {
   min-width: 0;
-  padding: 20px 24px;
+  max-width: 1440px;
+  width: 100%;
+  padding: 28px 32px 40px;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 20px;
 }
 
 /* --- Sahifa sarlavhasi va davr almashtirgichi ----------------------------- */
@@ -310,7 +362,9 @@ h3 {
 
 .page-head__title {
   margin: 0;
-  font-size: 19px;
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.025em;
 }
 
 .page-head__right {
@@ -322,10 +376,12 @@ h3 {
 
 .segmented {
   display: flex;
-  gap: 4px;
-  padding: 4px;
-  background: var(--surface-2);
-  border-radius: var(--radius);
+  gap: 2px;
+  padding: 3px;
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: var(--shadow-sm);
 }
 
 .segmented__item {
@@ -333,11 +389,13 @@ h3 {
   background: transparent;
   color: var(--text-secondary);
   padding: 6px 14px;
-  border-radius: var(--radius-sm);
+  border-radius: 9px;
   font: inherit;
   font-size: 13px;
+  font-weight: 500;
   cursor: pointer;
   white-space: nowrap;
+  transition: background 0.15s ease, color 0.15s ease;
 }
 
 .segmented__item:hover {
@@ -345,9 +403,9 @@ h3 {
 }
 
 .segmented__item--active {
-  background: var(--surface-1);
-  color: var(--text-primary);
-  box-shadow: 0 1px 2px rgb(0 0 0 / 8%);
+  background: var(--accent);
+  color: var(--accent-ink);
+  box-shadow: 0 2px 6px color-mix(in srgb, var(--accent) 30%, transparent);
 }
 
 /* Sahifaning asosiy bo'lim almashtirgichi — davr tanlashdan yirikroq. */
@@ -366,16 +424,21 @@ h3 {
   background: var(--surface-1);
   border: 1px solid var(--border);
   border-radius: var(--radius);
+  box-shadow: var(--shadow);
   overflow: hidden;
 }
 
 .hero__top {
+  position: relative;
   display: flex;
   align-items: flex-end;
   gap: 32px;
   flex-wrap: wrap;
-  padding: 18px 20px 16px;
-  border-bottom: 1px solid var(--border);
+  padding: 26px 28px 24px;
+  color: #ffffff;
+  background:
+    radial-gradient(120% 140% at 100% 0%, rgb(255 255 255 / 16%) 0%, transparent 45%),
+    linear-gradient(135deg, var(--hero-from), var(--hero-to));
 }
 
 .hero__main {
@@ -387,22 +450,23 @@ h3 {
 
 .hero__label {
   font-size: 12px;
-  letter-spacing: 0.04em;
+  font-weight: 550;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: var(--text-muted);
+  color: rgb(255 255 255 / 72%);
 }
 
 .hero__value {
-  font-size: 38px;
-  font-weight: 650;
-  letter-spacing: -0.025em;
-  line-height: 1.15;
+  font-size: 42px;
+  font-weight: 700;
+  letter-spacing: -0.035em;
+  line-height: 1.1;
   font-variant-numeric: tabular-nums;
 }
 
 .hero__meta {
   font-size: 13px;
-  color: var(--text-secondary);
+  color: rgb(255 255 255 / 75%);
 }
 
 .hero__side {
@@ -416,20 +480,24 @@ h3 {
 .hero__side-label,
 .hero__side-hint {
   font-size: 12px;
-  color: var(--text-muted);
+  color: rgb(255 255 255 / 72%);
 }
 
 .hero__delta {
-  font-size: 20px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 18%);
+  font-size: 18px;
+  font-weight: 650;
   font-variant-numeric: tabular-nums;
 }
 
 .hero__delta--up {
-  color: var(--success);
+  color: #ffffff;
 }
 
 .hero__delta--down {
-  color: var(--danger);
+  color: #ffe1e1;
 }
 
 .hero__accounts {
@@ -440,10 +508,9 @@ h3 {
 .hero__account {
   display: flex;
   flex-direction: column;
-  gap: 5px;
-  padding: 13px 16px;
+  gap: 6px;
+  padding: 16px 20px;
   border-right: 1px solid var(--border);
-  border-top: 1px solid transparent;
   min-width: 0;
 }
 
@@ -462,12 +529,14 @@ h3 {
 }
 
 .hero__account-name {
-  font-size: 12px;
+  font-size: 12.5px;
+  color: var(--text-secondary);
 }
 
 .hero__account-value {
-  font-size: 16px;
-  font-weight: 600;
+  font-size: 17px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
   font-variant-numeric: tabular-nums;
 }
 
@@ -477,8 +546,8 @@ h3 {
 
 .hero__account-track {
   display: block;
-  height: 4px;
-  border-radius: 2px;
+  height: 5px;
+  border-radius: 999px;
   background: var(--surface-2);
   overflow: hidden;
 }
@@ -486,8 +555,8 @@ h3 {
 .hero__account-fill {
   display: block;
   height: 100%;
-  border-radius: 2px;
-  background: var(--accent);
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--hero-from), var(--hero-to));
 }
 
 /* --- Panellar ------------------------------------------------------------- */
@@ -496,6 +565,7 @@ h3 {
   background: var(--surface-1);
   border: 1px solid var(--border);
   border-radius: var(--radius);
+  box-shadow: var(--shadow);
   overflow: hidden;
 }
 
@@ -503,18 +573,19 @@ h3 {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 12px 16px;
-  border-bottom: 1px solid var(--border);
+  padding: 16px 20px 4px;
 }
 
 .panel__title {
   margin: 0;
   font-size: 15px;
+  font-weight: 650;
 }
 
 .panel__action {
   margin-left: auto;
   font-size: 13px;
+  font-weight: 550;
   color: var(--accent);
   text-decoration: none;
 }
@@ -524,7 +595,7 @@ h3 {
 }
 
 .panel__body {
-  padding: 16px;
+  padding: 16px 20px 20px;
 }
 
 .panel__hint {
@@ -549,18 +620,18 @@ h3 {
 .panel-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
-  gap: 16px;
+  gap: 20px;
 }
 
 /* So'nggi yozuvlar jadvalining chekka ustunlari kartaning ichki chetiga tenglashadi. */
 .panel .table th:first-child,
 .panel .table td:first-child {
-  padding-left: 16px;
+  padding-left: 20px;
 }
 
 .panel .table th:last-child,
 .panel .table td:last-child {
-  padding-right: 16px;
+  padding-right: 20px;
 }
 
 .panel .table tr:last-child td {
@@ -574,22 +645,24 @@ h3 {
 }
 
 .kind-tag {
-  display: inline-block;
-  padding: 2px 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
   border-radius: 999px;
   font-size: 12px;
-  font-weight: 550;
+  font-weight: 600;
   background: var(--surface-2);
   color: var(--text-secondary);
 }
 
 .kind-tag--income {
-  background: color-mix(in srgb, var(--success) 16%, transparent);
+  background: color-mix(in srgb, var(--success) 12%, transparent);
   color: var(--success);
 }
 
 .kind-tag--expense {
-  background: color-mix(in srgb, var(--viz-expense) 16%, transparent);
+  background: color-mix(in srgb, var(--viz-expense) 13%, transparent);
   color: var(--viz-expense);
 }
 
@@ -599,6 +672,7 @@ h3 {
   background: var(--surface-1);
   border: 1px solid var(--border);
   border-radius: var(--radius);
+  box-shadow: var(--shadow);
   overflow: hidden;
 }
 
@@ -606,12 +680,12 @@ h3 {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 12px 16px;
-  border-bottom: 1px solid var(--border);
+  padding: 16px 20px 4px;
 }
 
 .card__title {
   font-size: 15px;
+  font-weight: 650;
 }
 
 .card__actions {
@@ -627,12 +701,12 @@ h3 {
 }
 
 .card__body {
-  padding: 16px;
+  padding: 16px 20px 20px;
 }
 
 .grid {
   display: grid;
-  gap: 16px;
+  gap: 20px;
 }
 
 .grid--2 {
@@ -642,14 +716,19 @@ h3 {
 /* --- Boshqaruv elementlari ------------------------------------------------ */
 
 .button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
   border: 1px solid transparent;
   border-radius: var(--radius-sm);
-  padding: 8px 14px;
+  padding: 9px 16px;
   font: inherit;
   font-size: 14px;
-  font-weight: 550;
+  font-weight: 600;
+  line-height: 1.25;
   cursor: pointer;
-  transition: filter 0.15s ease;
+  transition: background 0.15s ease, box-shadow 0.15s ease, filter 0.15s ease;
 }
 
 .button:disabled {
@@ -658,12 +737,13 @@ h3 {
 }
 
 .button:not(:disabled):hover {
-  filter: brightness(1.06);
+  filter: brightness(1.05);
 }
 
 .button--primary {
   background: var(--accent);
   color: var(--accent-ink);
+  box-shadow: 0 1px 2px rgb(16 24 40 / 10%), 0 4px 12px color-mix(in srgb, var(--accent) 28%, transparent);
 }
 
 .button--danger {
@@ -672,13 +752,14 @@ h3 {
 }
 
 .button--ghost {
-  background: var(--surface-2);
+  background: var(--surface-1);
   color: var(--text-primary);
-  border-color: var(--border);
+  border-color: var(--border-strong);
+  box-shadow: var(--shadow-sm);
 }
 
 .button--small {
-  padding: 6px 11px;
+  padding: 6px 12px;
   font-size: 13px;
 }
 
@@ -687,15 +768,18 @@ h3 {
 }
 
 .icon-button {
-  border: 1px solid var(--border);
-  background: var(--surface-1);
-  color: var(--text-secondary);
-  border-radius: var(--radius-sm);
-  width: 30px;
-  height: 30px;
+  display: inline-grid;
+  place-items: center;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-muted);
+  border-radius: 9px;
+  width: 32px;
+  height: 32px;
   font-size: 14px;
   line-height: 1;
   cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
 }
 
 .icon-button:hover {
@@ -704,24 +788,27 @@ h3 {
 }
 
 .icon-button--danger:hover {
+  background: color-mix(in srgb, var(--danger) 10%, transparent);
   color: var(--danger);
-  border-color: var(--danger);
 }
 
 .input {
   width: 100%;
-  padding: 8px 11px;
+  min-height: 40px;
+  padding: 9px 12px;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-sm);
   background: var(--surface-1);
   color: var(--text-primary);
   font: inherit;
   font-size: 14px;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
 .input:focus {
-  outline: 2px solid var(--accent);
-  outline-offset: -1px;
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 16%, transparent);
 }
 
 .input:disabled {
@@ -777,14 +864,14 @@ textarea.input {
 .field {
   display: flex;
   flex-direction: column;
-  gap: 5px;
-  margin-bottom: 12px;
+  gap: 6px;
+  margin-bottom: 14px;
 }
 
 .field__label {
   font-size: 13px;
   font-weight: 550;
-  color: var(--text-secondary);
+  color: var(--text-primary);
 }
 
 .field__hint {
@@ -863,11 +950,13 @@ textarea.input {
 
 .tabs {
   display: flex;
-  gap: 4px;
-  background: var(--surface-2);
-  padding: 4px;
-  border-radius: var(--radius);
+  gap: 2px;
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  padding: 3px;
+  border-radius: 12px;
   width: fit-content;
+  box-shadow: var(--shadow-sm);
 }
 
 .tab {
@@ -875,16 +964,16 @@ textarea.input {
   background: transparent;
   color: var(--text-secondary);
   padding: 7px 16px;
-  border-radius: var(--radius-sm);
+  border-radius: 9px;
   font: inherit;
   font-size: 14px;
+  font-weight: 500;
   cursor: pointer;
 }
 
 .tab--active {
-  background: var(--surface-1);
-  color: var(--text-primary);
-  box-shadow: 0 1px 2px rgb(0 0 0 / 8%);
+  background: var(--accent);
+  color: var(--accent-ink);
 }
 
 /* --- Hisoblar: ro'yxat + varaqa ------------------------------------------ */
@@ -1300,25 +1389,24 @@ textarea.input {
 
 .table th {
   text-align: left;
-  font-weight: 600;
+  font-weight: 550;
   font-size: 12px;
-  letter-spacing: 0.03em;
-  text-transform: uppercase;
   color: var(--text-muted);
-  padding: 8px 10px;
+  padding: 10px 12px;
+  background: var(--surface-2);
   border-bottom: 1px solid var(--border);
   white-space: nowrap;
 }
 
 .table td {
-  padding: 9px 10px;
+  padding: 12px;
   border-bottom: 1px solid var(--border);
   color: var(--text-primary);
-  vertical-align: top;
+  vertical-align: middle;
 }
 
 .table tbody tr:hover {
-  background: var(--surface-2);
+  background: color-mix(in srgb, var(--accent) 4%, transparent);
 }
 
 .table--compact td,
@@ -1367,7 +1455,7 @@ textarea.input {
 }
 
 .badge--ok {
-  background: color-mix(in srgb, var(--success) 18%, transparent);
+  background: color-mix(in srgb, var(--success) 12%, transparent);
   color: var(--success);
 }
 
@@ -1499,17 +1587,16 @@ textarea.input {
 
 .balance-strip {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
   gap: 12px;
-  padding: 14px 16px;
+  padding: 12px 20px 20px;
 }
 
 .balance {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding: 10px 12px;
-  border: 1px solid var(--border);
+  padding: 12px 14px;
   border-radius: var(--radius-sm);
   background: var(--surface-2);
 }
@@ -1521,6 +1608,7 @@ textarea.input {
 
 .balance__value {
   font-size: 17px;
+  font-weight: 650;
   font-variant-numeric: tabular-nums;
 }
 
@@ -1531,7 +1619,7 @@ textarea.input {
 .stat-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-  gap: 12px;
+  gap: 16px;
 }
 
 .stat-grid--4 {
@@ -1541,35 +1629,45 @@ textarea.input {
 .stat {
   display: flex;
   flex-direction: column;
-  gap: 3px;
-  padding: 14px 16px;
+  gap: 6px;
+  padding: 18px 20px;
   background: var(--surface-1);
   border: 1px solid var(--border);
   border-radius: var(--radius);
+  box-shadow: var(--shadow);
 }
 
 .stat__label {
   font-size: 13px;
-  color: var(--text-muted);
+  font-weight: 500;
+  color: var(--text-secondary);
 }
 
 .stat__value {
-  font-size: 22px;
+  font-size: 26px;
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.03em;
+  line-height: 1.15;
 }
 
 .stat__delta {
-  font-size: 13px;
-  font-weight: 550;
+  align-self: flex-start;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  background: var(--surface-2);
 }
 
 .stat__delta--good {
   color: var(--success);
+  background: color-mix(in srgb, var(--success) 12%, transparent);
 }
 
 .stat__delta--bad {
   color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 11%, transparent);
 }
 
 .stat__delta--flat,
@@ -1582,7 +1680,7 @@ textarea.input {
 .dashboard__content {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 20px;
 }
 
 /* --- Grafiklar ------------------------------------------------------------ */
@@ -1756,6 +1854,7 @@ textarea.input {
   background: var(--surface-1);
   border: 1px solid var(--border);
   border-radius: var(--radius);
+  box-shadow: var(--shadow);
   position: sticky;
   top: 20px;
 }
@@ -1807,9 +1906,9 @@ textarea.input {
 
 .settings__link--active,
 .settings__link--active:hover {
-  background: var(--accent);
-  color: var(--accent-ink);
-  font-weight: 550;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
 }
 
 .settings__count {
@@ -2168,16 +2267,19 @@ textarea.input {
   display: grid;
   place-items: center;
   padding: 32px 20px;
-  background: var(--auth-canvas);
+  background:
+    radial-gradient(60% 50% at 15% 0%, color-mix(in srgb, var(--hero-from) 18%, transparent), transparent 70%),
+    radial-gradient(50% 50% at 100% 100%, color-mix(in srgb, var(--hero-to) 14%, transparent), transparent 70%),
+    var(--auth-canvas);
 }
 
 .auth__card {
-  width: min(452px, 100%);
+  width: min(440px, 100%);
   background: var(--surface-1);
   border: 1px solid var(--border);
-  border-radius: 16px;
-  padding: 30px 32px 28px;
-  box-shadow: var(--shadow);
+  border-radius: 20px;
+  padding: 34px 32px 30px;
+  box-shadow: var(--shadow-lg);
 }
 
 .auth__brand {
@@ -2191,13 +2293,14 @@ textarea.input {
 .auth__logo {
   display: grid;
   place-items: center;
-  width: 30px;
-  height: 30px;
-  border-radius: 9px;
-  background: var(--accent);
-  color: var(--accent-ink);
-  font-size: 16px;
+  width: 36px;
+  height: 36px;
+  border-radius: 11px;
+  background: linear-gradient(135deg, var(--hero-from), var(--hero-to));
+  color: #ffffff;
+  font-size: 17px;
   font-weight: 700;
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--accent) 35%, transparent);
 }
 
 .auth__title {
@@ -2220,11 +2323,11 @@ textarea.input {
    har biri o'z manzilini saqlaydi. */
 .auth__tabs {
   display: flex;
-  gap: 4px;
-  padding: 4px;
-  margin-bottom: 22px;
+  gap: 2px;
+  padding: 3px;
+  margin-bottom: 24px;
   background: var(--surface-2);
-  border-radius: var(--radius);
+  border-radius: 12px;
 }
 
 .auth__tab {
@@ -2245,7 +2348,7 @@ textarea.input {
   background: var(--surface-1);
   color: var(--text-primary);
   font-weight: 600;
-  box-shadow: 0 1px 2px rgb(0 0 0 / 8%);
+  box-shadow: var(--shadow-sm);
 }
 
 /* Ro'yxatdan o'tishning ikki qadami — hisob, keyin tashkilot. */
@@ -2585,13 +2688,13 @@ textarea.input {
 }
 
 .org-switcher__trigger {
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 10px;
   background: none;
   border: 0;
-  padding: 4px 6px;
-  border-radius: 8px;
+  padding: 6px;
+  border-radius: 12px;
   cursor: pointer;
   color: inherit;
   font: inherit;
@@ -2602,8 +2705,8 @@ textarea.input {
 }
 
 .org-switcher__caret {
+  display: inline-flex;
   color: var(--text-muted);
-  font-size: 11px;
 }
 
 .org-switcher__menu {
@@ -2615,8 +2718,8 @@ textarea.input {
   padding: 6px;
   background: var(--surface-1);
   border: 1px solid var(--border);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow);
+  border-radius: 14px;
+  box-shadow: var(--shadow-lg);
 }
 
 .org-switcher__label {
@@ -2734,8 +2837,22 @@ textarea.input {
   }
 
   .sidebar__nav {
+    order: 3;
     flex-direction: row;
     gap: 4px;
+    width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .sidebar__link {
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+
+  .sidebar__user {
+    padding-top: 0;
+    border-top: 0;
   }
 
   .sidebar__foot {
@@ -2825,6 +2942,28 @@ textarea.input {
 
   .content {
     padding: 12px;
+  }
+
+  .stat-grid,
+  .stat-grid--4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  .stat {
+    padding: 14px 16px;
+  }
+
+  .stat__value {
+    font-size: 20px;
+  }
+
+  .hero__top {
+    padding: 22px 20px 20px;
+  }
+
+  .hero__accounts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .amount-grid__row {
@@ -2966,32 +3105,32 @@ textarea.input {
 /* --- «Diqqat» — avtomatik xulosalar --------------------------------------- */
 
 .insights {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 12px;
   margin: 0;
-  padding: 0;
+  padding: 12px 20px 20px;
   list-style: none;
 }
 
 .insight {
   display: flex;
-  gap: 10px;
+  gap: 12px;
   align-items: flex-start;
-  padding: 10px 12px;
-  border-radius: var(--radius-sm);
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
   background: var(--surface-2);
 }
 
 /* Belgi rangdan tashqari ikkinchi ajratuvchi: rang yagona signal emas. */
 .insight__mark {
   flex: none;
-  width: 18px;
-  height: 18px;
-  margin-top: 1px;
+  width: 22px;
+  height: 22px;
   border-radius: 50%;
-  font-size: 11px;
-  line-height: 18px;
+  font-size: 12px;
+  line-height: 22px;
   font-weight: 700;
   text-align: center;
   color: var(--on-swatch-ink);
@@ -3015,6 +3154,7 @@ textarea.input {
 
 .insight__title {
   font-size: 14px;
+  font-weight: 600;
   color: var(--text-primary);
 }
 

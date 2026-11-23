@@ -110,7 +110,7 @@ export default function DashboardPage() {
   }, [load]);
 
   if (!allowed('dashboard', 'view')) {
-    return <EmptyState title="Ruxsat yo‘q" hint="Dashboardni ko‘rish huquqi berilmagan." />;
+    return <EmptyState title="Ruxsat yo‘q" />;
   }
 
   const currency = stats?.baseCurrency || baseCurrency;
@@ -234,9 +234,7 @@ export default function DashboardPage() {
               label="Foyda marjasi"
               text={percentText(currentMargin)}
               hint={
-                previousMargin === null
-                  ? 'oldingi davrda kirim yo‘q'
-                  : `oldingi davr ${percentText(previousMargin)}`
+                previousMargin === null ? undefined : `oldingi: ${percentText(previousMargin)}`
               }
             />
           </div>
@@ -255,7 +253,6 @@ export default function DashboardPage() {
           <section className="panel">
             <div className="panel__head">
               <h2 className="panel__title">Firmalar yakuni</h2>
-              <span className="panel__hint">umumiy xarajat taqsimlangan holda</span>
             </div>
             <div className="panel__body">
               <FirmCards cards={stats.firmCards} currency={currency} />

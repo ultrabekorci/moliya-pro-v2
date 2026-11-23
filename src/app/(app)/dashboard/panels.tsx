@@ -96,11 +96,11 @@ export function BalanceHero({
                 <span className="hero__account-track">
                   <span className="hero__account-fill" style={{ width: `${share}%` }} />
                 </span>
-                <span className="hero__account-note">
-                  {foreign
-                    ? `≈ ${formatMinor(balance.baseBalanceMinor, baseCurrency, { maxDecimals: 0 })}`
-                    : `${share.toFixed(0)}% ulush`}
-                </span>
+                {foreign ? (
+                  <span className="hero__account-note">
+                    ≈ {formatMinor(balance.baseBalanceMinor, baseCurrency, { maxDecimals: 0 })}
+                  </span>
+                ) : null}
               </div>
             );
           })}
@@ -190,7 +190,6 @@ export function InsightPanel({ items }: { items: readonly Insight[] }) {
     <section className="panel">
       <div className="panel__head">
         <h2 className="panel__title">Diqqat</h2>
-        <span className="panel__hint">Davr ma’lumotidan avtomatik</span>
       </div>
       <ul className="insights">
         {items.map((item) => (

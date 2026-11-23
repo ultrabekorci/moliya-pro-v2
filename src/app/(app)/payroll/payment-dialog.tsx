@@ -96,7 +96,7 @@ export function PaymentDialog({
           )}
         </Field>
 
-        <Field label="Summa" hint={`${currency} da`}>
+        <Field label="Summa" hint={currency}>
           {(id) => (
             <input
               id={id}
@@ -134,7 +134,7 @@ export function PaymentDialog({
                 />
               )}
             </Field>
-            <Field label="Chiqim kategoriyasi" hint="Hisobotda shu kategoriya ostida ko‘rinadi">
+            <Field label="Chiqim kategoriyasi">
               {(id) => (
                 <Select
                   id={id}
@@ -148,7 +148,7 @@ export function PaymentDialog({
           </>
         ) : null}
 
-        <Field label="Izoh" hint="Bo‘sh qoldirilsa xodim nomi va oy yoziladi">
+        <Field label="Izoh">
           {(id) => (
             <input
               id={id}

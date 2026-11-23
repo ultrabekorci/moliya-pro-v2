@@ -272,11 +272,7 @@ export function AuthForm({
 
       {showTabs ? (
         <AuthTabs mode={mode} />
-      ) : (
-        <p className="auth__subtitle">
-          {isSignUp ? 'Yangi hisob yarating — o‘z tashkilotingiz ochiladi' : 'Hisobingizga kiring'}
-        </p>
-      )}
+      ) : null}
 
       {externalError ? <FormError message={ERROR_LABELS[externalError] ?? 'Kirish amalga oshmadi'} /> : null}
 
@@ -315,7 +311,7 @@ export function AuthForm({
         </Field>
 
         {isSignUp ? (
-          <Field label="Ismingiz" hint="Ro‘yxatlarda shu nom ko‘rinadi">
+          <Field label="Ismingiz">
             {(id) => (
               <input
                 id={id}

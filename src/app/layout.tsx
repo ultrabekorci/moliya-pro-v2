@@ -1,8 +1,12 @@
 import type { Metadata, Viewport } from 'next';
+import { Inter } from 'next/font/google';
 import { ToastProvider } from '@/components/providers';
 import { TelegramMiniApp } from '@/components/telegram-mini-app';
 import './globals.css';
 import './telegram.css';
+
+/** Shrift build paytida yuklab olinib, saytning o'zidan beriladi (CSP: font-src 'self'). */
+const inter = Inter({ subsets: ['latin', 'latin-ext', 'cyrillic'], variable: '--font-inter', display: 'swap' });
 
 export const metadata: Metadata = {
   title: 'Moliya-Pro',
@@ -30,7 +34,7 @@ try {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="uz" suppressHydrationWarning>
+    <html lang="uz" className={inter.variable} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
       </head>

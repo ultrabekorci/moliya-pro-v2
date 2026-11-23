@@ -21,12 +21,8 @@ export function NameOrganizationForm({ currentName }: { currentName: string }) {
 
   return (
     <>
-      <p className="auth__subtitle">
-        Barcha yozuvlar shu tashkilotga tegishli bo‘ladi. Nomni keyin Sozlamalardan o‘zgartirsa bo‘ladi.
-      </p>
-
       <form className="auth__form" onSubmit={form.submit}>
-        <Field label="Tashkilot nomi" hint="Masalan: Greenpen Holding">
+        <Field label="Tashkilot nomi">
           {(id) => (
             <input
               id={id}

@@ -41,7 +41,6 @@ import type {
   DeductionType,
   Employee,
   EmployeeKind,
-  ExpenseAllocation,
   Firm,
   OrganizationMember,
   Permissions,
@@ -204,31 +203,22 @@ const CATEGORY_KIND_LABELS: Record<Category['kind'], string> = {
   both: 'Ikkalasi',
 };
 
-const SECTION_TEXT: Record<CatalogKind, { title: string; add: string; about: string; empty: string }> = {
+const SECTION_TEXT: Record<CatalogKind, { title: string; add: string }> = {
   firm: {
     title: 'Firmalar',
     add: '+ Firma',
-    about: 'Savdo nuqtalari firmaga bog‘lanadi — hisobotdagi kesim shundan chiqadi.',
-    empty: 'Birinchi firmani qo‘shing — savdo nuqtalari shunga bog‘lanadi.',
   },
   account: {
     title: 'To‘lov turlari',
     add: '+ To‘lov turi',
-    about:
-      'Naqd, Uzcard, Bank, Dollar kassa… Puli o‘zida turadiganlari Hisoblar bo‘limida qoldiq bilan ko‘rinadi.',
-    empty: 'Naqd, Uzcard, Bank, Dollar kassa… nechta kerak bo‘lsa.',
   },
   point: {
     title: 'Savdo nuqtalari',
     add: '+ Nuqta',
-    about: 'Kirim formasida shu ro‘yxat chiqadi. Nuqta tanlansa firma o‘zi aniqlanadi.',
-    empty: 'Kirim tranzaksiyalari savdo nuqtasiga bog‘lanadi — birinchisini qo‘shing.',
   },
   category: {
     title: 'Kategoriyalar',
     add: '+ Kategoriya',
-    about: 'Chiqim formasida shu ro‘yxat chiqadi. Turi qaysi formada ko‘rinishini belgilaydi.',
-    empty: 'Chiqim tranzaksiyalari kategoriyaga bog‘lanadi — birinchisini qo‘shing.',
   },
 };
 
@@ -264,7 +254,6 @@ function CatalogSection({ kind }: { kind: CatalogKind }) {
       <div className="settings__head">
         <div>
           <h2 className="settings__section-title">{text.title}</h2>
-          <p className="settings__section-about">{text.about}</p>
         </div>
         {canEdit ? (
           <Button variant="primary" onClick={() => setEditor({ kind })}>
@@ -278,7 +267,7 @@ function CatalogSection({ kind }: { kind: CatalogKind }) {
           <DataTable<Firm>
             rows={app.catalog.firms}
             rowKey={(firm) => firm.id}
-            empty={<EmptyState title="Firmalar yo‘q" hint={text.empty} />}
+            empty={<EmptyState title="Firmalar yo‘q" />}
             columns={[
               { header: 'Nom', render: (firm) => firm.name },
               { header: 'Umumiy xarajat', render: (firm) => ALLOCATION_LABELS[firm.expenseAllocation] },
@@ -303,7 +292,7 @@ function CatalogSection({ kind }: { kind: CatalogKind }) {
           <DataTable<Account>
             rows={app.catalog.accounts}
             rowKey={(account) => account.id}
-            empty={<EmptyState title="Hisoblar yo‘q" hint={text.empty} />}
+            empty={<EmptyState title="Hisoblar yo‘q" />}
             columns={[
               { header: 'Nom', render: (account) => account.name },
               { header: 'Valyuta', width: '100px', render: (account) => account.currency },
@@ -336,7 +325,7 @@ function CatalogSection({ kind }: { kind: CatalogKind }) {
           <DataTable<Point>
             rows={app.catalog.points}
             rowKey={(point) => point.id}
-            empty={<EmptyState title="Savdo nuqtalari yo‘q" hint={text.empty} />}
+            empty={<EmptyState title="Savdo nuqtalari yo‘q" />}
             columns={[
               { header: 'Nom', render: (point) => point.name },
               { header: 'Firma', render: (point) => app.firmById(point.firmId)?.name ?? '—' },
@@ -360,7 +349,7 @@ function CatalogSection({ kind }: { kind: CatalogKind }) {
           <DataTable<Category>
             rows={app.catalog.categories}
             rowKey={(category) => category.id}
-            empty={<EmptyState title="Kategoriyalar yo‘q" hint={text.empty} />}
+            empty={<EmptyState title="Kategoriyalar yo‘q" />}
             columns={[
               { header: 'Nom', render: (category) => category.name },
               { header: 'Turi', width: '130px', render: (category) => CATEGORY_KIND_LABELS[category.kind] },
@@ -473,9 +462,6 @@ function EmployeesSection() {
       <div className="settings__head">
         <div>
           <h2 className="settings__section-title">Xodimlar</h2>
-          <p className="settings__section-about">
-            Oylik oladigan odamlar. Ilovaga kiradigan foydalanuvchilardan alohida ro‘yxat.
-          </p>
         </div>
         {canEdit ? (
           <Button variant="primary" onClick={() => setEditing(null)}>
@@ -491,7 +477,7 @@ function EmployeesSection() {
           <DataTable<Employee>
             rows={rows}
             rowKey={(row) => row.id}
-            empty={<EmptyState title="Xodimlar yo‘q" hint="Birinchi xodimni qo‘shing." />}
+            empty={<EmptyState title="Xodimlar yo‘q" />}
             columns={[
               { header: 'Ism', render: (row) => row.name },
               { header: 'Turi', width: '110px', render: (row) => EMPLOYEE_KIND_LABELS[row.kind] },
@@ -623,14 +609,7 @@ function EmployeeEditor({
           )}
         </Field>
 
-        <Field
-          label="Turi"
-          hint={
-            kind === 'percent'
-              ? 'Summa har oy qo‘lda kiritiladi — foiz ilovadan tashqarida hisoblanadi'
-              : 'Stavka oylik jadvaliga o‘zi tushadi, ustiga bonus qo‘shsa bo‘ladi'
-          }
-        >
+        <Field label="Turi">
           {(id) => (
             <Select
               id={id}
@@ -642,7 +621,7 @@ function EmployeeEditor({
         </Field>
 
         {kind === 'fixed' ? (
-          <Field label="Oylik stavka" hint={`${app.baseCurrency} da`}>
+          <Field label="Oylik stavka" hint={app.baseCurrency}>
             {(id) => (
               <input
                 id={id}
@@ -655,7 +634,7 @@ function EmployeeEditor({
           </Field>
         ) : null}
 
-        <Field label="Tartib raqami" hint="Jadvalda shu tartibda ko‘rinadi">
+        <Field label="Tartib raqami">
           {(id) => (
             <input
               id={id}
@@ -704,9 +683,6 @@ function DeductionTypesSection() {
       <div className="settings__head">
         <div>
           <h2 className="settings__section-title">Ushlab qolish turlari</h2>
-          <p className="settings__section-about">
-            Oylik jadvalida har biri alohida ustun bo‘ladi: avans, plastik, qarzdorlik… Nomini o‘zingiz qo‘yasiz.
-          </p>
         </div>
         {canEdit ? (
           <Button variant="primary" onClick={() => setEditing(null)}>
@@ -722,7 +698,7 @@ function DeductionTypesSection() {
           <DataTable<DeductionType>
             rows={rows}
             rowKey={(row) => row.id}
-            empty={<EmptyState title="Turlar yo‘q" hint="Masalan: Avans, Plastik, Qarzdorlik, Boshqa." />}
+            empty={<EmptyState title="Turlar yo‘q" />}
             columns={[
               { header: 'Nom', render: (row) => row.name },
               {
@@ -824,7 +800,7 @@ function DeductionTypeEditor({
       }
     >
       <form className="form" id="deduction-form" onSubmit={form.submit}>
-        <Field label="Nom" hint="Masalan: Avans, Plastik, Qarzdorlik">
+        <Field label="Nom">
           {(id) => (
             <input
               id={id}
@@ -836,7 +812,7 @@ function DeductionTypeEditor({
             />
           )}
         </Field>
-        <Field label="Tartib raqami" hint="Jadvaldagi ustunlar shu tartibda">
+        <Field label="Tartib raqami">
           {(id) => (
             <input
               id={id}
@@ -891,10 +867,6 @@ function MembersTab() {
       <div className="settings__head">
         <div>
           <h2 className="settings__section-title">Foydalanuvchilar</h2>
-          <p className="settings__section-about">
-            Ilovaga kiradigan odamlar. Rol standart huquqlarni beradi, kerak bo‘lsa har biriga alohida
-            belgilash mumkin.
-          </p>
         </div>
       </div>
 
@@ -1036,10 +1008,7 @@ function PermissionMatrix({
       {locked ? (
         <p className="field__hint">Egasi va administrator barcha huquqlarga avtomatik ega.</p>
       ) : (
-        <p className="field__hint">
-          Bu jadval — xodimning to‘liq huquqlari. Rolni o‘zgartirsangiz standart to‘plam yuklanadi, so‘ng uni
-          xohlagancha tahrirlashingiz mumkin.
-        </p>
+        null
       )}
       <div className="table-wrap">
         <table className="table table--compact perm-table">
@@ -1162,7 +1131,7 @@ function InviteModal({ onClose, onSaved }: { onClose: () => void; onSaved: () =>
       }
     >
       <form className="form" id="invite-form" onSubmit={form.submit}>
-        <Field label="Email" hint="Shu manzilga qo‘shilish havolasi yuboriladi">
+        <Field label="Email">
           {(id) => (
             <input
               id={id}
@@ -1243,7 +1212,7 @@ function MemberEditor({
           )}
         </Field>
 
-        <Field label="Holat" hint="Bloklangan xodim tizimga kira olmaydi">
+        <Field label="Holat">
           {(id) => (
             <Select
               id={id}
@@ -1268,17 +1237,10 @@ function MemberEditor({
 // Umumiy sozlamalar
 // ---------------------------------------------------------------------------
 
-const ALLOCATION_ABOUT: Record<ExpenseAllocation, string> = {
-  direct: 'Umumiy xarajat firmalarga bo‘linmaydi, faqat umumiy hisobotda ko‘rinadi.',
-  proRataIncome: 'Har bir firmaga daromadi ulushiga qarab to‘g‘ri keladi.',
-  equal: 'Barcha faol firmalar orasida teng bo‘linadi.',
-};
-
 const LIMIT_FIELDS: {
   key: 'sessionTtlMinutes' | 'maxTransactionAmount' | 'maxNoteLength' | 'maxLoginAttempts' | 'loginLockoutMinutes';
   label: string;
   unit: string;
-  hint: string;
   min: number;
   max?: number;
 }[] = [
@@ -1286,7 +1248,6 @@ const LIMIT_FIELDS: {
     key: 'sessionTtlMinutes',
     label: 'Sessiya muddati',
     unit: 'daqiqa',
-    hint: 'Shu vaqtdan keyin qaytadan kirish so‘raladi',
     min: 5,
     max: 10080,
   },
@@ -1294,7 +1255,6 @@ const LIMIT_FIELDS: {
     key: 'maxTransactionAmount',
     label: 'Bitta tranzaksiyadagi maksimal summa',
     unit: '',
-    hint: 'Xatolik bilan kiritilgan ortiqcha nolni ushlaydi',
     min: 1,
     max: 1_000_000_000_000,
   },
@@ -1302,7 +1262,6 @@ const LIMIT_FIELDS: {
     key: 'maxNoteLength',
     label: 'Izoh uzunligi',
     unit: 'belgi',
-    hint: 'Tranzaksiya izohiga sig‘adigan belgilar soni',
     min: 0,
     max: 2000,
   },
@@ -1310,7 +1269,6 @@ const LIMIT_FIELDS: {
     key: 'maxLoginAttempts',
     label: 'Kirish urinishlari',
     unit: 'marta',
-    hint: 'Shundan keyin hisob vaqtincha bloklanadi (umumiy chegaradan faqat qattiqroq bo‘lishi mumkin)',
     min: 3,
     max: 50,
   },
@@ -1318,7 +1276,6 @@ const LIMIT_FIELDS: {
     key: 'loginLockoutMinutes',
     label: 'Blok muddati',
     unit: 'daqiqa',
-    hint: 'Bloklangan hisob shu vaqtdan keyin ochiladi',
     min: 1,
     max: 1440,
   },
@@ -1347,9 +1304,6 @@ function GeneralSection() {
       <div className="settings__head">
         <div>
           <h2 className="settings__section-title">Umumiy</h2>
-          <p className="settings__section-about">
-            Bu sozlamalar faqat shu tashkilotga tegishli. Boshqa tashkilotda alohida.
-          </p>
         </div>
       </div>
 
@@ -1358,7 +1312,7 @@ function GeneralSection() {
           <h3 className="panel__title">Tashkilot</h3>
         </div>
         <div className="panel__body settings__grid">
-          <Field label="Tashkilot nomi" hint="Sarlavhada va hisobotlarda ko‘rinadi">
+          <Field label="Tashkilot nomi">
             {(id) => (
               <input
                 id={id}
@@ -1371,7 +1325,7 @@ function GeneralSection() {
             )}
           </Field>
 
-          <Field label="Hisobot valyutasi" hint="Barcha umumiy ko‘rsatkichlar shu valyutada">
+          <Field label="Hisobot valyutasi">
             {(id) => (
               <input
                 id={id}
@@ -1403,7 +1357,6 @@ function GeneralSection() {
                     />
                     {ALLOCATION_LABELS[value]}
                   </span>
-                  <span className="option-card__about">{ALLOCATION_ABOUT[value]}</span>
                 </label>
               ))}
             </div>
@@ -1417,7 +1370,7 @@ function GeneralSection() {
         </div>
         <div className="panel__body settings__grid">
           {LIMIT_FIELDS.map((item) => (
-            <Field key={item.key} label={item.label} hint={item.hint}>
+            <Field key={item.key} label={item.label}>
               {(id) => (
                 <div className="settings__number">
                   <input
@@ -1583,9 +1536,6 @@ function ProfileSection() {
       <div className="settings__head">
         <div>
           <h2 className="settings__section-title">Hisobim</h2>
-          <p className="settings__section-about">
-            Bu ma’lumot barcha tashkilotlarga umumiy — tashkilot huquqlariga bog‘liq emas.
-          </p>
         </div>
       </div>
 
@@ -1657,7 +1607,6 @@ function ProvidersCard() {
       <div className="settings__head">
         <div>
           <h2 className="settings__section-title">Kirish usullari</h2>
-          <p className="settings__section-about">Bir hisobga bir nechta usul ulanishi mumkin — email, Google, Telegram.</p>
         </div>
       </div>
 
@@ -1794,8 +1743,7 @@ function LeaveOrganizationCard() {
   return (
     <Card title="Tashkilotni tark etish">
       <p className="field__hint">
-        «{app.organization.name}» tashkilotidan chiqasiz. Kiritgan tranzaksiyalaringiz tashkilotda qoladi. Tashkilotning
-        yagona egasi chiqib keta olmaydi — avval boshqa xodimga egalik huquqini bering.
+        Yagona ega chiqib keta olmaydi — avval egalikni boshqa xodimga bering.
       </p>
       <Button variant="danger" onClick={() => setConfirming(true)}>
         Tashkilotni tark etish
@@ -1856,9 +1804,6 @@ function AuditTab() {
       <div className="settings__head">
         <div>
           <h2 className="settings__section-title">Amallar tarixi</h2>
-          <p className="settings__section-about">
-            Kim, qachon, nimani o‘zgartirgan.
-          </p>
         </div>
       </div>
 
