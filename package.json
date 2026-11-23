@@ -21,6 +21,7 @@
     "db:migrate": "tsx src/db/migrate.ts",
     "db:studio": "drizzle-kit studio",
     "db:seed": "tsx src/db/seed.ts",
+    "db:copy": "tsx scripts/copy-db.ts",
     "import:v1": "tsx scripts/import-v1.ts",
     "import:payroll": "tsx scripts/import-payroll.ts"
   },

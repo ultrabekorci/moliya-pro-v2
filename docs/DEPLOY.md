@@ -12,6 +12,9 @@ Har qanday PostgreSQL 14+ mos keladi. Bepul variantlar:
 
 Baza yaratgach ulanish manzilini (`postgresql://…`) nusxalang.
 
+> **Supabase** ishlatsangiz (yoki Neon'dan ko'chsangiz) — qaysi manzil qayerga
+> borishi va ma'lumotni qanday olib o'tish [`SUPABASE.md`](SUPABASE.md) da.
+
 ### Neon: qaysi manzilni olish kerak
 
 Neon panelida **Connect** tugmasini bosing. Chiqadigan oynada:

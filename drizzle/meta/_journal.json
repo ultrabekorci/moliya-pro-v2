@@ -57,6 +57,13 @@
       "when": 1788085639448,
       "tag": "0007_telegram_login",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1795420800000,
+      "tag": "0008_lock_public_api",
+      "breakpoints": true
     }
   ]
 }
