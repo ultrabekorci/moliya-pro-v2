@@ -254,15 +254,94 @@ function scopeToVisibleKinds<T extends { filter?: { kinds?: TransactionKind[] } 
   return { ...query, filter: { ...(query.filter ?? {}), kinds } };
 }
 
+/**
+ * Hisob qoldiqlarini ko'ra oladimi. Qoldiq barcha turdagi yozuvlar
+ * yig'indisi, shuning uchun u yoki boshqaruv paneli huquqi, yoki BARCHA
+ * turdagi yozuvlarni ko'rish huquqi bilan ochiladi. Masalan faqat oylik
+ * huquqi bor xodim hisob qoldiqlarini ko'rmaydi.
+ */
+function canViewBalances(membership: MemberRow | null): boolean {
+  const permissions = permissionsOf(membership);
+  if (can(permissions, 'dashboard', 'view')) return true;
+  return TRANSACTION_KINDS.every((kind) => can(permissions, kind, 'view'));
+}
+
+function requireBalancesPermission(membership: MemberRow | null): void {
+  if (!canViewBalances(membership)) throw new AppError('FORBIDDEN', 'Hisob qoldiqlarini ko‘rish huquqingiz yo‘q');
+}
+
 // ---------------------------------------------------------------------------
 // Kirish urinishlarini cheklash
 // ---------------------------------------------------------------------------
 
-/** Cheklov tashkilotgacha bo'lgan bosqichda ishlaydi — global sozlama bilan. */
+/**
+ * Global (eng yumshoq) chegara. Kirish tashkilot tanlanishidan oldin bo'ladi,
+ * shuning uchun tashkilot sozlamasi faqat chegarani QATTIQROQ qila oladi:
+ * foydalanuvchi a'zo bo'lgan tashkilotlar ichidagi eng qattiq qiymat olinadi.
+ */
 const LOGIN_LIMITS = {
   maxAttempts: Number(process.env.MAX_LOGIN_ATTEMPTS) || configService.DEFAULT_CONFIG.maxLoginAttempts,
   lockoutMinutes: Number(process.env.LOGIN_LOCKOUT_MINUTES) || configService.DEFAULT_CONFIG.loginLockoutMinutes,
 };
+
+async function loginLimitsFor(identifier: string): Promise<{ maxAttempts: number; lockoutMinutes: number }> {
+  const limits = { ...LOGIN_LIMITS };
+  try {
+    const user = await accounts.findByIdentifier(identifier);
+    if (!user) return limits;
+    const memberships = await orgs.listMemberships(user.id);
+    const configs = await Promise.all(
+      memberships.map((membership) => configService.getConfig(membership.organization.id)),
+    );
+    for (const config of configs) {
+      if (config.maxLoginAttempts > 0) limits.maxAttempts = Math.min(limits.maxAttempts, config.maxLoginAttempts);
+      limits.lockoutMinutes = Math.max(limits.lockoutMinutes, config.loginLockoutMinutes);
+    }
+  } catch (error) {
+    console.warn('Login limits:', error instanceof Error ? error.message : error);
+  }
+  return limits;
+}
+
+// ---------------------------------------------------------------------------
+// AI so'rovlarini cheklash (Gemini kvotasi va xarajati)
+// ---------------------------------------------------------------------------
+
+const AI_LIMIT = {
+  max: Number(process.env.AI_SUMMARY_LIMIT) || 20,
+  windowMinutes: Number(process.env.AI_SUMMARY_WINDOW_MINUTES) || 60,
+};
+
+/**
+ * Tashkilot bo'yicha belgilangan oynada ko'pi bilan `AI_LIMIT.max` ta so'rov.
+ * Hisoblagich `login_attempts` jadvalida saqlanadi — server nusxalari
+ * (serverless) orasida ham umumiy bo'ladi.
+ */
+async function consumeAiQuota(organizationId: string): Promise<void> {
+  const identifier = `ai-summary:${organizationId}`;
+  const now = new Date();
+  const windowEnd = new Date(now.getTime() + AI_LIMIT.windowMinutes * 60_000);
+  const rows = await db
+    .insert(loginAttempts)
+    .values({ identifier, attempts: 1, lockedUntil: windowEnd })
+    .onConflictDoUpdate({
+      target: loginAttempts.identifier,
+      set: {
+        // Oyna tugagan bo'lsa — hisob qaytadan boshlanadi.
+        attempts: sql`case when ${loginAttempts.lockedUntil} is null or ${loginAttempts.lockedUntil} <= ${now} then 1 else ${loginAttempts.attempts} + 1 end`,
+        lockedUntil: sql`case when ${loginAttempts.lockedUntil} is null or ${loginAttempts.lockedUntil} <= ${now} then ${windowEnd} else ${loginAttempts.lockedUntil} end`,
+        updatedAt: now,
+      },
+    })
+    .returning({ attempts: loginAttempts.attempts, lockedUntil: loginAttempts.lockedUntil });
+
+  const row = rows[0];
+  if (row && row.attempts > AI_LIMIT.max) {
+    const until = row.lockedUntil ?? windowEnd;
+    const minutes = Math.max(1, Math.ceil((until.getTime() - Date.now()) / 60_000));
+    throw new AppError('RATE_LIMITED', `AI xulosasi so‘rovlari chegarasi tugadi. ${minutes} daqiqadan so‘ng urinib ko‘ring.`);
+  }
+}
 
 async function assertNotLockedOut(identifier: string): Promise<void> {
   const rows = await db.select().from(loginAttempts).where(eq(loginAttempts.identifier, identifier)).limit(1);
@@ -277,6 +356,7 @@ async function assertNotLockedOut(identifier: string): Promise<void> {
 }
 
 async function registerFailedLogin(identifier: string): Promise<void> {
+  const limits = await loginLimitsFor(identifier);
   const rows = await db
     .insert(loginAttempts)
     .values({ identifier, attempts: 1 })
@@ -287,10 +367,10 @@ async function registerFailedLogin(identifier: string): Promise<void> {
     .returning({ attempts: loginAttempts.attempts });
 
   const attempts = rows[0]?.attempts ?? 1;
-  if (attempts >= LOGIN_LIMITS.maxAttempts) {
+  if (attempts >= limits.maxAttempts) {
     await db
       .update(loginAttempts)
-      .set({ lockedUntil: new Date(Date.now() + LOGIN_LIMITS.lockoutMinutes * 60_000), attempts: 0 })
+      .set({ lockedUntil: new Date(Date.now() + limits.lockoutMinutes * 60_000), attempts: 0 })
       .where(eq(loginAttempts.identifier, identifier));
   }
 }
@@ -630,7 +710,10 @@ export async function buildBootstrap(ctx: OrgContext): Promise<Bootstrap> {
     cat.accounts.map((account) => account.currency),
     today,
   );
-  const balanceList = await transactions.balances(organizationId, {}, { catalog: cat, rates });
+  // Qoldiqlar faqat ularni ko'rish huquqi borlarga.
+  const balanceList = canViewBalances(ctx.membership)
+    ? await transactions.balances(organizationId, {}, { catalog: cat, rates })
+    : [];
 
   return {
     organization: orgs.toOrganization(ctx.organization),
@@ -752,9 +835,12 @@ async function handleOrgScoped<M extends ApiMethod>(
     }
 
     case 'tx.balances':
+      requireBalancesPermission(membership);
       return (await transactions.balances(organizationId, params as ApiParams<'tx.balances'>)) as ApiResult<M>;
 
     case 'tx.accountLedger':
+      // Varaqa davr boshidagi va kunlik qoldiqlarni ham beradi.
+      requireBalancesPermission(membership);
       return (await transactions.accountLedger(
         organizationId,
         params as ApiParams<'tx.accountLedger'>,
@@ -768,6 +854,7 @@ async function handleOrgScoped<M extends ApiMethod>(
       return (await transactions.report(organizationId, params as ApiParams<'tx.report'>)) as ApiResult<M>;
 
     case 'ai.summary':
+      await consumeAiQuota(organizationId);
       return (await ai.summarize(organizationId, params as ApiParams<'ai.summary'>)) as ApiResult<M>;
 
     case 'debt.list':
@@ -872,7 +959,21 @@ async function handleOrgScoped<M extends ApiMethod>(
       return (await configService.getConfig(organizationId)) as ApiResult<M>;
 
     case 'config.save': {
-      const saved = await configService.saveConfig(organizationId, params as ApiParams<'config.save'>);
+      const patch = params as ApiParams<'config.save'>;
+      // Yozuvlarning `baseAmountMinor` va kursi eski hisobot valyutasida
+      // saqlangan: valyuta almashsa butun tarix noto'g'ri bo'lib qoladi.
+      if (patch.baseCurrency !== undefined) {
+        const current = await configService.getConfig(organizationId);
+        const next = String(patch.baseCurrency).trim().toUpperCase();
+        if (next !== current.baseCurrency.toUpperCase() && (await transactions.hasAny(organizationId))) {
+          throw new AppError(
+            'VALIDATION',
+            'Yozuvlar bor paytda hisobot valyutasini o‘zgartirib bo‘lmaydi — eski yozuvlarning ekvivalenti eski valyutada saqlangan.',
+            'baseCurrency',
+          );
+        }
+      }
+      const saved = await configService.saveConfig(organizationId, patch);
       // Tashkilot nomi sozlamalarda ham, `organizations` jadvalida ham bir xil turishi kerak.
       if ((params as ApiParams<'config.save'>).organizationName !== undefined) {
         await orgs.rename(organizationId, saved.organizationName);

@@ -15,6 +15,7 @@
 
 import { and, asc, eq, inArray } from 'drizzle-orm';
 import { db, transactional } from '@/db';
+import type { Tx } from '@/db';
 import { accounts, debtPayments, debts, firms } from '@/db/schema';
 import type { DebtPaymentRow, DebtRow } from '@/db/schema';
 import { AppError, validationError } from '@/shared/api';
@@ -113,6 +114,12 @@ export async function list(organizationId: string): Promise<DebtSummary> {
   return { debts: views, ...summarizeDebts(views) };
 }
 
+/**
+ * Bitta summaning eng katta qiymati (minor birlikda). Yig'indilar ham
+ * `Number.MAX_SAFE_INTEGER` (~9e15) dan oshmasligi uchun zaxira bilan.
+ */
+const MAX_MINOR = 100_000_000_000_000;
+
 async function requireDebt(organizationId: string, id: string): Promise<DebtRow> {
   const rows = await db
     .select()
@@ -142,8 +149,9 @@ export async function save(organizationId: string, input: DebtInput, actor: Acto
   if (!Number.isFinite(principalMinor) || principalMinor <= 0) {
     throw validationError('Summa noldan katta bo‘lsin', 'principalMinor');
   }
+  if (principalMinor > MAX_MINOR) throw validationError('Summa juda katta', 'principalMinor');
   const termMonths = Math.max(0, Math.trunc(Number(input.termMonths) || 0));
-  const monthlyPlanMinor = Math.max(0, Math.round(Number(input.monthlyPlanMinor) || 0));
+  const monthlyPlanMinor = Math.min(MAX_MINOR, Math.max(0, Math.round(Number(input.monthlyPlanMinor) || 0)));
   const dueDate =
     input.dueDate === undefined || input.dueDate === null || input.dueDate === ''
       ? null
@@ -217,6 +225,7 @@ export async function pay(organizationId: string, input: DebtPayInput, actor: Ac
   const part = (value: unknown, field: string): number => {
     const minor = Math.round(Number(value ?? 0));
     if (!Number.isFinite(minor) || minor < 0) throw validationError('Summa manfiy bo‘lmasin', field);
+    if (minor > MAX_MINOR) throw validationError('Summa juda katta', field);
     return minor;
   };
   const principalMinor = part(input.principalMinor, 'principalMinor');
@@ -225,9 +234,11 @@ export async function pay(organizationId: string, input: DebtPayInput, actor: Ac
   const totalMinor = principalMinor + interestMinor + penaltyMinor;
   if (totalMinor <= 0) throw validationError('Kamida bitta summani kiriting', 'principalMinor');
 
-  const note = String(input.note ?? '').trim().slice(0, 200);
-  let batchId: string | null = null;
+  if (totalMinor > MAX_MINOR) throw validationError('Summa juda katta', 'principalMinor');
 
+  const note = String(input.note ?? '').trim().slice(0, 200);
+
+  let account: typeof accounts.$inferSelect | null = null;
   if (input.postExpense) {
     const accountId = requireId(input.accountId, 'accountId');
     const found = await db
@@ -235,7 +246,7 @@ export async function pay(organizationId: string, input: DebtPayInput, actor: Ac
       .from(accounts)
       .where(and(eq(accounts.id, accountId), eq(accounts.organizationId, organizationId)))
       .limit(1);
-    const account = found[0];
+    account = found[0] ?? null;
     if (!account) throw validationError('Bunday hisob yo‘q', 'accountId');
     if (account.currency.toUpperCase() !== debt.currency.toUpperCase()) {
       throw validationError(
@@ -244,8 +255,16 @@ export async function pay(organizationId: string, input: DebtPayInput, actor: Ac
       );
     }
 
+  }
+
+  // Kassadagi yozuv OLDINDAN tekshirib tayyorlanadi (o'qishlar tranzaksiyadan
+  // tashqarida), so'ng yozuv va to'lov birga saqlanadi yoki hech biri: yarmi
+  // qolib ketsa qoldiq va qarz hisobi bir-biriga mos kelmay qoladi.
+  let writeEntry: ((tx: Tx) => Promise<{ batchId: string }>) | null = null;
+  if (account) {
+    const accountId = account.id;
     const income = debt.direction === 'receivable';
-    const saved = await transactions.save(
+    writeEntry = await transactions.prepareSave(
       {
         kind: income ? 'income' : 'expense',
         date,
@@ -261,14 +280,17 @@ export async function pay(organizationId: string, input: DebtPayInput, actor: Ac
       },
       actor,
     );
-    batchId = saved.batchId;
   }
 
-  const inserted = await db
-    .insert(debtPayments)
-    .values({ debtId, date, principalMinor, interestMinor, penaltyMinor, batchId, note, createdBy: actor.id })
-    .returning({ id: debtPayments.id });
-  return { id: inserted[0]!.id };
+  return transactional(async (tx) => {
+    const batchId = writeEntry ? (await writeEntry(tx)).batchId : null;
+
+    const inserted = await tx
+      .insert(debtPayments)
+      .values({ debtId, date, principalMinor, interestMinor, penaltyMinor, batchId, note, createdBy: actor.id })
+      .returning({ id: debtPayments.id });
+    return { id: inserted[0]!.id };
+  });
 }
 
 /** To'lovni o'chiradi. Kassadagi yozuv ham birga o'chadi. */
@@ -287,7 +309,7 @@ export async function deletePayment(organizationId: string, id: string, actor: A
   await transactional(async (tx) => {
     const batchId = row.payment.batchId;
     // Yozuv allaqachon qo'lda o'chirilgan bo'lishi mumkin — bu xato emas.
-    if (batchId && (await transactions.batchKind(organizationId, batchId))) {
+    if (batchId && (await transactions.batchKind(organizationId, batchId, tx))) {
       await transactions.remove(batchId, actor, tx);
     }
     await tx.delete(debtPayments).where(eq(debtPayments.id, paymentId));

@@ -15,7 +15,7 @@ import { and, desc, eq, gte, ilike, inArray, isNull, lt, lte, or, sql } from 'dr
 import type { SQL } from 'drizzle-orm';
 import { db, transactional } from '@/db';
 import type { Tx } from '@/db';
-import { accounts, categories, points, transactions } from '@/db/schema';
+import { accounts, categories, firms, points, transactions } from '@/db/schema';
 import type { TransactionRow } from '@/db/schema';
 import { AppError, validationError } from '@/shared/api';
 import type {
@@ -283,6 +283,22 @@ async function prepareRows(
 }
 
 export async function save(input: SaveTransactionInput, actor: Actor): Promise<{ batchId: string }> {
+  return transactional(await prepareSave(input, actor));
+}
+
+/**
+ * Yozuvni tekshiradi va tayyorlaydi (barcha o'qishlar shu yerda, `db` orqali),
+ * so'ng tranzaksiya ICHIDA bajariladigan yozish funksiyasini qaytaradi.
+ *
+ * Ikkiga bo'linishi shart: productionda ulanishlar hovuzi bitta, ya'ni
+ * tranzaksiya ichida `db` bilan so'rov yuborilsa u bo'shamaydigan ulanishni
+ * kutib qotib qoladi. Chaqiruvchi (qarz/oylik to'lovi) yozishni o'z
+ * tranzaksiyasiga qo'shadi.
+ */
+export async function prepareSave(
+  input: SaveTransactionInput,
+  actor: Actor,
+): Promise<(tx: Tx) => Promise<{ batchId: string }>> {
   const organizationId = actor.organizationId;
   const config = await getConfig(organizationId);
   const kind = requireTransactionKind(input.kind);
@@ -306,6 +322,15 @@ export async function save(input: SaveTransactionInput, actor: Actor): Promise<{
     if (!point) throw validationError('Bunday savdo nuqtasi yo‘q', 'pointId');
     // Firma nuqta orqali aniqlanadi — nomdan taxmin qilinmaydi.
     firmId = point.firmId;
+  } else if (firmId) {
+    // Nuqtasiz yozuvda firma to'g'ridan-to'g'ri keladi — u ham SHU
+    // tashkilotniki bo'lishi shart.
+    const rows = await db
+      .select({ id: firms.id })
+      .from(firms)
+      .where(and(eq(firms.id, firmId), eq(firms.organizationId, organizationId)))
+      .limit(1);
+    if (rows.length === 0) throw validationError('Bunday firma yo‘q', 'firmId');
   }
 
   const categoryId = optionalId(input.categoryId, 'categoryId');
@@ -322,7 +347,7 @@ export async function save(input: SaveTransactionInput, actor: Actor): Promise<{
   const rows = await prepareRows(organizationId, input, kind, date);
   const existingBatchId = optionalId(input.batchId, 'batchId');
 
-  return transactional(async (tx) => {
+  const run = async (tx: Tx): Promise<{ batchId: string }> => {
     let batchId = existingBatchId;
 
     if (existingBatchId) {
@@ -375,6 +400,7 @@ export async function save(input: SaveTransactionInput, actor: Actor): Promise<{
         pointId,
         categoryId,
         accountId: row.accountId,
+        channelId: row.channelId,
         amountMinor: row.amountMinor,
         currency: row.currency,
         counterAccountId: row.counterAccountId,
@@ -399,11 +425,26 @@ export async function save(input: SaveTransactionInput, actor: Actor): Promise<{
       );
     }
     return { batchId: finalBatchId };
-  });
+  };
+  return run;
 }
 
-export async function batchKind(organizationId: string, batchId: string): Promise<TransactionKind | null> {
+/** Tashkilotda (o'chirilganlari bilan birga) birorta yozuv bormi. */
+export async function hasAny(organizationId: string): Promise<boolean> {
   const rows = await db
+    .select({ id: transactions.id })
+    .from(transactions)
+    .where(eq(transactions.organizationId, organizationId))
+    .limit(1);
+  return rows.length > 0;
+}
+
+export async function batchKind(
+  organizationId: string,
+  batchId: string,
+  outer?: Tx,
+): Promise<TransactionKind | null> {
+  const rows = await (outer ?? db)
     .select({ kind: transactions.kind })
     .from(transactions)
     .where(
@@ -556,9 +597,16 @@ export async function listGrouped(
       .from(transactions)
       .where(where),
     // Yig'indi BUTUN tanlov bo'yicha — bitta sahifadagi qatorlardan emas.
+    // Sof natija: kirim qo'shiladi, chiqim ayiriladi, o'tkazma pulni bir
+    // hisobdan boshqasiga o'tkazadi xolos — yig'indiga ta'sir qilmaydi.
     // `bigint` drayverdan satr bo'lib kelishi mumkin, shuning uchun Number().
     db
-      .select({ sum: sql<string>`coalesce(sum(${transactions.baseAmountMinor}), 0)::bigint` })
+      .select({
+        sum: sql<string>`coalesce(sum(case ${transactions.kind}
+          when 'income' then ${transactions.baseAmountMinor}
+          when 'expense' then -${transactions.baseAmountMinor}
+          else 0 end), 0)::bigint`,
+      })
       .from(transactions)
       .where(where),
   ]);

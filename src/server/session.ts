@@ -143,7 +143,17 @@ export async function readSession(): Promise<SessionState | null> {
   if (!row) return null;
 
   if (row.expiresAt.getTime() < Date.now()) {
-    await destroySession();
+    await db.delete(sessions).where(eq(sessions.tokenHash, hashToken(token)));
+    // Server Component ichida cookie'ni o'zgartirib bo'lmaydi (Next 15 xato
+    // tashlaydi) — u yerda faqat bazadagi yozuv o'chadi, cookie esa keyingi
+    // Route Handler / Server Action'da yoki muddati tugab o'zi ketadi.
+    try {
+      const store = await cookies();
+      store.delete(SESSION_COOKIE);
+      store.delete(MINI_APP_COOKIE);
+    } catch {
+      // Server Component — e'tiborsiz.
+    }
     return null;
   }
 

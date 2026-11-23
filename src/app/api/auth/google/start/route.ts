@@ -6,6 +6,7 @@
 import { NextResponse } from 'next/server';
 import { googleAuthorizationUrl, googleEnabled } from '@/server/auth/oauth';
 import { safeRedirectPath } from '@/shared/redirect';
+import { GOOGLE_STATE_COOKIE } from '@/server/auth/oauth';
 
 export const dynamic = 'force-dynamic';
 
@@ -22,5 +23,16 @@ export async function GET(request: Request): Promise<Response> {
     redirectTo,
     inviteToken: params.get('invite'),
   });
-  return NextResponse.redirect(url);
+  // `state` shu brauzerga bog'lanadi (login CSRF): hujumchi o'z `state`li
+  // havolasini qurbonga ochtirsa, qurbonning brauzerida bu cookie bo'lmaydi.
+  const state = new URL(url).searchParams.get('state') ?? '';
+  const response = NextResponse.redirect(url);
+  response.cookies.set(GOOGLE_STATE_COOKIE, state, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === 'production',
+    sameSite: 'lax',
+    path: '/api/auth/google',
+    maxAge: 10 * 60,
+  });
+  return response;
 }
