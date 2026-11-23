@@ -22,6 +22,9 @@ export const DEFAULT_CONFIG: AppConfig = {
   fxProvider: 'cbu.uz',
 };
 
+/** Eng katta ruxsat etilgan summa (asosiy birlikda): 1e12 × 1000 < 2^53. */
+export const MAX_TRANSACTION_AMOUNT = 1_000_000_000_000;
+
 const NUMERIC_KEYS = new Set<keyof AppConfig>([
   'sessionTtlMinutes',
   'maxLoginAttempts',
@@ -58,7 +61,10 @@ export async function getConfig(organizationId: string): Promise<AppConfig> {
   if (!(EXPENSE_ALLOCATIONS as readonly string[]).includes(config.sharedExpenseAllocation)) {
     config.sharedExpenseAllocation = DEFAULT_CONFIG.sharedExpenseAllocation;
   }
-  if (config.fxProvider !== 'cbu.uz' && config.fxProvider !== 'none') {
+  if (!(config.maxTransactionAmount >= 1) || config.maxTransactionAmount > MAX_TRANSACTION_AMOUNT) {
+    config.maxTransactionAmount = Math.min(Math.max(config.maxTransactionAmount || 0, 1), MAX_TRANSACTION_AMOUNT);
+  }
+    if (config.fxProvider !== 'cbu.uz' && config.fxProvider !== 'none') {
     config.fxProvider = DEFAULT_CONFIG.fxProvider;
   }
 
@@ -88,7 +94,8 @@ export async function saveConfig(organizationId: string, patch: Partial<AppConfi
     next.loginLockoutMinutes = requireInt(patch.loginLockoutMinutes, 'loginLockoutMinutes', 1, 24 * 60);
   }
   if (patch.maxTransactionAmount !== undefined) {
-    next.maxTransactionAmount = requireInt(patch.maxTransactionAmount, 'maxTransactionAmount', 1, 1e15);
+    // Minor birlikda (×100) ham `Number.MAX_SAFE_INTEGER` dan oshmasligi kerak.
+    next.maxTransactionAmount = requireInt(patch.maxTransactionAmount, 'maxTransactionAmount', 1, MAX_TRANSACTION_AMOUNT);
   }
   if (patch.maxNoteLength !== undefined) {
     next.maxNoteLength = requireInt(patch.maxNoteLength, 'maxNoteLength', 0, 2000);

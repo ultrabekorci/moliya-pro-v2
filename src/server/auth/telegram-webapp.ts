@@ -160,14 +160,9 @@ export function verifyInitData(raw: unknown): InitDataResult {
         `${createHash('sha256').update(botToken).digest('hex').slice(0, 8)} (uzunligi ${botToken.length}); ` +
         `kelgan hash ${hash.slice(0, 8)}…`,
     );
-    // Xabarga texnik ma'lumot ham qo'shiladi: bu xato faqat sozlama noto'g'ri
-    // bo'lganda chiqadi va uni ekrandan o'qiy olmasa, sababini topish
-    // jurnalga kira olmaydigan odam uchun deyarli imkonsiz.
-    throw new AppError(
-      'UNAUTHENTICATED',
-      `Telegram imzosi tasdiqlanmadi (bot #${botId(botToken)}, maydonlar: ${[...params.keys()].sort().join(', ')})`,
-      'imzo',
-    );
+    // Texnik tafsilot (bot ID, maydonlar) faqat server jurnalida — klientga
+    // umumiy xabar boradi.
+    throw new AppError('UNAUTHENTICATED', 'Telegram imzosi tasdiqlanmadi', 'imzo');
   }
 
   if (matched.name !== PRIMARY_VARIANT) {

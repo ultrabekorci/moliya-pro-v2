@@ -4,6 +4,10 @@
  * Tartib: tashkilotning qo'lda kiritgan kursi (aniq sana) → umumiy kesh (aniq
  * sana) → tashqi API → eng yaqin oldingi sana (ikkala manbadan).
  *
+ * Barcha natijalar HISOBOT valyutasida (`1 X = rate base`). cbu.uz kurslari
+ * so'mga nisbatan, shuning uchun hisobot valyutasi boshqa bo'lsa kross-kurs
+ * hisoblanadi.
+ *
  * Qo'lda kiritilgan kurs faqat o'z tashkilotiga ta'sir qiladi (`fx_manual_rates`);
  * umumiy `fx_rates` jadvaliga faqat rasmiy manbadan olingan kurs yoziladi.
  * Hech qaysi manba javob bermasa xato qaytariladi — jimgina 0 emas.
@@ -131,41 +135,100 @@ async function manualRate(
   return row ? { currency, rate: row.rate, effectiveDate: row.date, source: 'manual' } : null;
 }
 
-/** Sanagacha bo'lgan eng so'nggi kurs — tashkilotning qo'lda kiritgani yoki umumiy keshdagi. */
-async function nearestEarlierRate(
+/** CBU kurslari (umumiy `fx_rates`) DOIM so'mga nisbatan: 1 birlik = N UZS. */
+export const CBU_QUOTE_CURRENCY = 'UZS';
+
+async function nearestShared(date: IsoDate, currency: CurrencyCode): Promise<FxRateResult | null> {
+  const rows = await db
+    .select()
+    .from(fxRates)
+    .where(and(eq(fxRates.currency, currency), lte(fxRates.date, date)))
+    .orderBy(desc(fxRates.date))
+    .limit(1);
+  const row = rows[0];
+  return row ? { currency, rate: row.rate, effectiveDate: row.date, source: row.source } : null;
+}
+
+async function nearestManual(
   organizationId: string,
   date: IsoDate,
   currency: CurrencyCode,
 ): Promise<FxRateResult | null> {
-  const [shared, manual] = await Promise.all([
-    db
-      .select()
-      .from(fxRates)
-      .where(and(eq(fxRates.currency, currency), lte(fxRates.date, date)))
-      .orderBy(desc(fxRates.date))
-      .limit(1),
-    db
-      .select()
-      .from(fxManualRates)
-      .where(
-        and(
-          eq(fxManualRates.organizationId, organizationId),
-          eq(fxManualRates.currency, currency),
-          lte(fxManualRates.date, date),
-        ),
-      )
-      .orderBy(desc(fxManualRates.date))
-      .limit(1),
-  ]);
-
-  const a = shared[0];
-  const b = manual[0];
-  // Bir xil sanada tashkilotning o'z kursi ustun turadi.
-  if (b && (!a || b.date >= a.date))
-    return { currency, rate: b.rate, effectiveDate: b.date, source: 'manual' };
-  return a ? { currency, rate: a.rate, effectiveDate: a.date, source: a.source } : null;
+  const rows = await db
+    .select()
+    .from(fxManualRates)
+    .where(
+      and(
+        eq(fxManualRates.organizationId, organizationId),
+        eq(fxManualRates.currency, currency),
+        lte(fxManualRates.date, date),
+      ),
+    )
+    .orderBy(desc(fxManualRates.date))
+    .limit(1);
+  const row = rows[0];
+  return row ? { currency, rate: row.rate, effectiveDate: row.date, source: 'manual' } : null;
 }
 
+/**
+ * Valyutaning SO'MDAGI kursi umumiy manbadan: aniq sana → cbu.uz → eng
+ * yaqin oldingi sana. So'mning o'zi uchun 1.
+ */
+async function sharedUzsRate(
+  date: IsoDate,
+  currency: CurrencyCode,
+  provider: string,
+): Promise<FxRateResult | null> {
+  if (currency === CBU_QUOTE_CURRENCY) {
+    return { currency, rate: 1, effectiveDate: date, source: 'base' };
+  }
+  const exact = await storedRate(date, currency);
+  if (exact) return exact;
+  if (provider === 'cbu.uz') {
+    const fetched = await fetchFromCbuOnce(date, currency);
+    if (fetched) return fetched;
+  }
+  return nearestShared(date, currency);
+}
+
+/**
+ * Umumiy (so'mdagi) kurslardan hisobot valyutasidagi kurs:
+ * `1 currency = (currency/UZS) / (base/UZS) base`.
+ * Hisobot valyutasi so'm bo'lsa — bu shunchaki CBU kursining o'zi.
+ */
+export function crossRate(currencyInUzs: number, baseInUzs: number): number {
+  if (!(currencyInUzs > 0) || !(baseInUzs > 0)) throw new RangeError('Valyuta kursi noto‘g‘ri');
+  return currencyInUzs / baseInUzs;
+}
+
+async function sharedRateInBase(
+  date: IsoDate,
+  currency: CurrencyCode,
+  base: CurrencyCode,
+  provider: string,
+): Promise<FxRateResult | null> {
+  const [own, baseRate] = await Promise.all([
+    sharedUzsRate(date, currency, provider),
+    sharedUzsRate(date, base, provider),
+  ]);
+  if (!own || !baseRate) return null;
+  if (base === CBU_QUOTE_CURRENCY) return own;
+  return {
+    currency,
+    rate: crossRate(own.rate, baseRate.rate),
+    // Ikkala kursning eskirog'i — natija shu sanadan yangi emas.
+    effectiveDate: own.effectiveDate < baseRate.effectiveDate ? own.effectiveDate : baseRate.effectiveDate,
+    source: own.source === 'base' ? baseRate.source : own.source,
+  };
+}
+
+/**
+ * Hisobot valyutasidagi kurs: `1 currency = rate base`.
+ *
+ * Qo'lda kiritilgan kurs hisobot valyutasida kiritiladi va ustun turadi.
+ * Umumiy (CBU) kurslar so'mga nisbatan bo'lgani uchun hisobot valyutasi
+ * so'm bo'lmasa kross-kurs orqali o'giriladi.
+ */
 export async function getRate(
   organizationId: string,
   date: IsoDate,
@@ -174,8 +237,9 @@ export async function getRate(
   // Hisobot valyutasi va kurs manbasi har bir tashkilotda o'zi sozlanadi.
   const config = await getConfig(organizationId);
   const upper = currency.toUpperCase();
+  const base = config.baseCurrency.toUpperCase();
 
-  if (upper === config.baseCurrency.toUpperCase()) {
+  if (upper === base) {
     return { currency: upper, rate: 1, effectiveDate: date, source: 'base' };
   }
   if (!isIsoDate(date)) throw new AppError('VALIDATION', 'Sana noto‘g‘ri');
@@ -183,16 +247,14 @@ export async function getRate(
   const own = await manualRate(organizationId, date, upper);
   if (own) return own;
 
-  const exact = await storedRate(date, upper);
-  if (exact) return exact;
+  const [shared, manualEarlier] = await Promise.all([
+    sharedRateInBase(date, upper, base, config.fxProvider),
+    nearestManual(organizationId, date, upper),
+  ]);
 
-  if (config.fxProvider === 'cbu.uz') {
-    const fetched = await fetchFromCbuOnce(date, upper);
-    if (fetched) return fetched;
-  }
-
-  const earlier = await nearestEarlierRate(organizationId, date, upper);
-  if (earlier) return earlier;
+  // Eng yangi sana tanlanadi; bir xil sanada tashkilotning o'z kursi ustun.
+  if (manualEarlier && (!shared || manualEarlier.effectiveDate >= shared.effectiveDate)) return manualEarlier;
+  if (shared) return { ...shared, currency: upper };
 
   throw new AppError('NOT_FOUND', `${upper} uchun kurs topilmadi. Sozlamalardan kursni qo‘lda kiriting.`);
 }
@@ -241,10 +303,10 @@ export async function currentRates(
   await Promise.all(
     unique.map(async (currency) => {
       try {
+        // `getRate` o'zi eng yaqin oldingi sanaga ham qaraydi.
         rates[currency] = (await getRate(organizationId, today, currency)).rate;
       } catch {
-        const fallback = await nearestEarlierRate(organizationId, today, currency);
-        if (fallback) rates[currency] = fallback.rate;
+        // Kursi topilmagan valyuta ro'yxatga kirmaydi.
       }
     }),
   );

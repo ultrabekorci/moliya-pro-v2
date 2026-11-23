@@ -105,6 +105,9 @@ function base64url(input: Buffer): string {
   return input.toString('base64url');
 }
 
+/** Google `state` qiymati shu brauzerga bog'lanadigan cookie nomi. */
+export const GOOGLE_STATE_COOKIE = 'mp_google_state';
+
 export interface StatePayload {
   redirectTo?: string | null;
   inviteToken?: string | null;

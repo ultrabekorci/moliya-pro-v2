@@ -13,6 +13,7 @@
 
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import { db, transactional } from '@/db';
+import type { Tx } from '@/db';
 import {
   accounts,
   deductionTypes,
@@ -240,15 +241,26 @@ async function findLine(organizationId: string, lineId: string): Promise<{ line:
 
 /** Bitta oylikning barcha satrlarini bog'liqlari bilan yig'adi. */
 async function loadLines(payrollId: string): Promise<PayrollLine[]> {
+  return (await loadLinesFor([payrollId])).get(payrollId) ?? [];
+}
+
+/**
+ * Bir nechta jadvalning satrlari — jadvallar soniga qaramay o'zgarmas
+ * miqdordagi (4 ta) so'rov bilan (N+1 emas).
+ */
+async function loadLinesFor(payrollIds: readonly string[]): Promise<Map<string, PayrollLine[]>> {
+  const result = new Map<string, PayrollLine[]>();
+  if (payrollIds.length === 0) return result;
+
   const rows = await db
     .select({ line: payrollLines, employee: employees })
     .from(payrollLines)
     .innerJoin(employees, eq(employees.id, payrollLines.employeeId))
-    .where(eq(payrollLines.payrollId, payrollId))
+    .where(inArray(payrollLines.payrollId, [...payrollIds]))
     .orderBy(asc(payrollLines.sortOrder), asc(employees.name));
 
   const ids = rows.map((row) => row.line.id);
-  if (ids.length === 0) return [];
+  if (ids.length === 0) return result;
 
   const [earnings, deductions, payments] = await Promise.all([
     db.select().from(payrollEarnings).where(inArray(payrollEarnings.lineId, ids)).orderBy(asc(payrollEarnings.period)),
@@ -256,15 +268,28 @@ async function loadLines(payrollId: string): Promise<PayrollLine[]> {
     db.select().from(payrollPayments).where(inArray(payrollPayments.lineId, ids)).orderBy(asc(payrollPayments.date)),
   ]);
 
-  return rows.map(({ line, employee }) => ({
+  const group = <T extends { lineId: string }>(items: readonly T[]): Map<string, T[]> => {
+    const map = new Map<string, T[]>();
+    for (const item of items) {
+      const list = map.get(item.lineId);
+      if (list) list.push(item);
+      else map.set(item.lineId, [item]);
+    }
+    return map;
+  };
+  const earningsBy = group(earnings);
+  const deductionsBy = group(deductions);
+  const paymentsBy = group(payments);
+
+  for (const { line, employee } of rows) {
+    const built: PayrollLine = {
     id: line.id,
     employeeId: employee.id,
     employeeName: employee.name,
     employeeKind: employee.kind as EmployeeKind,
     note: line.note,
     sortOrder: line.sortOrder,
-    earnings: earnings
-      .filter((item) => item.lineId === line.id)
+    earnings: (earningsBy.get(line.id) ?? [])
       .map((item) => ({
         id: item.id,
         period: item.period,
@@ -272,11 +297,9 @@ async function loadLines(payrollId: string): Promise<PayrollLine[]> {
         amountMinor: item.amountMinor,
         note: item.note,
       })),
-    deductions: deductions
-      .filter((item) => item.lineId === line.id)
+    deductions: (deductionsBy.get(line.id) ?? [])
       .map((item) => ({ id: item.id, deductionTypeId: item.deductionTypeId, amountMinor: item.amountMinor })),
-    payments: payments
-      .filter((item) => item.lineId === line.id)
+    payments: (paymentsBy.get(line.id) ?? [])
       .map((item) => ({
         id: item.id,
         date: item.date,
@@ -285,7 +308,12 @@ async function loadLines(payrollId: string): Promise<PayrollLine[]> {
         batchId: item.batchId,
         note: item.note,
       })),
-  }));
+    };
+    const list = result.get(line.payrollId);
+    if (list) list.push(built);
+    else result.set(line.payrollId, [built]);
+  }
+  return result;
 }
 
 async function buildPayroll(organizationId: string, row: PayrollRow): Promise<Payroll> {
@@ -294,12 +322,21 @@ async function buildPayroll(organizationId: string, row: PayrollRow): Promise<Pa
     listDeductionTypes(organizationId),
     loadLines(row.id),
   ]);
+  return assemblePayroll(row, config.baseCurrency, types, lines);
+}
+
+function assemblePayroll(
+  row: PayrollRow,
+  currency: string,
+  types: Awaited<ReturnType<typeof listDeductionTypes>>,
+  lines: PayrollLine[],
+): Payroll {
   return {
     id: row.id,
     period: row.period,
     status: row.status as PayrollStatus,
     note: row.note,
-    currency: config.baseCurrency,
+    currency,
     lines,
     deductionTypes: types,
     updatedAt: row.updatedAt.toISOString(),
@@ -313,8 +350,13 @@ export async function listPayrolls(organizationId: string): Promise<PayrollSumma
     .where(eq(payrolls.organizationId, organizationId))
     .orderBy(sql`${payrolls.period} desc`);
 
-  const built = await Promise.all(rows.map((row) => buildPayroll(organizationId, row)));
-  return built.map(summarize);
+  // Barcha jadvallar uchun sozlama, ushlanma turlari va satrlar BIR marta o'qiladi.
+  const [config, types, linesBy] = await Promise.all([
+    getConfig(organizationId),
+    listDeductionTypes(organizationId),
+    loadLinesFor(rows.map((row) => row.id)),
+  ]);
+  return rows.map((row) => summarize(assemblePayroll(row, config.baseCurrency, types, linesBy.get(row.id) ?? [])));
 }
 
 export async function getPayroll(organizationId: string, rawId: unknown): Promise<Payroll> {
@@ -550,17 +592,23 @@ export async function pay(organizationId: string, input: PayInput, actor: Actor)
   const config = await getConfig(organizationId);
 
   let accountId: string | null = null;
-  let batchId: string | null = null;
+  let account: typeof accounts.$inferSelect | null = null;
 
-  if (input.postExpense) {
+  if (input.postExpense || input.accountId) {
+    // Hisob DOIM shu tashkilotniki bo'lishi shart — kassaga yozilmasa ham.
     accountId = requireId(input.accountId, 'accountId');
     const found = await db
       .select()
       .from(accounts)
       .where(and(eq(accounts.id, accountId), eq(accounts.organizationId, organizationId)))
       .limit(1);
-    const account = found[0];
+    account = found[0] ?? null;
     if (!account) throw validationError('Bunday hisob yo‘q', 'accountId');
+  }
+
+  let categoryId: string | null = null;
+  let employeeName = '';
+  if (input.postExpense && account) {
     if (account.currency.toUpperCase() !== config.baseCurrency.toUpperCase()) {
       throw validationError(
         `Oylik ${config.baseCurrency} da yuritiladi — ${account.currency} hisobidan to‘lash uchun avval o‘tkazma qiling`,
@@ -568,39 +616,46 @@ export async function pay(organizationId: string, input: PayInput, actor: Actor)
       );
     }
 
-    const categoryId = requireId(input.categoryId, 'categoryId');
+    categoryId = requireId(input.categoryId, 'categoryId');
     const employee = await db
       .select({ name: employees.name })
       .from(employees)
       .where(eq(employees.id, line.employeeId))
       .limit(1);
+    employeeName = employee[0]?.name ?? '';
+  }
 
-    const saved = await transactions.save(
+  // Chiqim yozuvi OLDINDAN tayyorlanadi (o'qishlar tranzaksiyadan tashqarida),
+  // so'ng kassadagi chiqim va to'lov birga saqlanadi yoki hech biri.
+  let writeEntry: ((tx: Tx) => Promise<{ batchId: string }>) | null = null;
+  if (input.postExpense && account && categoryId) {
+    writeEntry = await transactions.prepareSave(
       {
         kind: 'expense',
         date,
         categoryId,
-        accountId,
+        accountId: account.id,
         // `save` foydalanuvchi kiritadigan matnni kutadi — minor birlikni
         // asosiy birlikka qaytaramiz, u yerda qaytadan aniq o'giriladi.
         amount: String(minorToMajor(amountMinor, account.currency)),
-        note: note || `Oylik · ${employee[0]?.name ?? ''} · ${payroll.period}`.trim(),
+        note: note || `Oylik · ${employeeName} · ${payroll.period}`.trim(),
       },
       actor,
     );
-    batchId = saved.batchId;
-  } else if (input.accountId) {
-    accountId = requireId(input.accountId, 'accountId');
   }
 
-  await db.insert(payrollPayments).values({
-    lineId,
-    date,
-    amountMinor,
-    accountId,
-    batchId,
-    note,
-    createdBy: actor.id,
+  await transactional(async (tx) => {
+    const batchId = writeEntry ? (await writeEntry(tx)).batchId : null;
+
+    await tx.insert(payrollPayments).values({
+      lineId,
+      date,
+      amountMinor,
+      accountId,
+      batchId,
+      note,
+      createdBy: actor.id,
+    });
   });
 
   return buildPayroll(organizationId, payroll);
@@ -624,7 +679,7 @@ export async function deletePayment(organizationId: string, rawId: unknown, acto
   // ikki marta hisoblanardi.
   await transactional(async (tx) => {
     const batchId = row.payment.batchId;
-    if (batchId && (await transactions.batchKind(organizationId, batchId))) {
+    if (batchId && (await transactions.batchKind(organizationId, batchId, tx))) {
       await transactions.remove(batchId, actor, tx);
     }
     await tx.delete(payrollPayments).where(eq(payrollPayments.id, id));

@@ -289,163 +289,166 @@ async function applyPayroll(
   const created: ImportResult['created'] = [];
   const warnings: string[] = [];
 
-  // -- Xodimlar --------------------------------------------------------------
-  const existingStaff = await db.select().from(employees).where(eq(employees.organizationId, organizationId));
-  const staffId = new Map(existingStaff.map((row) => [key(row.name), row.id]));
-  let newStaff = 0;
+  // Hammasi BITTA tranzaksiyada — xato bo'lsa xodim/tur/jadvallar yarim qolmaydi.
+  return transactional(async (tx) => {
+    // -- Xodimlar --------------------------------------------------------------
+    const existingStaff = await tx.select().from(employees).where(eq(employees.organizationId, organizationId));
+    const staffId = new Map(existingStaff.map((row) => [key(row.name), row.id]));
+    let newStaff = 0;
 
-  // «Mavjudiga bog'lash»: fayldagi nom mavjud xodimning taxallusiga aylanadi.
-  const staffIds = new Set(existingStaff.map((row) => row.id));
-  const mappedStaff = linked(input, 'employee');
-  for (const link of links(input, 'employee')) {
-    if (staffIds.has(link.id)) staffId.set(key(link.name), link.id);
-  }
-
-  for (const person of staff) {
-    if (staffId.has(key(person.name)) || mappedStaff.has(key(person.name))) continue;
-    if (!okStaff.has(key(person.name))) {
-      warnings.push(`«${person.name}» xodimi qo‘shilmadi — satrlari o‘tkazib yuborildi.`);
-      continue;
+    // «Mavjudiga bog'lash»: fayldagi nom mavjud xodimning taxallusiga aylanadi.
+    const staffIds = new Set(existingStaff.map((row) => row.id));
+    const mappedStaff = linked(input, 'employee');
+    for (const link of links(input, 'employee')) {
+      if (staffIds.has(link.id)) staffId.set(key(link.name), link.id);
     }
-    const inserted = await db
-      .insert(employees)
-      .values({
-        organizationId,
-        name: person.name,
-        kind: person.percent ? 'percent' : 'fixed',
-        baseSalaryMinor: person.baseSalaryMinor,
-        sortOrder: person.sortOrder,
-      })
-      .returning();
-    const row = inserted[0];
-    if (row) {
-      staffId.set(key(row.name), row.id);
-      newStaff += 1;
-    }
-  }
-  if (newStaff > 0) created.push({ label: 'Xodim', count: newStaff });
-  // Fayl ichida ikki xil yozilgan ism endi bitta xodimga tushadi.
-  linkWithinFile(staffId, input, 'employee');
 
-  // -- Ushlab qolish turlari -------------------------------------------------
-  const existingTypes = await db
-    .select()
-    .from(deductionTypes)
-    .where(eq(deductionTypes.organizationId, organizationId));
-  const typeId = new Map(existingTypes.map((row) => [key(row.name), row.id]));
-  let newTypes = 0;
-
-  const typeIds = new Set(existingTypes.map((row) => row.id));
-  const mappedTypes = linked(input, 'deductionType');
-  for (const link of links(input, 'deductionType')) {
-    if (typeIds.has(link.id)) typeId.set(key(link.name), link.id);
-  }
-
-  for (const [index, name] of typeNames.entries()) {
-    if (typeId.has(key(name)) || mappedTypes.has(key(name))) continue;
-    if (!okTypes.has(key(name))) {
-      warnings.push(`«${name}» ushlab qolish turi qo‘shilmadi — bu ustun tashlab ketiladi.`);
-      continue;
-    }
-    const inserted = await db
-      .insert(deductionTypes)
-      .values({ organizationId, name, sortOrder: (index + 1) * 10 })
-      .returning();
-    const row = inserted[0];
-    if (row) {
-      typeId.set(key(row.name), row.id);
-      newTypes += 1;
-    }
-  }
-  if (newTypes > 0) created.push({ label: 'Ushlab qolish turi', count: newTypes });
-  linkWithinFile(typeId, input, 'deductionType');
-
-  // -- Oylik jadvallari ------------------------------------------------------
-  const existing = await db
-    .select({ period: payrolls.period })
-    .from(payrolls)
-    .where(eq(payrolls.organizationId, organizationId));
-  const havePeriods = new Set(existing.map((row) => row.period));
-
-  let months = 0;
-  let lines = 0;
-  let payments = 0;
-
-  for (const plan of [...plans].sort((a, b) => a.period.localeCompare(b.period))) {
-    if (havePeriods.has(plan.period)) continue;
-
-    await transactional(async (tx) => {
+    for (const person of staff) {
+      if (staffId.has(key(person.name)) || mappedStaff.has(key(person.name))) continue;
+      if (!okStaff.has(key(person.name))) {
+        warnings.push(`«${person.name}» xodimi qo‘shilmadi — satrlari o‘tkazib yuborildi.`);
+        continue;
+      }
       const inserted = await tx
-        .insert(payrolls)
+        .insert(employees)
         .values({
           organizationId,
-          period: plan.period,
-          status: 'closed',
-          note: `Import: ${input.fileName} · ${plan.sheetName}`,
-          createdBy: actor.id,
-          updatedBy: actor.id,
+          name: person.name,
+          kind: person.percent ? 'percent' : 'fixed',
+          baseSalaryMinor: person.baseSalaryMinor,
+          sortOrder: person.sortOrder,
         })
         .returning();
-      const payroll = inserted[0];
-      if (!payroll) return;
-      months += 1;
+      const row = inserted[0];
+      if (row) {
+        staffId.set(key(row.name), row.id);
+        newStaff += 1;
+      }
+    }
+    if (newStaff > 0) created.push({ label: 'Xodim', count: newStaff });
+    // Fayl ichida ikki xil yozilgan ism endi bitta xodimga tushadi.
+    linkWithinFile(staffId, input, 'employee');
 
-      for (const [index, row] of plan.rows.entries()) {
-        const employeeId = staffId.get(key(row.name));
-        if (!employeeId) continue;
+    // -- Ushlab qolish turlari -------------------------------------------------
+    const existingTypes = await tx
+      .select()
+      .from(deductionTypes)
+      .where(eq(deductionTypes.organizationId, organizationId));
+    const typeId = new Map(existingTypes.map((row) => [key(row.name), row.id]));
+    let newTypes = 0;
 
-        const line = (
-          await tx
-            .insert(payrollLines)
-            .values({ payrollId: payroll.id, employeeId, sortOrder: (index + 1) * 10 })
-            .returning()
-        )[0];
-        if (!line) continue;
-        lines += 1;
+    const typeIds = new Set(existingTypes.map((row) => row.id));
+    const mappedTypes = linked(input, 'deductionType');
+    for (const link of links(input, 'deductionType')) {
+      if (typeIds.has(link.id)) typeId.set(key(link.name), link.id);
+    }
 
-        if (row.earnings.length > 0) {
-          await tx.insert(payrollEarnings).values(
-            row.earnings.map((item) => ({
-              lineId: line.id,
-              period: item.period,
-              kind: 'salary',
-              amountMinor: item.amountMinor,
-            })),
-          );
-        }
+    for (const [index, name] of typeNames.entries()) {
+      if (typeId.has(key(name)) || mappedTypes.has(key(name))) continue;
+      if (!okTypes.has(key(name))) {
+        warnings.push(`«${name}» ushlab qolish turi qo‘shilmadi — bu ustun tashlab ketiladi.`);
+        continue;
+      }
+      const inserted = await tx
+        .insert(deductionTypes)
+        .values({ organizationId, name, sortOrder: (index + 1) * 10 })
+        .returning();
+      const row = inserted[0];
+      if (row) {
+        typeId.set(key(row.name), row.id);
+        newTypes += 1;
+      }
+    }
+    if (newTypes > 0) created.push({ label: 'Ushlab qolish turi', count: newTypes });
+    linkWithinFile(typeId, input, 'deductionType');
 
-        const deductions = row.deductions
-          .map((item) => ({ lineId: line.id, deductionTypeId: typeId.get(key(item.name)), amountMinor: item.amountMinor }))
-          .filter((item): item is { lineId: string; deductionTypeId: string; amountMinor: number } =>
-            item.deductionTypeId !== undefined,
-          );
-        if (deductions.length > 0) await tx.insert(payrollDeductions).values(deductions);
+    // -- Oylik jadvallari ------------------------------------------------------
+    const existing = await tx
+      .select({ period: payrolls.period })
+      .from(payrolls)
+      .where(eq(payrolls.organizationId, organizationId));
+    const havePeriods = new Set(existing.map((row) => row.period));
 
-        // Eski to'lovlar tarixiy: kassadan chiqim yozuvi YARATILMAYDI, chunki
-        // o'sha pul allaqachon harakat qilgan.
-        if (row.paidMinor !== 0) {
-          await tx.insert(payrollPayments).values({
-            lineId: line.id,
-            date: endOfMonth(plan.period),
-            amountMinor: row.paidMinor,
-            note: `Import: ${plan.sheetName}`,
+    let months = 0;
+    let lines = 0;
+    let payments = 0;
+
+    for (const plan of [...plans].sort((a, b) => a.period.localeCompare(b.period))) {
+      if (havePeriods.has(plan.period)) continue;
+
+      {
+        const inserted = await tx
+          .insert(payrolls)
+          .values({
+            organizationId,
+            period: plan.period,
+            status: 'closed',
+            note: `Import: ${input.fileName} · ${plan.sheetName}`,
             createdBy: actor.id,
-          });
-          payments += 1;
+            updatedBy: actor.id,
+          })
+          .returning();
+        const payroll = inserted[0];
+        if (!payroll) continue;
+        months += 1;
+
+        for (const [index, row] of plan.rows.entries()) {
+          const employeeId = staffId.get(key(row.name));
+          if (!employeeId) continue;
+
+          const line = (
+            await tx
+              .insert(payrollLines)
+              .values({ payrollId: payroll.id, employeeId, sortOrder: (index + 1) * 10 })
+              .returning()
+          )[0];
+          if (!line) continue;
+          lines += 1;
+
+          if (row.earnings.length > 0) {
+            await tx.insert(payrollEarnings).values(
+              row.earnings.map((item) => ({
+                lineId: line.id,
+                period: item.period,
+                kind: 'salary',
+                amountMinor: item.amountMinor,
+              })),
+            );
+          }
+
+          const deductions = row.deductions
+            .map((item) => ({ lineId: line.id, deductionTypeId: typeId.get(key(item.name)), amountMinor: item.amountMinor }))
+            .filter((item): item is { lineId: string; deductionTypeId: string; amountMinor: number } =>
+              item.deductionTypeId !== undefined,
+            );
+          if (deductions.length > 0) await tx.insert(payrollDeductions).values(deductions);
+
+          // Eski to'lovlar tarixiy: kassadan chiqim yozuvi YARATILMAYDI, chunki
+          // o'sha pul allaqachon harakat qilgan.
+          if (row.paidMinor !== 0) {
+            await tx.insert(payrollPayments).values({
+              lineId: line.id,
+              date: endOfMonth(plan.period),
+              amountMinor: row.paidMinor,
+              note: `Import: ${plan.sheetName}`,
+              createdBy: actor.id,
+            });
+            payments += 1;
+          }
         }
       }
-    });
-  }
+    }
 
-  return {
-    created,
-    imported: [
-      { label: 'Oy jadvali', count: months },
-      { label: 'Satr', count: lines },
-      { label: 'To‘lov', count: payments },
-    ],
-    warnings: [...warnings, ...plans.flatMap((plan) => plan.mismatches)],
-  };
+    return {
+      created,
+      imported: [
+        { label: 'Oy jadvali', count: months },
+        { label: 'Satr', count: lines },
+        { label: 'To‘lov', count: payments },
+      ],
+      warnings: [...warnings, ...plans.flatMap((plan) => plan.mismatches)],
+    };
+  });
 }
 
 /** `2026-06` → `2026-06-30`. */
@@ -742,253 +745,257 @@ async function applyTransactions(
   linkExisting(index.point, input, 'point');
   linkExisting(index.category, input, 'category');
 
-  const created: ImportResult['created'] = [];
-  const warnings: string[] = [...plan.skipped.slice(0, 50)];
-  const wanted = (kind: ReferenceKind): Set<string> => approved(input, kind);
-  const currencyOf = (name: string): string =>
-    (input.accountCurrency?.[name] ?? config.baseCurrency).toUpperCase().slice(0, 3);
+  // Hammasi BITTA tranzaksiyada: o'rtada xato bo'lsa hech narsa yozilmaydi,
+  // ya'ni yarim saqlangan import va qayta yuklashdagi dublikatlar bo'lmaydi.
+  return transactional(async (tx) => {
+    const created: ImportResult['created'] = [];
+    const warnings: string[] = [...plan.skipped.slice(0, 50)];
+    const wanted = (kind: ReferenceKind): Set<string> => approved(input, kind);
+    const currencyOf = (name: string): string =>
+      (input.accountCurrency?.[name] ?? config.baseCurrency).toUpperCase().slice(0, 3);
 
-  // -- Firmalar --------------------------------------------------------------
-  const okFirms = wanted('firm');
-  const mapped = (kind: ReferenceKind): Set<string> => linked(input, kind);
-  const mappedFirms = mapped('firm');
-  let newFirms = 0;
-  for (const name of plan.firms) {
-    if (index.firm.has(key(name)) || mappedFirms.has(key(name)) || !okFirms.has(key(name))) continue;
-    const row = (await db.insert(firms).values({ organizationId, name }).returning())[0];
-    if (row) {
-      index.firm.set(key(row.name), row);
-      newFirms += 1;
+    // -- Firmalar --------------------------------------------------------------
+    const okFirms = wanted('firm');
+    const mapped = (kind: ReferenceKind): Set<string> => linked(input, kind);
+    const mappedFirms = mapped('firm');
+    let newFirms = 0;
+    for (const name of plan.firms) {
+      if (index.firm.has(key(name)) || mappedFirms.has(key(name)) || !okFirms.has(key(name))) continue;
+      const row = (await tx.insert(firms).values({ organizationId, name }).returning())[0];
+      if (row) {
+        index.firm.set(key(row.name), row);
+        newFirms += 1;
+      }
     }
-  }
-  if (newFirms > 0) created.push({ label: 'Firma', count: newFirms });
+    if (newFirms > 0) created.push({ label: 'Firma', count: newFirms });
 
-  // -- Hisoblar --------------------------------------------------------------
-  const okAccounts = wanted('account');
-  const mappedAccounts = mapped('account');
-  const usage = usageFromRows(plan.rows);
-  let newAccounts = 0;
-  for (const name of plan.accounts.keys()) {
-    if (index.account.has(key(name)) || mappedAccounts.has(key(name)) || !okAccounts.has(key(name))) continue;
-    const row = (
-      await db
-        .insert(accounts)
-        .values({
-          organizationId,
-          name,
-          currency: currencyOf(name),
-          // Kirim va chiqim ro'yxatlari fayldagi haqiqiy ishlatilishdan
-          // olinadi — keyin Sozlamalardan o'zgartirsa bo'ladi.
-          usage: usage.get(key(name)) ?? 'both',
-        })
-        .returning()
-    )[0];
-    if (row) {
-      index.account.set(key(row.name), row);
-      newAccounts += 1;
+    // -- Hisoblar --------------------------------------------------------------
+    const okAccounts = wanted('account');
+    const mappedAccounts = mapped('account');
+    const usage = usageFromRows(plan.rows);
+    let newAccounts = 0;
+    for (const name of plan.accounts.keys()) {
+      if (index.account.has(key(name)) || mappedAccounts.has(key(name)) || !okAccounts.has(key(name))) continue;
+      const row = (
+        await tx
+          .insert(accounts)
+          .values({
+            organizationId,
+            name,
+            currency: currencyOf(name),
+            // Kirim va chiqim ro'yxatlari fayldagi haqiqiy ishlatilishdan
+            // olinadi — keyin Sozlamalardan o'zgartirsa bo'ladi.
+            usage: usage.get(key(name)) ?? 'both',
+          })
+          .returning()
+      )[0];
+      if (row) {
+        index.account.set(key(row.name), row);
+        newAccounts += 1;
+      }
     }
-  }
-  if (newAccounts > 0) created.push({ label: 'Hisob', count: newAccounts });
+    if (newAccounts > 0) created.push({ label: 'Hisob', count: newAccounts });
 
-  // Kanal ulanishi hisoblar yaratilgandan KEYIN: «Uzcard → Bank» dagi Bank
-  // ham shu importda ochilgan bo'lishi mumkin.
-  let channels = 0;
-  for (const [name, raw] of Object.entries(input.accountSettlesInto ?? {})) {
-    const account = index.account.get(key(name));
-    if (!account || raw === '' || account.settlesIntoId) continue;
+    // Kanal ulanishi hisoblar yaratilgandan KEYIN: «Uzcard → Bank» dagi Bank
+    // ham shu importda ochilgan bo'lishi mumkin.
+    let channels = 0;
+    for (const [name, raw] of Object.entries(input.accountSettlesInto ?? {})) {
+      const account = index.account.get(key(name));
+      if (!account || raw === '' || account.settlesIntoId) continue;
 
-    const target = raw.startsWith(FILE_REFERENCE_PREFIX)
-      ? index.account.get(key(raw.slice(FILE_REFERENCE_PREFIX.length)))
-      : [...index.account.values()].find((row) => row.id === raw);
+      const target = raw.startsWith(FILE_REFERENCE_PREFIX)
+        ? index.account.get(key(raw.slice(FILE_REFERENCE_PREFIX.length)))
+        : [...index.account.values()].find((row) => row.id === raw);
 
-    if (!target || target.id === account.id || target.settlesIntoId) continue;
-    if (target.currency.toUpperCase() !== account.currency.toUpperCase()) {
-      warnings.push(`«${name}» → «${target.name}»: valyutalari har xil, ulanmadi.`);
-      continue;
-    }
-
-    await db
-      .update(accounts)
-      .set({ settlesIntoId: target.id, updatedAt: new Date() })
-      .where(and(eq(accounts.id, account.id), eq(accounts.organizationId, organizationId)));
-    index.account.set(key(name), { ...account, settlesIntoId: target.id });
-    channels += 1;
-  }
-  if (channels > 0) created.push({ label: 'Kanal ulanishi', count: channels });
-
-  // -- Nuqtalar --------------------------------------------------------------
-  const okPoints = wanted('point');
-  const mappedPoints = mapped('point');
-  let newPoints = 0;
-  const validFirm = new Set([...index.firm.values()].map((row) => row.id));
-  for (const name of plan.points.keys()) {
-    if (index.point.has(key(name)) || mappedPoints.has(key(name)) || !okPoints.has(key(name))) continue;
-    // Firma berilmagan bo'lsa nuqta firmasiz qoladi — chiqimi umumiy bo'ladi.
-    const chosen = input.pointFirm?.[name];
-    const firmId = chosen && validFirm.has(chosen) ? chosen : null;
-    const row = (await db.insert(points).values({ organizationId, name, firmId }).returning())[0];
-    if (row) {
-      index.point.set(key(row.name), row);
-      newPoints += 1;
-    }
-  }
-  if (newPoints > 0) created.push({ label: 'Savdo nuqtasi', count: newPoints });
-
-  // -- Kategoriyalar ---------------------------------------------------------
-  const okCategories = wanted('category');
-  const mappedCategories = mapped('category');
-  let newCategories = 0;
-  for (const name of plan.categories.keys()) {
-    if (index.category.has(key(name)) || mappedCategories.has(key(name)) || !okCategories.has(key(name))) {
-      continue;
-    }
-    const row = (
-      await db.insert(categories).values({ organizationId, name, kind: 'both' }).returning()
-    )[0];
-    if (row) {
-      index.category.set(key(row.name), row);
-      newCategories += 1;
-    }
-  }
-  if (newCategories > 0) created.push({ label: 'Kategoriya', count: newCategories });
-
-  // Fayl ichida ikki xil yozilgan nomlar endi bitta yozuvga tushadi. Bu
-  // yaratishdan keyin: manzil nomi shu importda yangi ochilgan bo'lishi mumkin.
-  linkWithinFile(index.firm, input, 'firm');
-  linkWithinFile(index.account, input, 'account');
-  linkWithinFile(index.point, input, 'point');
-  linkWithinFile(index.category, input, 'category');
-
-  // -- Yozuvlar --------------------------------------------------------------
-  // Bir xil `ID` li satrlar bitta guruh: bitta savdodan tushgan pul bir necha
-  // to'lov turiga bo'lingan bo'lishi mumkin.
-  const batchIds = new Map<string, string>();
-  const records: (typeof transactions.$inferInsert)[] = [];
-  /** Chet el valyutasida, lekin kurssiz qolgan yozuvlar soni. */
-  let noRate = 0;
-
-  // Kanal orqali kelgan pul o'sha kanalda turmaydi: summa maqsad hisobiga
-  // yoziladi, kanal esa «qaysi yo'l bilan» degan savol uchun saqlanadi.
-  const byId = new Map([...index.account.values()].map((row) => [row.id, row]));
-  const settle = (row: AccountRow): AccountRow => (row.settlesIntoId ? (byId.get(row.settlesIntoId) ?? row) : row);
-
-  for (const row of plan.rows) {
-    const chosen = index.account.get(key(row.accountName));
-    if (!chosen) {
-      warnings.push(`${row.rowNumber}-qator: «${row.accountName}» hisobi yo‘q — tashlab ketildi`);
-      continue;
-    }
-    const account = settle(chosen);
-    const channelId = chosen.id === account.id ? null : chosen.id;
-
-    let batchId = batchIds.get(row.batchKey);
-    if (!batchId) {
-      batchId = randomUUID();
-      batchIds.set(row.batchKey, batchId);
-    }
-
-    const base = {
-      organizationId,
-      batchId,
-      date: row.date,
-      note: row.note,
-      createdBy: actor.id,
-      updatedBy: actor.id,
-    };
-
-    if (row.kind === 'transfer') {
-      const counter = index.account.get(key(row.counterAccountName));
-      if (!counter) {
-        warnings.push(`${row.rowNumber}-qator: «${row.counterAccountName}» hisobi yo‘q — tashlab ketildi`);
+      if (!target || target.id === account.id || target.settlesIntoId) continue;
+      if (target.currency.toUpperCase() !== account.currency.toUpperCase()) {
+        warnings.push(`«${name}» → «${target.name}»: valyutalari har xil, ulanmadi.`);
         continue;
       }
-      const target = settle(counter);
-      const outMinor = parseAmountToMinor(String(row.outAmount), account.currency);
-      const inMinor = parseAmountToMinor(String(row.inAmount), target.currency);
+
+      await tx
+        .update(accounts)
+        .set({ settlesIntoId: target.id, updatedAt: new Date() })
+        .where(and(eq(accounts.id, account.id), eq(accounts.organizationId, organizationId)));
+      index.account.set(key(name), { ...account, settlesIntoId: target.id });
+      channels += 1;
+    }
+    if (channels > 0) created.push({ label: 'Kanal ulanishi', count: channels });
+
+    // -- Nuqtalar --------------------------------------------------------------
+    const okPoints = wanted('point');
+    const mappedPoints = mapped('point');
+    let newPoints = 0;
+    const validFirm = new Set([...index.firm.values()].map((row) => row.id));
+    for (const name of plan.points.keys()) {
+      if (index.point.has(key(name)) || mappedPoints.has(key(name)) || !okPoints.has(key(name))) continue;
+      // Firma berilmagan bo'lsa nuqta firmasiz qoladi — chiqimi umumiy bo'ladi.
+      const chosen = input.pointFirm?.[name];
+      const firmId = chosen && validFirm.has(chosen) ? chosen : null;
+      const row = (await tx.insert(points).values({ organizationId, name, firmId }).returning())[0];
+      if (row) {
+        index.point.set(key(row.name), row);
+        newPoints += 1;
+      }
+    }
+    if (newPoints > 0) created.push({ label: 'Savdo nuqtasi', count: newPoints });
+
+    // -- Kategoriyalar ---------------------------------------------------------
+    const okCategories = wanted('category');
+    const mappedCategories = mapped('category');
+    let newCategories = 0;
+    for (const name of plan.categories.keys()) {
+      if (index.category.has(key(name)) || mappedCategories.has(key(name)) || !okCategories.has(key(name))) {
+        continue;
+      }
+      const row = (
+        await tx.insert(categories).values({ organizationId, name, kind: 'both' }).returning()
+      )[0];
+      if (row) {
+        index.category.set(key(row.name), row);
+        newCategories += 1;
+      }
+    }
+    if (newCategories > 0) created.push({ label: 'Kategoriya', count: newCategories });
+
+    // Fayl ichida ikki xil yozilgan nomlar endi bitta yozuvga tushadi. Bu
+    // yaratishdan keyin: manzil nomi shu importda yangi ochilgan bo'lishi mumkin.
+    linkWithinFile(index.firm, input, 'firm');
+    linkWithinFile(index.account, input, 'account');
+    linkWithinFile(index.point, input, 'point');
+    linkWithinFile(index.category, input, 'category');
+
+    // -- Yozuvlar --------------------------------------------------------------
+    // Bir xil `ID` li satrlar bitta guruh: bitta savdodan tushgan pul bir necha
+    // to'lov turiga bo'lingan bo'lishi mumkin.
+    const batchIds = new Map<string, string>();
+    const records: (typeof transactions.$inferInsert)[] = [];
+    /** Chet el valyutasida, lekin kurssiz qolgan yozuvlar soni. */
+    let noRate = 0;
+
+    // Kanal orqali kelgan pul o'sha kanalda turmaydi: summa maqsad hisobiga
+    // yoziladi, kanal esa «qaysi yo'l bilan» degan savol uchun saqlanadi.
+    const byId = new Map([...index.account.values()].map((row) => [row.id, row]));
+    const settle = (row: AccountRow): AccountRow => (row.settlesIntoId ? (byId.get(row.settlesIntoId) ?? row) : row);
+
+    for (const row of plan.rows) {
+      const chosen = index.account.get(key(row.accountName));
+      if (!chosen) {
+        warnings.push(`${row.rowNumber}-qator: «${row.accountName}» hisobi yo‘q — tashlab ketildi`);
+        continue;
+      }
+      const account = settle(chosen);
+      const channelId = chosen.id === account.id ? null : chosen.id;
+
+      let batchId = batchIds.get(row.batchKey);
+      if (!batchId) {
+        batchId = randomUUID();
+        batchIds.set(row.batchKey, batchId);
+      }
+
+      const base = {
+        organizationId,
+        batchId,
+        date: row.date,
+        note: row.note,
+        createdBy: actor.id,
+        updatedBy: actor.id,
+      };
+
+      if (row.kind === 'transfer') {
+        const counter = index.account.get(key(row.counterAccountName));
+        if (!counter) {
+          warnings.push(`${row.rowNumber}-qator: «${row.counterAccountName}» hisobi yo‘q — tashlab ketildi`);
+          continue;
+        }
+        const target = settle(counter);
+        const outMinor = parseAmountToMinor(String(row.outAmount), account.currency);
+        const inMinor = parseAmountToMinor(String(row.inAmount), target.currency);
+        records.push({
+          ...base,
+          kind: 'transfer',
+          accountId: account.id,
+          channelId,
+          amountMinor: outMinor,
+          currency: account.currency,
+          counterAccountId: target.id,
+          counterAmountMinor: inMinor,
+          counterCurrency: target.currency,
+          fxRate: 1,
+          // O'tkazma statistikaga kirmaydi, shuning uchun bazaviy summa 0.
+          baseAmountMinor: 0,
+        });
+        continue;
+      }
+
+      const point = row.pointName === '' ? null : (index.point.get(key(row.pointName)) ?? null);
+      const category = row.categoryName === '' ? null : (index.category.get(key(row.categoryName)) ?? null);
+      const amount = row.kind === 'income' ? row.inAmount : row.outAmount;
+
+      // Chet el hisobida ustundagi son ikki xil bo'lishi mumkin: izohda
+      // «Aslida: $800 @ 12004.75» tursa — son SO'M, aks holda son dollarda.
+      // Buni ajratmasa 161 mln so'm 161 mln dollar bo'lib ketadi.
+      const isBase = account.currency.toUpperCase() === config.baseCurrency.toUpperCase();
+      const original = isBase ? null : originalAmount(row.note, amount);
+
+      if (!isBase && !original && hasOriginalMarker(row.note)) {
+        warnings.push(
+          `${row.rowNumber}-qator: izohdagi «Aslida» summasi ustundagi songa mos kelmadi — tashlab ketildi`,
+        );
+        continue;
+      }
+
+      const amountMinor = parseAmountToMinor(
+        String(original ? original.amount : amount),
+        account.currency,
+      );
+      let baseAmountMinor = 0;
+      if (isBase) {
+        baseAmountMinor = amountMinor;
+      } else if (original) {
+        // Kurs yozuv paytida ishlatilgani — bugungisi emas.
+        baseAmountMinor = parseAmountToMinor(original.baseAmount.toFixed(2), config.baseCurrency);
+      } else {
+        noRate += 1;
+      }
+
       records.push({
         ...base,
-        kind: 'transfer',
+        kind: row.kind,
+        firmId: point?.firmId ?? null,
+        pointId: point?.id ?? null,
+        categoryId: category?.id ?? null,
         accountId: account.id,
         channelId,
-        amountMinor: outMinor,
+        amountMinor,
         currency: account.currency,
-        counterAccountId: target.id,
-        counterAmountMinor: inMinor,
-        counterCurrency: target.currency,
-        fxRate: 1,
-        // O'tkazma statistikaga kirmaydi, shuning uchun bazaviy summa 0.
-        baseAmountMinor: 0,
+        fxRate: original ? original.rate : 1,
+        // Kurssiz chet el yozuvi hisobotda 0 bo'lib turadi — jimgina taxminiy
+        // kurs qo'llash hisobotni buzardi.
+        baseAmountMinor,
       });
-      continue;
     }
 
-    const point = row.pointName === '' ? null : (index.point.get(key(row.pointName)) ?? null);
-    const category = row.categoryName === '' ? null : (index.category.get(key(row.categoryName)) ?? null);
-    const amount = row.kind === 'income' ? row.inAmount : row.outAmount;
-
-    // Chet el hisobida ustundagi son ikki xil bo'lishi mumkin: izohda
-    // «Aslida: $800 @ 12004.75» tursa — son SO'M, aks holda son dollarda.
-    // Buni ajratmasa 161 mln so'm 161 mln dollar bo'lib ketadi.
-    const isBase = account.currency.toUpperCase() === config.baseCurrency.toUpperCase();
-    const original = isBase ? null : originalAmount(row.note, amount);
-
-    if (!isBase && !original && hasOriginalMarker(row.note)) {
+    if (noRate > 0) {
       warnings.push(
-        `${row.rowNumber}-qator: izohdagi «Aslida» summasi ustundagi songa mos kelmadi — tashlab ketildi`,
+        `${noRate} ta yozuv chet el valyutasida va kursi ko‘rsatilmagan — ular hisobot ` +
+          'jamlanmasiga 0 bo‘lib kiradi (eski faylda ham shunday edi). Sozlamalar → Valyuta ' +
+          'kursi bo‘limiga o‘sha sanalar kursini qo‘shib, yozuvni saqlasangiz o‘zi hisoblanadi.',
       );
-      continue;
     }
 
-    const amountMinor = parseAmountToMinor(
-      String(original ? original.amount : amount),
-      account.currency,
-    );
-    let baseAmountMinor = 0;
-    if (isBase) {
-      baseAmountMinor = amountMinor;
-    } else if (original) {
-      // Kurs yozuv paytida ishlatilgani — bugungisi emas.
-      baseAmountMinor = parseAmountToMinor(original.baseAmount.toFixed(2), config.baseCurrency);
-    } else {
-      noRate += 1;
+    // Bir necha ming qator bitta so'rovga sig'maydi — bo'laklab yoziladi.
+    for (let start = 0; start < records.length; start += 1000) {
+      await tx.insert(transactions).values(records.slice(start, start + 1000));
     }
 
-    records.push({
-      ...base,
-      kind: row.kind,
-      firmId: point?.firmId ?? null,
-      pointId: point?.id ?? null,
-      categoryId: category?.id ?? null,
-      accountId: account.id,
-      channelId,
-      amountMinor,
-      currency: account.currency,
-      fxRate: original ? original.rate : 1,
-      // Kurssiz chet el yozuvi hisobotda 0 bo'lib turadi — jimgina taxminiy
-      // kurs qo'llash hisobotni buzardi.
-      baseAmountMinor,
-    });
-  }
-
-  if (noRate > 0) {
-    warnings.push(
-      `${noRate} ta yozuv chet el valyutasida va kursi ko‘rsatilmagan — ular hisobot ` +
-        'jamlanmasiga 0 bo‘lib kiradi (eski faylda ham shunday edi). Sozlamalar → Valyuta ' +
-        'kursi bo‘limiga o‘sha sanalar kursini qo‘shib, yozuvni saqlasangiz o‘zi hisoblanadi.',
-    );
-  }
-
-  // Bir necha ming qator bitta so'rovga sig'maydi — bo'laklab yoziladi.
-  for (let start = 0; start < records.length; start += 1000) {
-    await db.insert(transactions).values(records.slice(start, start + 1000));
-  }
-
-  return {
-    created,
-    imported: [
-      { label: 'Yozuv', count: batchIds.size },
-      { label: 'Satr', count: records.length },
-    ],
-    warnings,
-  };
+    return {
+      created,
+      imported: [
+        { label: 'Yozuv', count: batchIds.size },
+        { label: 'Satr', count: records.length },
+      ],
+      warnings,
+    };
+  });
 }

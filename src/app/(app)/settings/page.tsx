@@ -1296,6 +1296,7 @@ const LIMIT_FIELDS: {
     unit: '',
     hint: 'Xatolik bilan kiritilgan ortiqcha nolni ushlaydi',
     min: 1,
+    max: 1_000_000_000_000,
   },
   {
     key: 'maxNoteLength',
@@ -1309,8 +1310,8 @@ const LIMIT_FIELDS: {
     key: 'maxLoginAttempts',
     label: 'Kirish urinishlari',
     unit: 'marta',
-    hint: 'Shundan keyin hisob vaqtincha bloklanadi',
-    min: 1,
+    hint: 'Shundan keyin hisob vaqtincha bloklanadi (umumiy chegaradan faqat qattiqroq bo‘lishi mumkin)',
+    min: 3,
     max: 50,
   },
   {
