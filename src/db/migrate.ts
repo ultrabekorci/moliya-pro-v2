@@ -14,10 +14,17 @@ import { drizzle } from 'drizzle-orm/postgres-js';
 import { migrate } from 'drizzle-orm/postgres-js/migrator';
 import postgres from 'postgres';
 import { normalizeConnectionString } from './index';
+import { migrationSkipReason } from './migrate-policy';
 
 const soft = process.argv.includes('--soft');
 
 async function main(): Promise<void> {
+  const skip = migrationSkipReason(process.env, soft);
+  if (skip) {
+    console.warn(`⚠ ${skip}`);
+    return;
+  }
+
   // Migratsiyalar (DDL) uchun to'g'ridan-to'g'ri ulanish afzal — Neon'ning
   // Vercel integratsiyasi uni `DATABASE_URL_UNPOOLED` sifatida beradi.
   const url = process.env.DATABASE_URL_UNPOOLED || process.env.DATABASE_URL;

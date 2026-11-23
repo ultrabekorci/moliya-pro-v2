@@ -91,8 +91,15 @@ avtomatik qo'llanadi:
 "build": "tsx src/db/migrate.ts --soft && next build"
 ```
 
-Ya'ni har bir deployda sxema yangilanadi. Migratsiyalar `__drizzle_migrations`
-jadvalida qayd qilinadi — allaqachon qo'llanganlari qayta ishlamaydi.
+Ya'ni har bir **production** deployda sxema yangilanadi. Migratsiyalar
+`__drizzle_migrations` jadvalida qayd qilinadi — allaqachon qo'llanganlari
+qayta ishlamaydi.
+
+> **Preview deploylar migratsiya qilmaydi.** Ular odatda production bilan bir
+> xil bazaga ulanadi, va birlashtirilmagan branch sxemasi production'ga
+> tushib qolmasligi kerak. Preview'ga alohida baza ulagan bo'lsangiz,
+> Preview muhitiga `MIGRATE_ON_PREVIEW=1` qo'shing. Qo'lda
+> `npm run db:migrate` hech qanday cheklovsiz ishlaydi.
 
 `--soft` degani: `DATABASE_URL` hali qo'shilmagan bo'lsa yoki baza vaqtincha
 javob bermasa, build to'xtamaydi — jurnalga ogohlantirish yoziladi va keyingi
