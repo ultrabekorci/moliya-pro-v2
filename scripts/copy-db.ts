@@ -19,6 +19,7 @@
  */
 
 import { existsSync, readFileSync } from 'node:fs';
+import { PassThrough } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import postgres from 'postgres';
 import { drizzle } from 'drizzle-orm/postgres-js';
@@ -37,10 +38,32 @@ function fail(message: string): never {
   process.exit(1);
 }
 
-function connect(name: string): { sql: Sql; host: string; url: string } {
+/**
+ * Neon'ning `-pooler` manzili (PgBouncer) uzoq `COPY` oqimida ulanishni jimgina
+ * uzib qo'yishi mumkin — skript esa javob kutib qotib qoladi. Manba uchun
+ * to'g'ridan-to'g'ri hostga o'tamiz: u faqat `-pooler` qismi bilan farq qiladi.
+ */
+function withoutNeonPooler(url: string): string {
+  try {
+    const parsed = new URL(url);
+    if (!/\.neon\.tech$/i.test(parsed.hostname) || !parsed.hostname.includes('-pooler.')) return url;
+    parsed.hostname = parsed.hostname.replace('-pooler.', '.');
+    console.log("ℹ Manba uchun Neon pooler'siz manzili ishlatiladi.");
+    return parsed.toString();
+  } catch {
+    return url;
+  }
+}
+
+function openClient(url: string): Sql {
+  return postgres(url, { max: 1, prepare: false, connect_timeout: 30, onnotice: () => undefined });
+}
+
+function connect(name: string, options: { direct?: boolean } = {}): { sql: Sql; host: string; url: string } {
   const raw = process.env[name];
   if (!raw) fail(`${name} berilmagan. ${ENV_FILE} fayliga yoki muhitga qo'shing.`);
-  const url = normalizeConnectionString(raw);
+  const normalized = normalizeConnectionString(raw);
+  const url = options.direct ? withoutNeonPooler(normalized) : normalized;
   let host = '?';
   try {
     const parsed = new URL(url);
@@ -48,8 +71,48 @@ function connect(name: string): { sql: Sql; host: string; url: string } {
   } catch {
     // Xatoni drayver aytadi.
   }
-  const sql = postgres(url, { max: 1, prepare: false, connect_timeout: 30, onnotice: () => undefined });
+  const sql = openClient(url);
   return { sql, host, url };
+}
+
+/** Javob kelmasa shuncha kutib, xato bilan to'xtaydi (aks holda skript abadiy qotadi). */
+const STALL_MS = 60_000;
+
+function withTimeout<T>(promise: Promise<T>, label: string): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      () => reject(new Error(`${label}: ${STALL_MS / 1000} soniya javob yo'q — ulanish uzilgan`)),
+      STALL_MS,
+    );
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
+
+/** Oqimni ko'chiradi; `STALL_MS` davomida birorta bayt o'tmasa — to'xtatadi. Baytlar sonini qaytaradi. */
+async function copyStream(
+  readable: NodeJS.ReadableStream,
+  writable: NodeJS.WritableStream,
+  label: string,
+): Promise<number> {
+  let bytes = 0;
+  let last = Date.now();
+  const meter = new PassThrough();
+  meter.on('data', (chunk: Buffer) => {
+    bytes += chunk.length;
+    last = Date.now();
+  });
+  const guard = setInterval(() => {
+    if (Date.now() - last > STALL_MS) {
+      meter.destroy(new Error(`${label}: ${STALL_MS / 1000} soniya ma'lumot kelmadi — ulanish uzilgan`));
+    }
+  }, 5_000);
+  try {
+    await pipeline(readable, meter, writable);
+  } finally {
+    clearInterval(guard);
+  }
+  return bytes;
 }
 
 /** Identifikatorni SQL uchun qo'shtirnoqqa oladi. */
@@ -132,7 +195,7 @@ function selectFor(table: string, columns: string[], selfColumn: string | undefi
 }
 
 async function main(): Promise<void> {
-  const source = connect('SOURCE_DATABASE_URL');
+  const source = connect('SOURCE_DATABASE_URL', { direct: true });
   const target = connect('TARGET_DATABASE_URL');
   if (source.url === target.url) fail('Manba va maqsad bir xil baza.');
 
@@ -196,12 +259,26 @@ async function main(): Promise<void> {
       }
       for (const { table, columns } of plan) {
         const select = selectFor(table, columns, selfRefs.get(table));
-        const readable = await source.sql.unsafe(`copy (${select}) to stdout`).readable();
-        const writable = await tx
-          .unsafe(`copy public.${q(table)} (${columns.map(q).join(', ')}) from stdin`)
-          .writable();
-        await pipeline(readable, writable);
-        process.stdout.write(`  · ${table}\n`);
+        const started = Date.now();
+        process.stdout.write(`  · ${table} … `);
+        // Har bir jadval manbadan YANGI ulanish orqali o'qiladi: bitta ulanishda
+        // ketma-ket ko'p `COPY ... TO STDOUT` qilinganda Neon (postgres.js bilan)
+        // o'n nechanchi so'rovda javob bermay qolishi kuzatildi.
+        const reader = openClient(source.url);
+        try {
+          const readable = await withTimeout(
+            reader.unsafe(`copy (${select}) to stdout`).readable(),
+            `${table} (manba)`,
+          );
+          const writable = await withTimeout(
+            tx.unsafe(`copy public.${q(table)} (${columns.map(q).join(', ')}) from stdin`).writable(),
+            `${table} (maqsad)`,
+          );
+          const bytes = await copyStream(readable, writable, table);
+          process.stdout.write(`${Math.round(bytes / 1024)} KB, ${((Date.now() - started) / 1000).toFixed(1)} s\n`);
+        } finally {
+          await reader.end({ timeout: 5 });
+        }
       }
     });
 
