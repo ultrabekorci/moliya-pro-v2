@@ -71,6 +71,13 @@
       "when": 1795420800000,
       "tag": "0009_lock_public_api",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1795507200000,
+      "tag": "0010_split_mixed_batches",
+      "breakpoints": true
     }
   ]
 }
