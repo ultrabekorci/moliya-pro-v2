@@ -252,11 +252,15 @@ export function DataTable<T>({
   );
 }
 
-export function EmptyState({ title, hint }: { title: string; hint?: string }) {
+export function EmptyState({ title, hint, action }: { title: string; hint?: string; action?: ReactNode }) {
   return (
     <div className="empty">
+      <span className="empty__icon" aria-hidden="true">
+        <Icon name="sparkles" size={22} />
+      </span>
       <p className="empty__title">{title}</p>
       {hint ? <p className="empty__hint">{hint}</p> : null}
+      {action ? <div className="empty__action">{action}</div> : null}
     </div>
   );
 }
