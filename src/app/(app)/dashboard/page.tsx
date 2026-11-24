@@ -56,6 +56,12 @@ function percentText(value: number | null): string {
 
 const FEED_LIMIT = 6;
 
+/** Davr boshidan yig'ilib borgan sof foyda — kunlik sakrashlardan ko'ra yo'nalish aniqroq. */
+function cumulativeProfit(points: readonly { incomeMinor: number; expenseMinor: number }[]): number[] {
+  let running = 0;
+  return points.map((point) => (running += point.incomeMinor - point.expenseMinor));
+}
+
 export default function DashboardPage() {
   const { catalog, today, baseCurrency, balances, allowed } = useApp();
   const { toast } = useToast();
@@ -216,6 +222,8 @@ export default function DashboardPage() {
               valueMinor={stats.current.incomeMinor}
               currency={currency}
               deltaPercent={growthPercent(stats.current.incomeMinor, stats.previous.incomeMinor)}
+              spark={stats.trend.map((point) => point.incomeMinor)}
+              tone="income"
             />
             <StatTile
               label="Chiqim"
@@ -223,12 +231,15 @@ export default function DashboardPage() {
               currency={currency}
               deltaPercent={growthPercent(stats.current.expenseMinor, stats.previous.expenseMinor)}
               inverse
+              spark={stats.trend.map((point) => point.expenseMinor)}
+              tone="expense"
             />
             <StatTile
               label="Foyda"
               valueMinor={stats.current.profitMinor}
               currency={currency}
               deltaPercent={growthPercent(stats.current.profitMinor, stats.previous.profitMinor)}
+              spark={cumulativeProfit(stats.trend)}
             />
             <StatTile
               label="Foyda marjasi"

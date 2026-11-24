@@ -1653,6 +1653,7 @@ textarea.input {
 
 .stat__delta {
   align-self: flex-start;
+  white-space: nowrap;
   padding: 2px 8px;
   border-radius: 999px;
   font-size: 12px;
@@ -1691,6 +1692,8 @@ textarea.input {
 
 .viz-host {
   min-height: 200px;
+  min-width: 0;
+  overflow: hidden;
 }
 
 .viz-svg {
@@ -1718,6 +1721,79 @@ textarea.input {
   fill: var(--viz-expense);
 }
 
+.viz-dim .viz-bar {
+  opacity: 0.35;
+}
+
+.viz-bar {
+  transition: opacity 0.15s ease;
+}
+
+.viz-band {
+  fill: color-mix(in srgb, var(--text-primary) 5%, transparent);
+}
+
+.viz-legend__total {
+  color: var(--text-primary);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.viz-legend__item--net {
+  margin-left: auto;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--surface-2);
+}
+
+.viz-tooltip__row--net {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid var(--border);
+}
+
+.stat__foot {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  min-height: 36px;
+}
+
+.spark {
+  width: 104px;
+  height: 36px;
+  margin-left: auto;
+  flex-shrink: 0;
+  overflow: visible;
+  --spark: var(--viz-bar);
+}
+
+.spark--income {
+  --spark: var(--viz-income);
+}
+
+.spark--expense {
+  --spark: var(--viz-expense);
+}
+
+.spark__line {
+  fill: none;
+  stroke: var(--spark);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.spark__area {
+  fill: color-mix(in srgb, var(--spark) 12%, transparent);
+}
+
+.spark__dot {
+  fill: var(--spark);
+  stroke: var(--surface-1);
+  stroke-width: 2;
+}
+
 .viz-hit {
   fill: transparent;
 }
@@ -1728,6 +1804,7 @@ textarea.input {
 
 .viz-legend {
   display: flex;
+  flex-wrap: wrap;
   gap: 16px;
   margin-bottom: 8px;
   font-size: 13px;
@@ -2956,6 +3033,10 @@ textarea.input {
 
   .stat__value {
     font-size: 20px;
+  }
+
+  .spark {
+    width: 56px;
   }
 
   .hero__top {
