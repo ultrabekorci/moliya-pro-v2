@@ -46,7 +46,13 @@ import type { AccountMovement } from '@/shared/balance';
 import { computeDashboard, computeFirmReport, computeTrendReport } from '@/shared/stats';
 import { convertMinor, parseAmountToMinor } from '@/shared/money';
 import { isIsoDate, minIso, maxIso, todayIso } from '@/shared/dates';
-import { normalizePaging, optionalId, requireId, requireIsoDate, requireTransactionKind } from '@/shared/validation';
+import {
+  normalizePaging,
+  optionalId,
+  requireId,
+  requireIsoDate,
+  requireTransactionKind,
+} from '@/shared/validation';
 import { getCatalog } from './catalog';
 import { getConfig } from './config';
 import { currentRates, getRate } from './fx';
@@ -149,10 +155,7 @@ async function parsePositiveAmount(
   const config = await getConfig(organizationId);
   const maxMinor = parseAmountToMinor(config.maxTransactionAmount, currency);
   if (minor > maxMinor) {
-    throw validationError(
-      `Summa ${config.maxTransactionAmount.toLocaleString('en-US')} dan oshmasin`,
-      field,
-    );
+    throw validationError(`Summa ${config.maxTransactionAmount.toLocaleString('en-US')} dan oshmasin`, field);
   }
   return minor;
 }
@@ -530,10 +533,20 @@ async function buildConditions(organizationId: string, query: ListTransactionsQu
 
     const parts: SQL[] = [ilike(transactions.note, pattern)];
     if (matchedPoints.length > 0) {
-      parts.push(inArray(transactions.pointId, matchedPoints.map((row) => row.id)));
+      parts.push(
+        inArray(
+          transactions.pointId,
+          matchedPoints.map((row) => row.id),
+        ),
+      );
     }
     if (matchedCategories.length > 0) {
-      parts.push(inArray(transactions.categoryId, matchedCategories.map((row) => row.id)));
+      parts.push(
+        inArray(
+          transactions.categoryId,
+          matchedCategories.map((row) => row.id),
+        ),
+      );
     }
     if (matchedAccounts.length > 0) {
       const ids = matchedAccounts.map((row) => row.id);
@@ -559,7 +572,10 @@ export async function list(organizationId: string, query: ListTransactionsQuery)
       .orderBy(desc(transactions.date), desc(transactions.createdAt))
       .limit(paging.limit)
       .offset(paging.offset),
-    db.select({ total: sql<number>`count(*)::int` }).from(transactions).where(where),
+    db
+      .select({ total: sql<number>`count(*)::int` })
+      .from(transactions)
+      .where(where),
   ]);
 
   return {
@@ -615,7 +631,13 @@ export async function listGrouped(
 
   const batchIds = batchRows.map((row) => row.batchId);
   if (batchIds.length === 0) {
-    return { items: [], total: counted[0]?.total ?? 0, totalMinor, offset: paging.offset, limit: paging.limit };
+    return {
+      items: [],
+      total: counted[0]?.total ?? 0,
+      totalMinor,
+      offset: paging.offset,
+      limit: paging.limit,
+    };
   }
 
   const includeDeleted = query.filter?.includeDeleted === true;
@@ -684,7 +706,7 @@ export async function balances(
   if (asOf) conditions.push(lte(transactions.date, asOf));
 
   // Butun jadval emas, faqat hisob/tur kesimidagi yig'indilar olinadi.
-  const outgoing = await db
+  const outgoingQuery = db
     .select({
       accountId: transactions.accountId,
       kind: transactions.kind,
@@ -694,7 +716,7 @@ export async function balances(
     .where(and(...conditions))
     .groupBy(transactions.accountId, transactions.kind);
 
-  const incoming = await db
+  const incomingQuery = db
     .select({
       accountId: transactions.counterAccountId,
       total: sql<number>`sum(${transactions.counterAmountMinor})::bigint`,
@@ -702,6 +724,9 @@ export async function balances(
     .from(transactions)
     .where(and(...conditions, eq(transactions.kind, 'transfer')))
     .groupBy(transactions.counterAccountId);
+
+  // Ikkala yig'indi parallel — bittasi ikkinchisini kutmaydi.
+  const [outgoing, incoming] = await Promise.all([outgoingQuery, incomingQuery]);
 
   const movements: AccountMovement[] = [];
   for (const row of outgoing) {
@@ -806,7 +831,10 @@ export async function accountLedger(
       )
       .groupBy(transactions.date, transactions.kind),
     db
-      .select({ date: transactions.date, total: sql<string>`sum(${transactions.counterAmountMinor})::bigint` })
+      .select({
+        date: transactions.date,
+        total: sql<string>`sum(${transactions.counterAmountMinor})::bigint`,
+      })
       .from(transactions)
       .where(
         and(
@@ -923,24 +951,26 @@ export async function dashboard(organizationId: string, query: DashboardQuery): 
       ? query.previousRange
       : query.range;
 
-  const config = await getConfig(organizationId);
-  const catalog = await getCatalog(organizationId);
-
   // Faqat kerakli oraliqdagi yozuvlar yuklanadi (joriy + taqqoslash davri).
   const from = minIso(query.range.start, previousRange.start);
   const to = maxIso(query.range.end, previousRange.end);
 
-  const rows = await db
-    .select()
-    .from(transactions)
-    .where(
-      and(
-        eq(transactions.organizationId, organizationId),
-        isNull(transactions.deletedAt),
-        gte(transactions.date, from),
-        lte(transactions.date, to),
+  // Sozlama, katalog va yozuvlar parallel o'qiladi — ketma-ket emas.
+  const [config, catalog, rows] = await Promise.all([
+    getConfig(organizationId),
+    getCatalog(organizationId),
+    db
+      .select()
+      .from(transactions)
+      .where(
+        and(
+          eq(transactions.organizationId, organizationId),
+          isNull(transactions.deletedAt),
+          gte(transactions.date, from),
+          lte(transactions.date, to),
+        ),
       ),
-    );
+  ]);
 
   return computeDashboard(
     rows.map(toDomain),
@@ -1019,12 +1049,7 @@ export async function report(organizationId: string, query: ReportQuery): Promis
 
   // Taqqoslash grafigi uchun oldingi davrning o'z egri chizig'i kerak —
   // `computeDashboard` faqat joriy davrnikini qaytaradi.
-  const previousStats = computeDashboard(
-    entries,
-    context,
-    { range: previousRange, firmId },
-    previousRange,
-  );
+  const previousStats = computeDashboard(entries, context, { range: previousRange, firmId }, previousRange);
 
   return {
     baseCurrency: config.baseCurrency,

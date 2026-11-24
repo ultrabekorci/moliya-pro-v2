@@ -974,6 +974,8 @@ async function handleOrgScoped<M extends ApiMethod>(
         }
       }
       const saved = await configService.saveConfig(organizationId, patch);
+      // Hisobot valyutasi yoki kurs manbasi o'zgargan bo'lishi mumkin.
+      fx.invalidateRates(organizationId);
       // Tashkilot nomi sozlamalarda ham, `organizations` jadvalida ham bir xil turishi kerak.
       if ((params as ApiParams<'config.save'>).organizationName !== undefined) {
         await orgs.rename(organizationId, saved.organizationName);

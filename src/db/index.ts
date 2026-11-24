@@ -72,11 +72,20 @@ const globalForDb = globalThis as unknown as {
 function instance(): Database {
   if (!globalForDb.__moliyaDb) {
     globalForDb.__moliyaSql ??= postgres(connectionString(), {
-      // Serverless funksiyalarda ulanishlar hovuzi kichik bo'lishi kerak.
-      max: process.env.NODE_ENV === 'production' ? 1 : 5,
+      // Bitta ulanishda `Promise.all` dagi so'rovlar ham navbatma-navbat
+      // bajarilardi — sahifa har bir so'rov uchun bazagacha borib-kelishni
+      // kutardi. Bir nechta ulanish ularni haqiqatan parallel qiladi.
+      // Supabase/Neon pooler (transaction mode) bunga mo'ljallangan.
+      max: Number(process.env.DB_POOL_MAX) || 5,
       idle_timeout: 20,
       connect_timeout: 15,
       prepare: false,
+      // Har bir yangi ulanishda `pg_type` dan turlar ro'yxatini so'ramaydi —
+      // serverless'da bu har sovuq ishga tushishda qo'shimcha so'rov edi.
+      // Massiv ustunlar yo'q, jsonb esa o'rnatilgan tur bo'yicha o'qiladi.
+      fetch_types: false,
+      // `DB_TRACE=1` — har bir SQL jurnalga (sekinlikni tekshirish uchun).
+      ...(process.env.DB_TRACE ? { debug: (_c: number, q: string) => console.log('[sql]', q.replace(/\s+/g, ' ').slice(0, 110)) } : {}),
     });
     globalForDb.__moliyaDb = drizzle(globalForDb.__moliyaSql, { schema });
   }

@@ -279,6 +279,7 @@ export async function setManualRate(
       target: [fxManualRates.organizationId, fxManualRates.date, fxManualRates.currency],
       set: { rate, updatedAt: new Date() },
     });
+  invalidateRates(organizationId);
 
   return { currency: upper, rate, effectiveDate: date, source: 'manual' };
 }
@@ -287,7 +288,41 @@ export async function setManualRate(
  * Balansni hisobot valyutasiga o'girish uchun joriy kurslar.
  * Kursi topilmagan valyuta ro'yxatga kirmaydi — balans o'z valyutasida ko'rsatiladi.
  */
-export async function currentRates(
+/**
+ * Joriy kurslar keshi (tashkilot + sana + valyutalar). Har bir sahifa va
+ * balans so'rovi kursni bazadan bir necha bosqichda qayta o'qirdi; kurs esa
+ * kun davomida deyarli o'zgarmaydi. Qo'lda kurs kiritilsa yoki sozlama
+ * o'zgarsa kesh shu zahoti tozalanadi (`invalidateRates`).
+ */
+const RATES_MEMO_MS = 5 * 60_000;
+const ratesMemo = new Map<string, { at: number; value: Promise<Record<string, number>> }>();
+
+export function invalidateRates(organizationId?: string): void {
+  if (!organizationId) {
+    ratesMemo.clear();
+    return;
+  }
+  for (const key of ratesMemo.keys()) if (key.startsWith(`${organizationId}|`)) ratesMemo.delete(key);
+}
+
+export function currentRates(
+  organizationId: string,
+  currencies: readonly CurrencyCode[],
+  today: IsoDate,
+): Promise<Record<string, number>> {
+  const list = Array.from(new Set(currencies.map((c) => c.toUpperCase()))).sort();
+  const key = `${organizationId}|${today}|${list.join(',')}`;
+  const hit = ratesMemo.get(key);
+  if (hit && Date.now() - hit.at < RATES_MEMO_MS) return hit.value;
+  if (ratesMemo.size > 500) ratesMemo.clear();
+  const value = loadCurrentRates(organizationId, list, today);
+  ratesMemo.set(key, { at: Date.now(), value });
+  // Xato eslab qolinmaydi — keyingi so'rov qaytadan urinadi.
+  value.catch(() => ratesMemo.delete(key));
+  return value;
+}
+
+async function loadCurrentRates(
   organizationId: string,
   currencies: readonly CurrencyCode[],
   today: IsoDate,
