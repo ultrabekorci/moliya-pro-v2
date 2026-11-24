@@ -150,28 +150,6 @@ const ERROR_LABELS: Record<string, string> = {
   'telegram-xato': 'Telegram orqali kirish amalga oshmadi',
 };
 
-/** Ikki manzil orasidagi almashtirgich. Havola — JS'siz ham ishlaydi. */
-function AuthTabs({ mode }: { mode: 'signin' | 'signup' }) {
-  return (
-    <nav className="auth__tabs">
-      <Link
-        className={`auth__tab${mode === 'signin' ? ' auth__tab--active' : ''}`}
-        href="/login"
-        aria-current={mode === 'signin' ? 'page' : undefined}
-      >
-        Kirish
-      </Link>
-      <Link
-        className={`auth__tab${mode === 'signup' ? ' auth__tab--active' : ''}`}
-        href="/signup"
-        aria-current={mode === 'signup' ? 'page' : undefined}
-      >
-        Ro‘yxatdan o‘tish
-      </Link>
-    </nav>
-  );
-}
-
 export function AuthForm({
   mode,
   appName,
@@ -227,7 +205,6 @@ export function AuthForm({
 
   // Taklif havolasi bitta yo'lni ko'rsatadi (hisob bor yoki yo'q) — u yerda
   // almashtirgich chalg'itadi.
-  const showTabs = signUpEnabled && !inviteToken;
   const twoStep = isSignUp && !inviteToken;
 
   /** Server maydon nomini aytgan bo'lsa — xato o'sha maydon tagida chiqadi. */
@@ -239,77 +216,40 @@ export function AuthForm({
   const showErrorBlock = isSignUp && form.error !== '' && form.field === null;
 
   const providers = hasExternal ? (
-    <div className={`auth__external auth__external--${isSignUp ? 'top' : 'bottom'}`}>
-      {isSignUp ? null : (
-        <div className="auth__divider">
-          <span>yoki</span>
-        </div>
-      )}
+    <div className="auth__external">
+      <div className="auth__divider">
+        <span>yoki</span>
+      </div>
       <div className="auth__providers">
         {options.google ? (
           <a className="auth__google" href={googleHref}>
             <GoogleLogo />
-            Continue with Google
+            Google bilan davom etish
           </a>
         ) : null}
       </div>
-      {isSignUp ? (
-        <div className="auth__divider">
-          <span>yoki email bilan</span>
-        </div>
-      ) : null}
     </div>
   ) : null;
+
+  const title = isSignUp
+    ? inviteToken
+      ? 'Taklif bo‘yicha ro‘yxatdan o‘tish'
+      : 'Email bilan ro‘yxatdan o‘ting'
+    : 'Email bilan kiring';
 
   return (
     <>
       <div className="auth__brand">
         <span className="auth__logo" aria-hidden="true">
-          ₴
+          {appName.trim().charAt(0).toUpperCase() || 'M'}
         </span>
-        <h1 className="auth__title">{appName}</h1>
+        <span className="auth__app">{appName}</span>
       </div>
-
-      {showTabs ? (
-        <AuthTabs mode={mode} />
-      ) : null}
+      <h1 className="auth__heading">{title}</h1>
 
       {externalError ? <FormError message={ERROR_LABELS[externalError] ?? 'Kirish amalga oshmadi'} /> : null}
 
-      {isSignUp ? providers : null}
-
-      {twoStep ? (
-        <div className="auth__steps">
-          <span className="auth__step auth__step--active">
-            <span className="auth__step-num">1</span>
-            Hisob
-          </span>
-          <span className="auth__step-line" aria-hidden="true" />
-          <span className="auth__step">
-            <span className="auth__step-num">2</span>
-            Tashkilot
-          </span>
-        </div>
-      ) : null}
-
-      <form className="auth__form" onSubmit={form.submit}>
-        <Field label={isSignUp ? 'Email' : 'Email yoki login'} error={fieldError('email')}>
-          {(id) => (
-            <input
-              id={id}
-              ref={emailRef}
-              className="input"
-              type={isSignUp ? 'email' : 'text'}
-              value={email}
-              maxLength={160}
-              autoComplete={isSignUp ? 'email' : 'username'}
-              readOnly={Boolean(inviteEmail) && isSignUp}
-              onChange={(event) => setEmail(event.target.value)}
-              required
-            />
-          )}
-        </Field>
-
+      <form className="auth__form auth__form--clean" onSubmit={form.submit}>
         {isSignUp ? (
           <Field label="Ismingiz">
             {(id) => (
@@ -319,17 +259,32 @@ export function AuthForm({
                 value={displayName}
                 maxLength={60}
                 autoComplete="name"
+                placeholder="Ism va familiya"
                 onChange={(event) => setDisplayName(event.target.value)}
               />
             )}
           </Field>
         ) : null}
 
-        <Field
-          label="Parol"
-          hint={isSignUp ? 'Kamida 8 ta belgi, harf va raqam bo‘lsin' : undefined}
-          error={signInError ?? fieldError('parol')}
-        >
+        <Field label={isSignUp ? 'Email' : 'Email yoki login'} error={fieldError('email')}>
+          {(id) => (
+            <input
+              id={id}
+              ref={emailRef}
+              className="input"
+              type={isSignUp ? 'email' : 'text'}
+              value={email}
+              maxLength={160}
+              placeholder={isSignUp ? 'Email manzil' : 'Email yoki login'}
+              autoComplete={isSignUp ? 'email' : 'username'}
+              readOnly={Boolean(inviteEmail) && isSignUp}
+              onChange={(event) => setEmail(event.target.value)}
+              required
+            />
+          )}
+        </Field>
+
+        <Field label="Parol" error={signInError ?? fieldError('parol')}>
           {(id) => (
             <>
               <PasswordInput
@@ -337,7 +292,7 @@ export function AuthForm({
                 value={password}
                 onChange={setPassword}
                 autoComplete={isSignUp ? 'new-password' : 'current-password'}
-                placeholder={isSignUp ? 'kamida 8 ta belgi' : '••••••••'}
+                placeholder="Parol"
               />
               {isSignUp ? <PasswordStrength password={password} /> : null}
             </>
@@ -348,34 +303,53 @@ export function AuthForm({
           <Field label="Parolni takrorlang">
             {(id) => (
               <>
-                <PasswordInput id={id} value={repeat} onChange={setRepeat} autoComplete="new-password" />
+                <PasswordInput
+                  id={id}
+                  value={repeat}
+                  onChange={setRepeat}
+                  autoComplete="new-password"
+                  placeholder="Parolni takrorlang"
+                />
                 {repeat !== '' && repeat === password ? <span className="auth__match">✓ mos</span> : null}
               </>
             )}
           </Field>
         ) : null}
 
+        {!isSignUp && options.emailEnabled ? (
+          <div className="auth__row auth__row--end">
+            <Link className="auth__link" href="/reset-password">
+              Parolni unutdingizmi?
+            </Link>
+          </div>
+        ) : null}
+
         {showErrorBlock ? <FormError message={form.error} /> : null}
 
         <Button type="submit" variant="primary" block busy={form.busy}>
-          {isSignUp ? (twoStep ? 'Davom etish →' : 'Ro‘yxatdan o‘tish') : 'Kirish'}
+          {isSignUp ? (twoStep ? 'Davom etish' : 'Ro‘yxatdan o‘tish') : 'Kirish'}
         </Button>
       </form>
 
-      {twoStep ? <p className="auth__footnote">2-qadamda faqat tashkilot nomi so‘raladi</p> : null}
+      {providers}
 
-      {isSignUp ? null : providers}
-
-      <div className={`auth__links${showTabs ? ' auth__links--center' : ''}`}>
-        {isSignUp ? (
-          showTabs ? null : <Link href="/login">Hisobingiz bormi? Kiring</Link>
-        ) : (
-          <>
-            {signUpEnabled && !showTabs ? <Link href="/signup">Yangi hisob yaratish</Link> : null}
-            {options.emailEnabled ? <Link href="/reset-password">Parolni unutdingizmi?</Link> : null}
-          </>
-        )}
-      </div>
+      {isSignUp ? (
+        inviteToken ? null : (
+          <div className="auth__row">
+            <strong>Hisobingiz bormi?</strong>
+            <Link className="auth__link" href="/login">
+              Kirish
+            </Link>
+          </div>
+        )
+      ) : signUpEnabled && !inviteToken ? (
+        <div className="auth__row">
+          <strong>Hisobingiz yo‘qmi?</strong>
+          <Link className="auth__link" href="/signup">
+            Ro‘yxatdan o‘tish
+          </Link>
+        </div>
+      ) : null}
     </>
   );
 }

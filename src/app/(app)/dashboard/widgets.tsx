@@ -601,3 +601,69 @@ export function FirmOverview({ cards, currency }: { cards: readonly FirmCard[]; 
     </section>
   );
 }
+
+// ---------------------------------------------------------------------------
+// Yuklanish skeleti — dashboard joylashuvining aynan nusxasi
+// ---------------------------------------------------------------------------
+
+function Bone({ w = '100%', h = 12, r }: { w?: number | string; h?: number; r?: number }) {
+  return <span className="skeleton" style={{ width: w, height: h, ...(r === undefined ? {} : { borderRadius: r }) }} />;
+}
+
+export function DashboardSkeleton() {
+  return (
+    <div className="dashboard__content" role="status" aria-label="Yuklanmoqda…">
+      <div className="kpi-grid">
+        {Array.from({ length: 4 }, (_, index) => (
+          <div className="kpi kpi--skeleton" key={index}>
+            <div className="kpi__top">
+              <Bone w={90} h={12} />
+              <Bone w={44} h={44} r={12} />
+            </div>
+            <Bone w="70%" h={26} r={8} />
+            <div className="kpi__foot">
+              <Bone w={60} h={20} r={999} />
+              <Bone w={110} h={40} r={8} />
+            </div>
+          </div>
+        ))}
+      </div>
+      <div className="dash-row dash-row--main">
+        <div className="card-x">
+          <div className="skeleton-row">
+            <Bone w={44} h={44} r={12} />
+            <div className="skeleton-lines" style={{ flex: 1 }}>
+              <Bone w={120} h={12} />
+              <Bone w={220} h={26} r={8} />
+            </div>
+          </div>
+          <div className="skeleton-chart">
+            {[40, 65, 50, 80, 55, 90, 70, 60, 85, 45, 75, 95].map((height, index) => (
+              <Bone key={index} w="5%" h={height * 2.4} r={6} />
+            ))}
+          </div>
+        </div>
+        <div className="dash-col">
+          <div className="card-x">
+            <Bone w={120} h={12} />
+            <div style={{ height: 12 }} />
+            <Bone w="60%" h={30} r={8} />
+            <div style={{ height: 20 }} />
+            <div className="skeleton-lines">
+              {Array.from({ length: 4 }, (_, index) => (
+                <Bone key={index} h={10} />
+              ))}
+            </div>
+          </div>
+          <div className="card-x">
+            <div className="skeleton-lines">
+              {Array.from({ length: 4 }, (_, index) => (
+                <Bone key={index} h={10} w={index % 2 ? '80%' : '100%'} />
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

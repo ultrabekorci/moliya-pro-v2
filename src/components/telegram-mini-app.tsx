@@ -176,7 +176,7 @@ export function TelegramMiniAppGate({
   if (phase === 'signing-in') {
     return (
       <div className="tg-gate">
-        <Spinner label="Telegram hisobingiz orqali kirilmoqda…" />
+        <Spinner variant="spin" label="Telegram hisobingiz orqali kirilmoqda…" />
       </div>
     );
   }
