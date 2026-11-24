@@ -877,14 +877,11 @@ async function handleOrgScoped<M extends ApiMethod>(
     case 'debt.pay': {
       const input = params as ApiParams<'debt.pay'>;
       // Kassaga yozuv ochilsa — o'sha tur uchun ham huquq kerak.
-      if (input.postExpense) {
-        requireTransactionPermission(
-          membership,
-          await debt.paymentKind(organizationId, input.debtId),
-          'create',
-        );
-      }
-      const result = await debt.pay(organizationId, input, actor);
+      // Kassaga yozuv ochilsa — o'sha tur uchun ham huquq kerak (qarz
+      // o'qilgach, hech narsa yozilishidan oldin tekshiriladi).
+      const result = await debt.pay(organizationId, input, actor, (kind) =>
+        requireTransactionPermission(membership, kind, 'create'),
+      );
       await audit.record(actor, 'debt.pay', 'debtPayment', result.id, {
         principalMinor: input.principalMinor ?? 0,
         interestMinor: input.interestMinor ?? 0,
