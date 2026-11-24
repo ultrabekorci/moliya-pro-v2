@@ -157,9 +157,6 @@ export default function AccountsPage() {
           })}
         </div>
 
-        <p className="ledger__list-foot">
-          Tartib hisobning tartib raqami bo‘yicha — kirim formasidagi summalar to‘rida ham shu tartib.
-        </p>
       </aside>
 
       <section className="ledger__detail">

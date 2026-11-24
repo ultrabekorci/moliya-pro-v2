@@ -23,6 +23,10 @@ import { TransactionForm } from './transaction-form';
 import { formatHuman } from '@/shared/dates';
 import { formatMinor } from '@/shared/money';
 import type { TransactionBatch, TransactionKind, TransactionPage } from '@/shared/types';
+import { Icon } from '@/components/icons';
+import type { IconName } from '@/components/icons';
+
+const TONE_CYCLE = ['teal', 'amber', 'blue', 'rose'] as const;
 
 const KIND_LABELS: Record<TransactionKind, string> = {
   income: 'Kirim',
@@ -133,8 +137,40 @@ export default function TransactionsPage() {
       .join(', ');
   };
 
+  /** Hisoblar — takrorlanmasdan, chip ko'rinishida. */
+  const accountChips = (batch: TransactionBatch) => {
+    const names = Array.from(
+      new Set(batch.entries.map((entry) => app.accountById(entry.channelId ?? entry.accountId)?.name ?? '—')),
+    );
+    return (
+      <span className="chip-list">
+        {names.map((name) => (
+          <span className="mini-chip" key={name}>
+            {name}
+          </span>
+        ))}
+      </span>
+    );
+  };
+
+  const KIND_ICON: Record<TransactionKind, IconName> = { income: 'arrowDown', expense: 'arrowUp', transfer: 'transactions' };
+  const withAvatar = (batch: TransactionBatch, text: string) => (
+    <span className="feed-cell">
+      <span className={`feed-cell__avatar feed-cell__avatar--${batch.kind}`}>
+        <Icon name={KIND_ICON[batch.kind]} size={15} />
+      </span>
+      <span className="feed-cell__text">
+        <strong>{text}</strong>
+      </span>
+    </span>
+  );
+
   return (
     <>
+      <div className="page-head">
+        <h1 className="page-head__title">Tranzaksiyalar</h1>
+      </div>
+
       <section className="panel">
         <div className="panel__head">
           <h2 className="panel__title">Hisoblar qoldig‘i</h2>
@@ -157,9 +193,14 @@ export default function TransactionsPage() {
           <div className="balance-strip">
             {app.balances
               .filter((balance) => balance.showInBalance)
-              .map((balance) => (
-                <div className="balance" key={balance.accountId}>
-                  <span className="balance__name">{balance.name}</span>
+              .map((balance, index) => (
+                <div className={`balance tone-${TONE_CYCLE[index % TONE_CYCLE.length]}`} key={balance.accountId}>
+                  <span className="balance__top">
+                    <span className="chip-icon chip-icon--sm">
+                      <Icon name="wallet" size={15} />
+                    </span>
+                    <span className="balance__name">{balance.name}</span>
+                  </span>
                   <strong
                     className={`balance__value${balance.balanceMinor < 0 ? ' balance__value--negative' : ''}`}
                   >
@@ -267,13 +308,19 @@ export default function TransactionsPage() {
                     render: (batch) => <span className="feed__date">{formatHuman(batch.date)}</span>,
                   },
                   kind === 'income'
-                    ? { header: 'Savdo nuqtasi', render: (batch) => app.pointById(batch.pointId)?.name ?? '—' }
+                    ? {
+                        header: 'Savdo nuqtasi',
+                        render: (batch) => withAvatar(batch, app.pointById(batch.pointId)?.name ?? '—'),
+                      }
                     : kind === 'expense'
-                      ? { header: 'Kategoriya', render: (batch) => app.categoryById(batch.categoryId)?.name ?? '—' }
-                      : { header: 'Yo‘nalish', render: (batch) => accountsOf(batch) },
+                      ? {
+                          header: 'Kategoriya',
+                          render: (batch) => withAvatar(batch, app.categoryById(batch.categoryId)?.name ?? '—'),
+                        }
+                      : { header: 'Yo‘nalish', render: (batch) => withAvatar(batch, accountsOf(batch)) },
                   ...(kind === 'transfer'
                     ? []
-                    : [{ header: 'Hisob', render: (batch: TransactionBatch) => accountsOf(batch) }]),
+                    : [{ header: 'Hisob', render: (batch: TransactionBatch) => accountChips(batch) }]),
                   {
                     header: 'Summa',
                     align: 'right' as const,

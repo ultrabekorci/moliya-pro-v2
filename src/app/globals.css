@@ -1081,15 +1081,16 @@ textarea.input {
 .ledger__badge {
   display: grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
+  width: 34px;
+  height: 34px;
   flex-shrink: 0;
-  border-radius: 7px;
-  background: var(--surface-2);
-  color: var(--text-secondary);
-  font-family: ui-monospace, Menlo, monospace;
-  font-size: 11px;
+  border-radius: 10px;
+  background: var(--accent-soft);
+  border: 1px solid color-mix(in srgb, var(--accent) 20%, transparent);
+  color: var(--accent);
+  font-size: 10.5px;
   font-weight: 700;
+  letter-spacing: 0.02em;
 }
 
 .ledger__row-text {
@@ -1404,10 +1405,12 @@ textarea.input {
 
 .table th {
   text-align: left;
-  font-weight: 550;
-  font-size: 12px;
+  font-weight: 600;
+  font-size: 11.5px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
   color: var(--text-muted);
-  padding: 10px 12px;
+  padding: 12px;
   background: var(--surface-2);
   border-bottom: 1px solid var(--border);
   white-space: nowrap;
@@ -1602,7 +1605,7 @@ textarea.input {
 
 .balance-strip {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
   gap: 12px;
   padding: 12px 20px 20px;
 }
@@ -1610,10 +1613,13 @@ textarea.input {
 .balance {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  padding: 12px 14px;
-  border-radius: var(--radius-sm);
-  background: var(--surface-2);
+  gap: 10px;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background:
+    radial-gradient(120% 90% at 100% 0%, color-mix(in srgb, var(--tone, var(--accent)) 10%, transparent), transparent 60%),
+    var(--surface-1);
 }
 
 .balance__name {
@@ -1623,6 +1629,7 @@ textarea.input {
 
 .balance__value {
   font-size: 17px;
+  white-space: nowrap;
   font-weight: 650;
   font-variant-numeric: tabular-nums;
 }
@@ -2287,7 +2294,11 @@ textarea.input {
 }
 
 .empty {
-  padding: 36px 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 48px 16px;
   text-align: center;
 }
 
@@ -3515,6 +3526,99 @@ html[data-tg-app] .topbar {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
   gap: 24px;
+}
+
+
+/* --- Umumiy: barcha sahifalar dashboard uslubida ------------------------- */
+
+.empty__icon {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  margin-bottom: 10px;
+  border-radius: 16px;
+  color: var(--accent);
+  background: var(--accent-soft);
+  border: 1px solid color-mix(in srgb, var(--accent) 20%, transparent);
+}
+
+.empty__action {
+  margin-top: 14px;
+}
+
+.balance__top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.balance .chip-icon {
+  color: var(--tone, var(--accent));
+  background: color-mix(in srgb, var(--tone, var(--accent)) 14%, var(--surface-1));
+  border-color: color-mix(in srgb, var(--tone, var(--accent)) 22%, transparent);
+}
+
+.balance__name {
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--text-secondary);
+}
+
+.chip-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.mini-chip {
+  padding: 2px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface-2);
+  font-size: 12px;
+  font-weight: 550;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+/* Ko'rsatkich kartalari (hisoblar, hisobotlar, qarzlar) — KPI rang tuslari, doim shu tartibda. */
+.stat-grid > .stat:nth-child(4n + 1) { --tone: var(--tone-teal); }
+.stat-grid > .stat:nth-child(4n + 2) { --tone: var(--tone-amber); }
+.stat-grid > .stat:nth-child(4n + 3) { --tone: var(--tone-blue); }
+.stat-grid > .stat:nth-child(4n + 4) { --tone: var(--tone-rose); }
+
+.stat-grid > .stat {
+  position: relative;
+  overflow: hidden;
+  background:
+    radial-gradient(130% 90% at 100% 0%, color-mix(in srgb, var(--tone) 12%, transparent) 0%, transparent 60%),
+    var(--surface-1);
+}
+
+.stat-grid > .stat::after {
+  content: '';
+  position: absolute;
+  top: 18px;
+  right: 18px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--tone);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--tone) 18%, transparent);
+}
+
+/* Sahifa ichidagi bo'lim sarlavhalari (Qarzlar, Oylik) dashboard sarlavhasi kabi. */
+.settings__head .settings__section-title {
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+}
+
+.panel,
+.card,
+.settings__nav {
+  border-radius: var(--radius);
 }
 
 /* --- Dashboard vidjetlari ------------------------------------------------- */
