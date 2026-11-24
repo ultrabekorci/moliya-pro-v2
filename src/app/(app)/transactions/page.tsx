@@ -8,6 +8,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { call, errorMessage } from '@/lib/api';
 import { useApp, useToast } from '@/components/providers';
 import {
@@ -57,6 +58,21 @@ export default function TransactionsPage() {
   const [creating, setCreating] = useState(false);
   const [removing, setRemoving] = useState<TransactionBatch | null>(null);
   const [balanceDate, setBalanceDate] = useState(app.today);
+
+  // `?new=income|expense|transfer` — pastki menyudagi «+» tugmasidan: forma darhol ochiladi.
+  const router = useRouter();
+  const requestedNew = useSearchParams().get('new');
+  useEffect(() => {
+    if (!requestedNew) return;
+    const wanted = requestedNew as TransactionKind;
+    if (visibleKinds.includes(wanted) && app.allowed(wanted, 'create')) {
+      setKind(wanted);
+      setOffset(0);
+      setCreating(true);
+    }
+    router.replace('/transactions');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [requestedNew]);
 
   // Qidiruv har bosishda emas, to'xtagandan keyin yuboriladi.
   useEffect(() => {
