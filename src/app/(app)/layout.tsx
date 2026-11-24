@@ -4,7 +4,8 @@ import { buildBootstrap } from '@/server/rpc';
 import { AppProvider } from '@/components/providers';
 import { AppSidebar } from '@/components/app-sidebar';
 import { AppTopbar } from '@/components/app-topbar';
-import { TelegramBottomNav, TelegramMobileHeader } from '@/components/telegram-mobile-nav';
+import { TelegramMobileHeader } from '@/components/telegram-mobile-nav';
+import { MobileDock } from '@/components/mobile-dock';
 import { effectivePermissions } from '@/shared/permissions';
 import { toPublicUser } from '@/server/services/accounts';
 import { listMemberships, toOrganization } from '@/server/services/organizations';
@@ -57,7 +58,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             {children}
           </main>
         </div>
-        <TelegramBottomNav />
+        <MobileDock />
       </div>
     </AppProvider>
   );
