@@ -10,7 +10,7 @@
  * bo'lib qolmasligi kerak.
  */
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { formatHuman, formatShort } from '@/shared/dates';
 import { formatMinor } from '@/shared/money';
@@ -22,7 +22,7 @@ const PADDING = { top: 12, right: 8, bottom: 28, left: 60 };
 const PLOT_WIDTH = SIZE.width - PADDING.left - PADDING.right;
 const PLOT_HEIGHT = SIZE.height - PADDING.top - PADDING.bottom;
 
-function niceCeil(value: number): number {
+export function niceCeil(value: number): number {
   if (value <= 0) return 1;
   const magnitude = Math.pow(10, Math.floor(Math.log10(value)));
   const normalized = value / magnitude;
@@ -30,7 +30,7 @@ function niceCeil(value: number): number {
   return step * magnitude;
 }
 
-function compact(minor: number, currency: string): string {
+export function compact(minor: number, currency: string): string {
   const abs = Math.abs(minor);
   const units = [
     { limit: 1e11, suffix: ' mlrd', divisor: 1e11 },
@@ -47,7 +47,7 @@ function compact(minor: number, currency: string): string {
 }
 
 /** Ustun uchi 4px radius bilan yumaloqlangan, asos esa tekis. */
-function barPath(x: number, y: number, width: number, height: number, radius = 4): string {
+export function barPath(x: number, y: number, width: number, height: number, radius = 4): string {
   const r = Math.max(0, Math.min(radius, width / 2, height));
   return [
     `M ${x} ${y + height}`,
@@ -68,12 +68,38 @@ function barPath(x: number, y: number, width: number, height: number, radius = 4
  * Chekkalarda markazga qo'yish esa uni panel tashqarisiga chiqaradi, shuning
  * uchun chetdagilar o'z qirrasi bilan bog'lanadi.
  */
-function tooltipAnchor(index: number, count: number): CSSProperties {
-  const center = PADDING.left + (PLOT_WIDTH / Math.max(count, 1)) * (index + 0.5);
-  const percent = (center / SIZE.width) * 100;
+function tooltipAnchor(
+  index: number,
+  count: number,
+  width: number = SIZE.width,
+  plotWidth: number = PLOT_WIDTH,
+): CSSProperties {
+  const center = PADDING.left + (plotWidth / Math.max(count, 1)) * (index + 0.5);
+  const percent = (center / width) * 100;
   if (percent < 22) return { left: `${percent}%` };
   if (percent > 78) return { right: `${100 - percent}%` };
   return { left: `${percent}%`, transform: 'translateX(-50%)' };
+}
+
+/**
+ * Konteynerning haqiqiy kengligi. SVG shu kenglikda chiziladi — `viewBox`
+ * cho'zilganda (`preserveAspectRatio="none"`) o'q yozuvlari ham cho'zilib
+ * ketardi.
+ */
+export function useWidth<T extends HTMLElement>(fallback: number): [React.RefObject<T | null>, number] {
+  const ref = useRef<T>(null);
+  const [width, setWidth] = useState(fallback);
+  useEffect(() => {
+    const node = ref.current;
+    if (!node || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver((entries) => {
+      const next = Math.round(entries[0]?.contentRect.width ?? 0);
+      if (next > 0) setWidth(next);
+    });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
+  return [ref, width];
 }
 
 export function TrendChart({
@@ -88,20 +114,26 @@ export function TrendChart({
   expenseLabel?: string;
 }) {
   const [hovered, setHovered] = useState<number | null>(null);
+  const [host, width] = useWidth<HTMLDivElement>(SIZE.width);
 
   if (points.length === 0) {
     return <p className="viz__empty">Bu davr uchun ma’lumot yo‘q</p>;
   }
 
+  const W = Math.max(width, 280);
+  const plotWidth = W - PADDING.left - PADDING.right;
+  const totalIncome = points.reduce((sum, point) => sum + point.incomeMinor, 0);
+  const totalExpense = points.reduce((sum, point) => sum + point.expenseMinor, 0);
+
   const maxValue = niceCeil(
     points.reduce((max, point) => Math.max(max, point.incomeMinor, point.expenseMinor), 0),
   );
   const scale = (value: number): number => (value / maxValue) * PLOT_HEIGHT;
-  const slotWidth = PLOT_WIDTH / points.length;
-  const barWidth = Math.max(3, Math.min(18, slotWidth / 2 - GAP));
-  const labelEvery = Math.ceil(points.length / 12);
+  const slotWidth = plotWidth / points.length;
+  const barWidth = Math.max(2, Math.min(14, (slotWidth - GAP * 3) / 2));
+  const labelEvery = Math.ceil(points.length / Math.max(3, Math.floor(plotWidth / 64)));
   const active = hovered !== null ? points[hovered] : null;
-  const anchor = hovered === null ? undefined : tooltipAnchor(hovered, points.length);
+  const anchor = hovered === null ? undefined : tooltipAnchor(hovered, points.length, W, plotWidth);
 
   return (
     <div className="viz">
@@ -109,17 +141,25 @@ export function TrendChart({
         <span className="viz-legend__item">
           <span className="viz-legend__swatch viz-legend__swatch--income" />
           <span>{incomeLabel}</span>
+          <strong className="viz-legend__total">{compact(totalIncome, currency)}</strong>
         </span>
         <span className="viz-legend__item">
           <span className="viz-legend__swatch viz-legend__swatch--expense" />
           <span>{expenseLabel}</span>
+          <strong className="viz-legend__total">{compact(totalExpense, currency)}</strong>
+        </span>
+        <span className="viz-legend__item viz-legend__item--net">
+          <span>Sof</span>
+          <strong className="viz-legend__total">{compact(totalIncome - totalExpense, currency)}</strong>
         </span>
       </div>
 
+      <div className="viz-host" ref={host}>
       <svg
         className="viz-svg"
-        viewBox={`0 0 ${SIZE.width} ${SIZE.height}`}
-        preserveAspectRatio="none"
+        width={W}
+        height={SIZE.height}
+        viewBox={`0 0 ${W} ${SIZE.height}`}
         role="img"
         aria-label={`${incomeLabel} va ${expenseLabel} dinamikasi`}
       >
@@ -128,7 +168,7 @@ export function TrendChart({
           const y = PADDING.top + PLOT_HEIGHT - scale(value);
           return (
             <g key={i}>
-              <line className="viz-grid" x1={PADDING.left} x2={SIZE.width - PADDING.right} y1={y} y2={y} />
+              <line className="viz-grid" x1={PADDING.left} x2={W - PADDING.right} y1={y} y2={y} />
               <text className="viz-axis-label" x={PADDING.left - 8} y={y + 4} textAnchor="end">
                 {compact(value, currency)}
               </text>
@@ -142,8 +182,12 @@ export function TrendChart({
           const incomeHeight = point.incomeMinor > 0 ? Math.max(scale(point.incomeMinor), 2) : 0;
           const expenseHeight = point.expenseMinor > 0 ? Math.max(scale(point.expenseMinor), 2) : 0;
 
+          const dimmed = hovered !== null && hovered !== index;
           return (
-            <g key={point.key}>
+            <g key={point.key} className={dimmed ? 'viz-dim' : undefined}>
+              {hovered === index ? (
+                <rect className="viz-band" x={slotStart} y={PADDING.top} width={slotWidth} height={PLOT_HEIGHT} rx={6} />
+              ) : null}
               {incomeHeight > 0 ? (
                 <path
                   className="viz-bar viz-bar--income"
@@ -173,7 +217,8 @@ export function TrendChart({
                 onMouseLeave={() => setHovered(null)}
               />
 
-              {index % labelEvery === 0 || index === points.length - 1 ? (
+              {index % labelEvery === 0 ||
+              (index === points.length - 1 && index % labelEvery >= Math.ceil(labelEvery / 2)) ? (
                 <text className="viz-axis-label" x={center} y={SIZE.height - 8} textAnchor="middle">
                   {formatShort(point.key)}
                 </text>
@@ -182,6 +227,7 @@ export function TrendChart({
           );
         })}
       </svg>
+      </div>
 
       {active ? (
         <div className="viz-tooltip" role="tooltip" style={anchor}>
@@ -195,6 +241,10 @@ export function TrendChart({
             <span className="viz-legend__swatch viz-legend__swatch--expense" />
             <span>{expenseLabel}: </span>
             <strong>{formatMinor(active.expenseMinor, currency, { maxDecimals: 0 })}</strong>
+          </div>
+          <div className="viz-tooltip__row viz-tooltip__row--net">
+            <span>Sof: </span>
+            <strong>{formatMinor(active.incomeMinor - active.expenseMinor, currency, { maxDecimals: 0 })}</strong>
           </div>
         </div>
       ) : null}
@@ -487,6 +537,38 @@ export function BarList({
   );
 }
 
+/**
+ * Mini-grafik: bitta qator, o'qsiz. Davr ichidagi shakl ko'rinadi, aniq
+ * qiymat esa kartaning o'zida. Oxirgi nuqta ajratib qo'yiladi — u «bugun».
+ */
+export function Sparkline({
+  values,
+  tone = 'accent',
+}: {
+  values: readonly number[];
+  tone?: 'income' | 'expense' | 'accent';
+}) {
+  if (values.length < 2) return null;
+  const w = 120;
+  const h = 36;
+  const pad = 4;
+  const min = Math.min(0, ...values);
+  const max = Math.max(...values);
+  const span = max - min || 1;
+  const x = (i: number): number => pad + ((w - pad * 2) * i) / (values.length - 1);
+  const y = (v: number): number => pad + (h - pad * 2) * (1 - (v - min) / span);
+  const line = values.map((v, i) => `${i === 0 ? 'M' : 'L'} ${x(i).toFixed(1)} ${y(v).toFixed(1)}`).join(' ');
+  const last = values.length - 1;
+  const area = `${line} L ${x(last).toFixed(1)} ${y(min).toFixed(1)} L ${x(0).toFixed(1)} ${y(min).toFixed(1)} Z`;
+  return (
+    <svg className={`spark spark--${tone}`} viewBox={`0 0 ${w} ${h}`} aria-hidden="true">
+      <path className="spark__area" d={area} />
+      <path className="spark__line" d={line} />
+      <circle className="spark__dot" cx={x(last)} cy={y(values[last] ?? 0)} r={4} />
+    </svg>
+  );
+}
+
 export function StatTile({
   label,
   valueMinor,
@@ -495,7 +577,11 @@ export function StatTile({
   deltaPercent,
   inverse,
   hint,
+  spark,
+  tone,
 }: {
+  spark?: readonly number[];
+  tone?: 'income' | 'expense' | 'accent';
   label: string;
   valueMinor?: number;
   currency?: string;
@@ -525,8 +611,11 @@ export function StatTile({
     <div className="stat">
       <span className="stat__label">{label}</span>
       <strong className="stat__value">{value}</strong>
-      {delta}
-      {hint ? <span className="stat__hint">{hint}</span> : null}
+      <div className="stat__foot">
+        {delta}
+        {hint ? <span className="stat__hint">{hint}</span> : null}
+        {spark ? <Sparkline values={spark} {...(tone ? { tone } : {})} /> : null}
+      </div>
     </div>
   );
 }

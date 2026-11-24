@@ -163,7 +163,7 @@ export function TransactionForm({
 
         {kind === 'income' ? (
           <>
-            <Field label="Savdo nuqtasi" hint="Firma shu nuqta orqali aniqlanadi">
+            <Field label="Savdo nuqtasi">
               {(id) => (
                 <Select
                   id={id}
@@ -215,9 +215,7 @@ export function TransactionForm({
             </Field>
 
             <Field
-              label="Savdo nuqtasi"
-              hint="Bo‘sh qoldirilsa xarajat umumiy hisoblanadi va sozlamadagi qoidaga ko‘ra taqsimlanadi"
-            >
+              label="Savdo nuqtasi">
               {(id) => (
                 <Select
                   id={id}
@@ -235,7 +233,7 @@ export function TransactionForm({
               )}
             </Field>
 
-            <Field label="Summa" hint={accountId ? `Summa ${currencyOf(accountId)} da kiritiladi` : undefined}>
+            <Field label="Summa" hint={accountId ? currencyOf(accountId) : undefined}>
               {(id) => (
                 <input
                   id={id}
@@ -281,7 +279,7 @@ export function TransactionForm({
               )}
             </Field>
             {!sameCurrency && counterAccountId ? (
-              <Field label="Tushadigan summa" hint={`Valyutalar har xil — ${currencyOf(counterAccountId)} da kiriting`}>
+              <Field label="Tushadigan summa" hint={currencyOf(counterAccountId)}>
                 {(id) => (
                   <input
                     id={id}

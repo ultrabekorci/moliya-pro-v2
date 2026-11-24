@@ -82,7 +82,7 @@ export default function PayrollPage() {
   );
 
   if (!app.allowed('payroll', 'view')) {
-    return <EmptyState title="Ruxsat yo‘q" hint="Oylik ma’lumotini ko‘rish huquqi berilmagan." />;
+    return <EmptyState title="Ruxsat yo‘q" />;
   }
 
   // -- Ro'yxat ---------------------------------------------------------------
@@ -123,7 +123,6 @@ export default function PayrollPage() {
         {!loading && list && list.length === 0 ? (
           <EmptyState
             title="Jadval yo‘q"
-            hint="Birinchi oyni oching. Undan oldin Sozlamalar → Xodimlar (oylik) bo‘limiga odamlarni qo‘shing."
           />
         ) : null}
 

@@ -8,6 +8,8 @@
 
 import Link from 'next/link';
 import { useApp } from '@/components/providers';
+import { Icon } from '@/components/icons';
+import type { IconName } from '@/components/icons';
 import { formatMinor } from '@/shared/money';
 import { formatHuman } from '@/shared/dates';
 import type { AccountBalance, FirmCard, Transaction, TransactionKind } from '@/shared/types';
@@ -96,11 +98,11 @@ export function BalanceHero({
                 <span className="hero__account-track">
                   <span className="hero__account-fill" style={{ width: `${share}%` }} />
                 </span>
-                <span className="hero__account-note">
-                  {foreign
-                    ? `≈ ${formatMinor(balance.baseBalanceMinor, baseCurrency, { maxDecimals: 0 })}`
-                    : `${share.toFixed(0)}% ulush`}
-                </span>
+                {foreign ? (
+                  <span className="hero__account-note">
+                    ≈ {formatMinor(balance.baseBalanceMinor, baseCurrency, { maxDecimals: 0 })}
+                  </span>
+                ) : null}
               </div>
             );
           })}
@@ -123,12 +125,15 @@ export function RecentFeed({ rows, loading }: { rows: readonly Transaction[]; lo
     return named?.name ?? (tx.note.trim() || '—');
   };
 
+  const KIND_ICON: Record<TransactionKind, IconName> = { income: 'arrowDown', expense: 'arrowUp', transfer: 'transactions' };
+
   return (
-    <section className="panel">
-      <div className="panel__head">
-        <h2 className="panel__title">So‘nggi tranzaksiyalar</h2>
-        <Link className="panel__action" href="/transactions">
-          Barchasi →
+    <section className="card-x card-x--flush">
+      <div className="card-x__head">
+        <h2 className="card-x__title">So‘nggi tranzaksiyalar</h2>
+        {rows.length > 0 ? <span className="count-pill">{rows.length}</span> : null}
+        <Link className="card-x__action" href="/transactions">
+          Barchasi
         </Link>
       </div>
 
@@ -138,25 +143,40 @@ export function RecentFeed({ rows, loading }: { rows: readonly Transaction[]; lo
         <p className="panel__empty">Hozircha tranzaksiya yo‘q</p>
       ) : (
         <div className="table-wrap">
-          <table className="table">
+          <table className="table feed-table">
             <thead>
               <tr>
-                <th>Sana</th>
+                <th>Tranzaksiya</th>
                 <th>Tur</th>
-                <th>Nuqta / kategoriya</th>
                 <th>Hisob</th>
+                <th>Sana</th>
                 <th className="align-right">Summa</th>
               </tr>
             </thead>
             <tbody>
               {rows.map((tx) => (
                 <tr key={tx.id}>
-                  <td className="feed__date">{formatHuman(tx.date)}</td>
+                  <td>
+                    <span className="feed-cell">
+                      <span className={`feed-cell__avatar feed-cell__avatar--${tx.kind}`}>
+                        <Icon name={KIND_ICON[tx.kind]} size={16} />
+                      </span>
+                      <span className="feed-cell__text">
+                        <strong>{describe(tx)}</strong>
+                        {tx.note.trim() ? <span>{tx.note}</span> : null}
+                      </span>
+                    </span>
+                  </td>
                   <td>
                     <span className={`kind-tag kind-tag--${tx.kind}`}>{KIND_LABELS[tx.kind]}</span>
                   </td>
-                  <td>{describe(tx)}</td>
-                  <td>{accountById(tx.accountId)?.name ?? '—'}</td>
+                  <td>
+                    <span className="feed-account">
+                      <Icon name="card" size={15} />
+                      {accountById(tx.accountId)?.name ?? '—'}
+                    </span>
+                  </td>
+                  <td className="feed__date">{formatHuman(tx.date)}</td>
                   {/* Rang `td` da emas, `span` da: `.table td` rang qoidasi
                       klass bo'yicha ustunroq va uni bosib ketardi. */}
                   <td className="align-right">
@@ -187,10 +207,9 @@ export function InsightPanel({ items }: { items: readonly Insight[] }) {
   const mark: Record<Insight['tone'], string> = { good: '▲', warning: '!', neutral: '•' };
 
   return (
-    <section className="panel">
-      <div className="panel__head">
-        <h2 className="panel__title">Diqqat</h2>
-        <span className="panel__hint">Davr ma’lumotidan avtomatik</span>
+    <section className="card-x">
+      <div className="card-x__head">
+        <h2 className="card-x__title">Diqqat</h2>
       </div>
       <ul className="insights">
         {items.map((item) => (

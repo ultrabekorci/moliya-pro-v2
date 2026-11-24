@@ -124,7 +124,7 @@ export function PaymentForm({
             )}
           </Field>
 
-          <Field label="Foiz" hint="Oddiy qarzda bo‘sh">
+          <Field label="Foiz">
             {(id) => (
               <input
                 id={id}
@@ -137,7 +137,7 @@ export function PaymentForm({
             )}
           </Field>
 
-          <Field label="Penya" hint="Oddiy qarzda bo‘sh">
+          <Field label="Penya">
             {(id) => (
               <input
                 id={id}
@@ -181,7 +181,7 @@ export function PaymentForm({
               </Field>
 
               {income ? null : (
-                <Field label="Chiqim kategoriyasi" hint="Hisobotda shu kategoriya ostida ko‘rinadi">
+                <Field label="Chiqim kategoriyasi">
                   {(id) => (
                     <Select
                       id={id}
@@ -199,12 +199,10 @@ export function PaymentForm({
             </div>
           )
         ) : (
-          <p className="field__hint">
-            Kassaga yozilmaydi — pul harakati boshqa joyda qayd etilgan bo‘lsa shu holat to‘g‘ri.
-          </p>
+          null
         )}
 
-        <Field label="Izoh" hint="Bo‘sh qoldirilsa qarshi tomon nomi yoziladi">
+        <Field label="Izoh">
           {(id) => (
             <input
               id={id}

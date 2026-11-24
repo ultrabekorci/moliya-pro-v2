@@ -106,7 +106,7 @@ export function DebtForm({
           )}
         </Field>
 
-        <Field label="Kim" hint="Bank, tashkilot yoki odam">
+        <Field label="Kim">
           {(id) => (
             <>
               <input
@@ -127,7 +127,7 @@ export function DebtForm({
           )}
         </Field>
 
-        <Field label="Nomi" hint="Nima uchun: «Avtokredit», «Uyga qarz»…">
+        <Field label="Nomi">
           {(id) => (
             <input
               id={id}
@@ -182,7 +182,7 @@ export function DebtForm({
             )}
           </Field>
 
-          <Field label="Qaytarish sanasi" hint="Bo‘sh bo‘lsa muddatdan hisoblanadi">
+          <Field label="Qaytarish sanasi">
             {(id) => (
               <input
                 id={id}
@@ -196,7 +196,7 @@ export function DebtForm({
         </div>
 
         <div className="form form--grid">
-          <Field label="Muddat (oy)" hint="Kreditda ishlatiladi, oddiy qarzda bo‘sh">
+          <Field label="Muddat (oy)">
             {(id) => (
               <input
                 id={id}
@@ -208,7 +208,7 @@ export function DebtForm({
             )}
           </Field>
 
-          <Field label="Bu oyga reja" hint="Qancha to‘lash niyati bor">
+          <Field label="Bu oyga reja">
             {(id) => (
               <input
                 id={id}
@@ -222,7 +222,7 @@ export function DebtForm({
         </div>
 
         <div className="form form--grid">
-          <Field label="Shartnoma raqami" hint="Bankda kerak, odamda odatda bo‘sh">
+          <Field label="Shartnoma raqami">
             {(id) => (
               <input
                 id={id}
@@ -234,7 +234,7 @@ export function DebtForm({
             )}
           </Field>
 
-          <Field label="Firma" hint="Bo‘sh qoldirsangiz firmaga bog‘lanmaydi">
+          <Field label="Firma">
             {(id) => (
               <Select
                 id={id}

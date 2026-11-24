@@ -92,7 +92,7 @@ export default function TransactionsPage() {
   }, [load, app, balanceDate]);
 
   if (visibleKinds.length === 0) {
-    return <EmptyState title="Ruxsat yo‘q" hint="Sizga tranzaksiyalarni ko‘rish huquqi berilmagan." />;
+    return <EmptyState title="Ruxsat yo‘q" />;
   }
 
   const canEdit = app.allowed(kind, 'edit');
@@ -152,7 +152,7 @@ export default function TransactionsPage() {
           />
         </div>
         {app.balances.filter((balance) => balance.showInBalance).length === 0 ? (
-          <EmptyState title="Hisoblar yo‘q" hint="Sozlamalar → Hisoblar bo‘limidan qo‘shing." />
+          <EmptyState title="Hisoblar yo‘q" />
         ) : (
           <div className="balance-strip">
             {app.balances
@@ -259,9 +259,13 @@ export default function TransactionsPage() {
               <DataTable<TransactionBatch>
                 rows={page?.items ?? []}
                 rowKey={(batch) => batch.batchId}
-                empty={<EmptyState title="Tranzaksiya topilmadi" hint="Filtrlarni o‘zgartiring yoki yangisini qo‘shing." />}
+                empty={<EmptyState title="Tranzaksiya topilmadi" />}
                 columns={[
-                  { header: 'Sana', width: '130px', render: (batch) => formatHuman(batch.date) },
+                  {
+                    header: 'Sana',
+                    width: '140px',
+                    render: (batch) => <span className="feed__date">{formatHuman(batch.date)}</span>,
+                  },
                   kind === 'income'
                     ? { header: 'Savdo nuqtasi', render: (batch) => app.pointById(batch.pointId)?.name ?? '—' }
                     : kind === 'expense'
@@ -300,7 +304,7 @@ export default function TransactionsPage() {
             </div>
             <div className="tg-tx-cards">
               {(page?.items ?? []).length === 0 ? (
-                <EmptyState title="Tranzaksiya topilmadi" hint="Filtrlarni o‘zgartiring yoki yangisini qo‘shing." />
+                <EmptyState title="Tranzaksiya topilmadi" />
               ) : (
                 (page?.items ?? []).map((batch) => {
                   const title =

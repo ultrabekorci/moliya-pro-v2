@@ -11,6 +11,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import type { ChangeEvent, FormEvent, ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { GLYPH_ICONS, Icon } from './icons';
 
 // ---------------------------------------------------------------------------
 // Tugmalar va maydonlar
@@ -82,7 +83,7 @@ export function IconButton({
       title={label}
       aria-label={label}
     >
-      {icon}
+      {GLYPH_ICONS[icon] ? <Icon name={GLYPH_ICONS[icon]} size={16} /> : icon}
     </button>
   );
 }

@@ -186,7 +186,7 @@ export default function DebtsPage() {
   }, [load]);
 
   if (!app.allowed('debt', 'view')) {
-    return <EmptyState title="Ruxsat yo‘q" hint="Qarzlarni ko‘rish huquqi berilmagan." />;
+    return <EmptyState title="Ruxsat yo‘q" />;
   }
 
   const all = data?.debts ?? [];
@@ -202,9 +202,6 @@ export default function DebtsPage() {
       <div className="settings__head">
         <div>
           <h1 className="settings__section-title">Qarzlar</h1>
-          <p className="settings__section-about">
-            Bank krediti ham, odamdan olingan pul ham, birovga berilgani ham shu yerda.
-          </p>
         </div>
         {canCreate ? (
           <Button variant="primary" onClick={() => setEditing(null)}>
@@ -216,7 +213,7 @@ export default function DebtsPage() {
       {loading ? <Spinner label="Yuklanmoqda…" /> : null}
 
       {!loading && all.length === 0 ? (
-        <EmptyState title="Qarz yo‘q" hint="Birinchi qarzni qo‘shing." />
+        <EmptyState title="Qarz yo‘q" />
       ) : null}
 
       {!loading && data && all.length > 0 ? (

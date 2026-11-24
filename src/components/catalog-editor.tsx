@@ -108,7 +108,6 @@ export function CatalogEditor({ state, onClose }: { state: EditorState; onClose:
       <form className="form" id="catalog-form" onSubmit={form.submit}>
         <Field
           label="Nom"
-          hint={state.kind === 'account' ? 'Masalan: Naqd, Uzcard, Humo, Bank hisobi' : undefined}
         >
           {(id) => (
             <input
@@ -123,7 +122,7 @@ export function CatalogEditor({ state, onClose }: { state: EditorState; onClose:
         </Field>
 
         {state.kind === 'firm' ? (
-          <Field label="Umumiy xarajatlar" hint="Firmaga bog‘lanmagan xarajatlar qanday taqsimlansin">
+          <Field label="Umumiy xarajatlar">
             {(id) => (
               <Select
                 id={id}
@@ -137,7 +136,7 @@ export function CatalogEditor({ state, onClose }: { state: EditorState; onClose:
 
         {state.kind === 'account' ? (
           <>
-            <Field label="Valyuta" hint="3 harfli kod: UZS, USD, EUR…">
+            <Field label="Valyuta">
               {(id) => (
                 <input
                   id={id}
@@ -150,9 +149,7 @@ export function CatalogEditor({ state, onClose }: { state: EditorState; onClose:
               )}
             </Field>
             <Field
-              label="Qayerga tushadi"
-              hint="Uzcard, Humo, Perechisleniya kabi to‘lovlar pulni bitta bank hisobiga olib keladi. Shu yerda o‘sha hisobni tanlang — balans bo‘linib ketmaydi, lekin hisobotda qaysi yo‘l bilan qancha kelgani ko‘rinadi. Bo‘sh qoldirsangiz bu mustaqil hisob bo‘ladi."
-            >
+              label="Qayerga tushadi">
               {(id) => (
                 <Select
                   id={id}
@@ -164,7 +161,7 @@ export function CatalogEditor({ state, onClose }: { state: EditorState; onClose:
               )}
             </Field>
 
-            <Field label="Qayerda ko‘rinadi" hint="Kirim va chiqim yo‘llari har xil bo‘lishi mumkin">
+            <Field label="Qayerda ko‘rinadi">
               {(id) => (
                 <Select
                   id={id}
@@ -185,9 +182,7 @@ export function CatalogEditor({ state, onClose }: { state: EditorState; onClose:
         {state.kind === 'point' ? (
           <>
             <Field
-              label="Firma"
-              hint="Bo‘sh qoldirsangiz nuqta firmaga bog‘lanmaydi: chiqimi umumiy hisoblanib, sozlamadagi qoidaga ko‘ra firmalar orasida taqsimlanadi"
-            >
+              label="Firma">
               {(id) => (
                 <Select
                   id={id}
