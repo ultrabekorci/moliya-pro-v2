@@ -11,7 +11,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { call, errorMessage } from '@/lib/api';
 import { useApp, useToast } from '@/components/providers';
-import { BarList, ChangeList, StatTile, TrendChart } from '@/components/charts';
 import { EmptyState, Select, Spinner } from '@/components/ui';
 import { previousPeriod, resolvePeriod } from '@/shared/dates';
 import type { PeriodPreset } from '@/shared/dates';
@@ -19,7 +18,8 @@ import { growthPercent } from '@/shared/stats';
 import { buildInsights } from '@/shared/insights';
 import { formatMinor } from '@/shared/money';
 import type { DashboardStats, DateRange, Transaction } from '@/shared/types';
-import { BalanceHero, FirmCards, InsightPanel, RecentFeed } from './panels';
+import { InsightPanel, RecentFeed } from './panels';
+import { BalanceCard, CashflowCard, FirmOverview, KpiCard, RankList, ShareList } from './widgets';
 
 const PERIOD_LABELS: Record<PeriodPreset, string> = {
   today: 'Bugun',
@@ -54,12 +54,21 @@ function percentText(value: number | null): string {
   return value === null ? '—' : `${value.toFixed(1).replace('.', ',')}%`;
 }
 
-const FEED_LIMIT = 6;
+const FEED_LIMIT = 8;
 
 /** Davr boshidan yig'ilib borgan sof foyda — kunlik sakrashlardan ko'ra yo'nalish aniqroq. */
 function cumulativeProfit(points: readonly { incomeMinor: number; expenseMinor: number }[]): number[] {
   let running = 0;
   return points.map((point) => (running += point.incomeMinor - point.expenseMinor));
+}
+
+/** Kunlik foyda marjasi (%) — kirim bo'lmagan kun oldingi qiymatni takrorlaydi. */
+function marginTrend(points: readonly { incomeMinor: number; expenseMinor: number }[]): number[] {
+  let last = 0;
+  return points.map((point) => {
+    if (point.incomeMinor > 0) last = ((point.incomeMinor - point.expenseMinor) / point.incomeMinor) * 100;
+    return last;
+  });
 }
 
 export default function DashboardPage() {
@@ -202,112 +211,78 @@ export default function DashboardPage() {
         </div>
       ) : null}
 
-      <BalanceHero
-        balances={balances}
-        baseCurrency={baseCurrency}
-        deltaLabel={DELTA_LABELS[preset] ?? 'Davr ichidagi o‘zgarish'}
-        deltaMinor={deltaMinor}
-        deltaPercent={deltaPercent}
-        meta={stats ? `${stats.transactionCount} tranzaksiya` : ''}
-      />
-
       {loading ? <Spinner label="Hisoblanmoqda…" /> : null}
       {!loading && error ? <EmptyState title="Ma’lumotni yuklab bo‘lmadi" hint={error} /> : null}
 
       {!loading && stats ? (
         <div className="dashboard__content">
-          <div className="stat-grid stat-grid--4">
-            <StatTile
+          <div className="kpi-grid">
+            <KpiCard
               label="Kirim"
-              valueMinor={stats.current.incomeMinor}
-              currency={currency}
+              icon="arrowDown"
+              tone="teal"
+              value={formatMinor(stats.current.incomeMinor, currency, { maxDecimals: 0 })}
               deltaPercent={growthPercent(stats.current.incomeMinor, stats.previous.incomeMinor)}
               spark={stats.trend.map((point) => point.incomeMinor)}
-              tone="income"
             />
-            <StatTile
+            <KpiCard
               label="Chiqim"
-              valueMinor={stats.current.expenseMinor}
-              currency={currency}
+              icon="arrowUp"
+              tone="amber"
+              value={formatMinor(stats.current.expenseMinor, currency, { maxDecimals: 0 })}
               deltaPercent={growthPercent(stats.current.expenseMinor, stats.previous.expenseMinor)}
               inverse
               spark={stats.trend.map((point) => point.expenseMinor)}
-              tone="expense"
             />
-            <StatTile
+            <KpiCard
               label="Foyda"
-              valueMinor={stats.current.profitMinor}
-              currency={currency}
+              icon="trending"
+              tone="blue"
+              value={formatMinor(stats.current.profitMinor, currency, { maxDecimals: 0 })}
               deltaPercent={growthPercent(stats.current.profitMinor, stats.previous.profitMinor)}
               spark={cumulativeProfit(stats.trend)}
             />
-            <StatTile
+            <KpiCard
               label="Foyda marjasi"
-              text={percentText(currentMargin)}
-              hint={
-                previousMargin === null ? undefined : `oldingi: ${percentText(previousMargin)}`
-              }
+              icon="percent"
+              tone="rose"
+              value={percentText(currentMargin)}
+              {...(previousMargin === null ? {} : { note: `oldingi: ${percentText(previousMargin)}` })}
+              spark={marginTrend(stats.trend)}
             />
+          </div>
+
+          <div className="dash-row dash-row--main">
+            <CashflowCard
+              points={stats.trend}
+              current={stats.current}
+              previous={stats.previous}
+              currency={currency}
+            />
+            <div className="dash-col">
+              <BalanceCard
+                balances={balances}
+                baseCurrency={baseCurrency}
+                deltaLabel={DELTA_LABELS[preset] ?? 'davr ichida'}
+                deltaMinor={deltaMinor}
+                deltaPercent={deltaPercent}
+              />
+              <ShareList title="To‘lov usullari" items={stats.byAccount} currency={currency} icon="card" limit={4} />
+            </div>
           </div>
 
           <InsightPanel items={insights} />
 
-          <section className="panel">
-            <div className="panel__head">
-              <h2 className="panel__title">Kirim va chiqim dinamikasi</h2>
-            </div>
-            <div className="panel__body">
-              <TrendChart points={stats.trend} currency={currency} />
-            </div>
-          </section>
-
-          <section className="panel">
-            <div className="panel__head">
-              <h2 className="panel__title">Firmalar yakuni</h2>
-            </div>
-            <div className="panel__body">
-              <FirmCards cards={stats.firmCards} currency={currency} />
-            </div>
-          </section>
-
-          <div className="panel-grid">
-            <section className="panel">
-              <div className="panel__head">
-                <h2 className="panel__title">Savdo nuqtalari — o‘zgarish</h2>
-              </div>
-              <div className="panel__body">
-                <ChangeList
-                  current={stats.byPoint}
-                  previous={stats.previousByPoint}
-                  currency={currency}
-                  emptyText="Savdo nuqtalari bo‘yicha ma’lumot yo‘q"
-                />
-              </div>
-            </section>
-            <section className="panel">
-              <div className="panel__head">
-                <h2 className="panel__title">Chiqim kategoriyalari — o‘zgarish</h2>
-              </div>
-              <div className="panel__body">
-                <ChangeList
-                  current={stats.byCategory}
-                  previous={stats.previousByCategory}
-                  currency={currency}
-                  emptyText="Kategoriyalar bo‘yicha ma’lumot yo‘q"
-                  inverse
-                />
-              </div>
-            </section>
+          <div className="dash-row dash-row--three">
+            <RankList
+              title="Savdo nuqtalari"
+              current={stats.byPoint}
+              previous={stats.previousByPoint}
+              currency={currency}
+            />
+            <ShareList title="Chiqim kategoriyalari" items={stats.byCategory} currency={currency} icon="tag" />
+            <FirmOverview cards={stats.firmCards} currency={currency} />
           </div>
-
-          <section className="panel">
-            <div className="panel__head">
-              <h2 className="panel__title">To‘lov usullari bo‘yicha kirim</h2>
-            </div>
-            <div className="panel__body">
-              <BarList items={stats.byAccount} currency={currency} />
-            </div>
-          </section>
 
           <RecentFeed rows={feed} loading={feedLoading} />
 

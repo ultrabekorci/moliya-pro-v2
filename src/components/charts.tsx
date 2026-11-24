@@ -22,7 +22,7 @@ const PADDING = { top: 12, right: 8, bottom: 28, left: 60 };
 const PLOT_WIDTH = SIZE.width - PADDING.left - PADDING.right;
 const PLOT_HEIGHT = SIZE.height - PADDING.top - PADDING.bottom;
 
-function niceCeil(value: number): number {
+export function niceCeil(value: number): number {
   if (value <= 0) return 1;
   const magnitude = Math.pow(10, Math.floor(Math.log10(value)));
   const normalized = value / magnitude;
@@ -30,7 +30,7 @@ function niceCeil(value: number): number {
   return step * magnitude;
 }
 
-function compact(minor: number, currency: string): string {
+export function compact(minor: number, currency: string): string {
   const abs = Math.abs(minor);
   const units = [
     { limit: 1e11, suffix: ' mlrd', divisor: 1e11 },
@@ -47,7 +47,7 @@ function compact(minor: number, currency: string): string {
 }
 
 /** Ustun uchi 4px radius bilan yumaloqlangan, asos esa tekis. */
-function barPath(x: number, y: number, width: number, height: number, radius = 4): string {
+export function barPath(x: number, y: number, width: number, height: number, radius = 4): string {
   const r = Math.max(0, Math.min(radius, width / 2, height));
   return [
     `M ${x} ${y + height}`,
@@ -86,7 +86,7 @@ function tooltipAnchor(
  * cho'zilganda (`preserveAspectRatio="none"`) o'q yozuvlari ham cho'zilib
  * ketardi.
  */
-function useWidth<T extends HTMLElement>(fallback: number): [React.RefObject<T | null>, number] {
+export function useWidth<T extends HTMLElement>(fallback: number): [React.RefObject<T | null>, number] {
   const ref = useRef<T>(null);
   const [width, setWidth] = useState(fallback);
   useEffect(() => {
