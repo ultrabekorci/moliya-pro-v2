@@ -9,7 +9,7 @@
  */
 
 import { useCallback, useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { call, errorMessage } from '@/lib/api';
 import { useApp, useToast } from '@/components/providers';
 import {
@@ -133,6 +133,13 @@ export default function SettingsPage() {
 
   const available = groups.flatMap((group) => group.items.filter((item) => item.visible));
   const [section, setSection] = useState<Section>(available[0]?.id ?? 'profile');
+
+  // `?section=profile` — yuqori paneldagi profil menyusidan to'g'ridan-to'g'ri bo'limga.
+  const requested = useSearchParams().get('section');
+  useEffect(() => {
+    if (requested && available.some((item) => item.id === requested)) setSection(requested as Section);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [requested]);
 
   return (
     <div className="settings">

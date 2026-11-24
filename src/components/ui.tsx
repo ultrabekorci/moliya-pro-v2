@@ -261,11 +261,70 @@ export function EmptyState({ title, hint }: { title: string; hint?: string }) {
   );
 }
 
-export function Spinner({ label = 'Yuklanmoqda…' }: { label?: string }) {
+/** Bitta skeleton bo'lak — yuklanayotgan matn yoki blok o'rnida. */
+export function Skeleton({
+  width,
+  height = 12,
+  radius,
+  className,
+}: {
+  width?: number | string;
+  height?: number | string;
+  radius?: number;
+  className?: string;
+}) {
   return (
-    <div className="loading">
-      <span className="loading__spinner" />
-      <span>{label}</span>
+    <span
+      className={`skeleton${className ? ` ${className}` : ''}`}
+      style={{ width: width ?? '100%', height, ...(radius === undefined ? {} : { borderRadius: radius }) }}
+    />
+  );
+}
+
+/** Skeleton satrlari — uzunligi har xil, tabiiy matnga o'xshab. */
+export function SkeletonLines({ rows = 4 }: { rows?: number }) {
+  const widths = ['100%', '92%', '96%', '70%', '88%', '60%'];
+  return (
+    <div className="skeleton-lines">
+      {Array.from({ length: rows }, (_, index) => (
+        <Skeleton key={index} width={widths[index % widths.length]} height={10} />
+      ))}
+    </div>
+  );
+}
+
+/**
+ * Yuklanish ko'rsatkichi. Odatda skeleton karta: sarlavha, blok va satrlar —
+ * sahifa «sakramaydi», ma'lumot kelganda xuddi shu joyga tushadi.
+ * `variant="spin"` — joylashuvi oldindan noma'lum jarayonlar uchun (kirish, fayl o'qish).
+ */
+export function Spinner({
+  label = 'Yuklanmoqda…',
+  variant = 'skeleton',
+  rows = 5,
+}: {
+  label?: string;
+  variant?: 'skeleton' | 'spin';
+  rows?: number;
+}) {
+  if (variant === 'spin') {
+    return (
+      <div className="loading">
+        <span className="loading__spinner" />
+        <span>{label}</span>
+      </div>
+    );
+  }
+  return (
+    <div className="skeleton-card" role="status" aria-label={label}>
+      <div className="skeleton-card__head">
+        <Skeleton width={180} height={16} />
+        <Skeleton width={260} height={10} />
+      </div>
+      <div className="skeleton-card__body">
+        <Skeleton height={96} radius={10} />
+        <SkeletonLines rows={rows} />
+      </div>
     </div>
   );
 }

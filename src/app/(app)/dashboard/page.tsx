@@ -11,7 +11,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { call, errorMessage } from '@/lib/api';
 import { useApp, useToast } from '@/components/providers';
-import { EmptyState, Select, Spinner } from '@/components/ui';
+import { EmptyState, Select } from '@/components/ui';
 import { previousPeriod, resolvePeriod } from '@/shared/dates';
 import type { PeriodPreset } from '@/shared/dates';
 import { growthPercent } from '@/shared/stats';
@@ -19,7 +19,7 @@ import { buildInsights } from '@/shared/insights';
 import { formatMinor } from '@/shared/money';
 import type { DashboardStats, DateRange, Transaction } from '@/shared/types';
 import { InsightPanel, RecentFeed } from './panels';
-import { BalanceCard, CashflowCard, FirmOverview, KpiCard, RankList, ShareList } from './widgets';
+import { BalanceCard, CashflowCard, DashboardSkeleton, FirmOverview, KpiCard, RankList, ShareList } from './widgets';
 
 const PERIOD_LABELS: Record<PeriodPreset, string> = {
   today: 'Bugun',
@@ -211,7 +211,7 @@ export default function DashboardPage() {
         </div>
       ) : null}
 
-      {loading ? <Spinner label="Hisoblanmoqda…" /> : null}
+      {loading ? <DashboardSkeleton /> : null}
       {!loading && error ? <EmptyState title="Ma’lumotni yuklab bo‘lmadi" hint={error} /> : null}
 
       {!loading && stats ? (

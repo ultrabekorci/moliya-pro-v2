@@ -11,32 +11,33 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useApp, useTheme } from './providers';
-import { IconButton } from './ui';
+import { useApp } from './providers';
 import { Icon } from './icons';
 import type { IconName } from './icons';
 
-interface NavItem {
+export interface NavItem {
   href: string;
+  /** Menyudagi bo'lim sarlavhasi. */
+  group: string;
   label: string;
   icon: IconName;
   visible(allowed: ReturnType<typeof useApp>['allowed']): boolean;
 }
 
-const NAV: NavItem[] = [
-  { href: '/dashboard', icon: 'dashboard', label: 'Dashboard', visible: (allowed) => allowed('dashboard', 'view') },
+export const NAV: NavItem[] = [
+  { href: '/dashboard', group: 'Asosiy', icon: 'dashboard', label: 'Dashboard', visible: (allowed) => allowed('dashboard', 'view') },
   {
-    href: '/transactions',
+    href: '/transactions', group: 'Asosiy',
     icon: 'transactions',
     label: 'Tranzaksiyalar',
     visible: (allowed) => allowed('income', 'view') || allowed('expense', 'view') || allowed('transfer', 'view'),
   },
-  { href: '/accounts', icon: 'wallet', label: 'Hisoblar', visible: (allowed) => allowed('catalog', 'view') },
-  { href: '/reports', icon: 'chart', label: 'Hisobotlar', visible: (allowed) => allowed('dashboard', 'view') },
-  { href: '/payroll', icon: 'users', label: 'Oylik', visible: (allowed) => allowed('payroll', 'view') },
-  { href: '/debts', icon: 'landmark', label: 'Qarzlar', visible: (allowed) => allowed('debt', 'view') },
+  { href: '/accounts', group: 'Asosiy', icon: 'wallet', label: 'Hisoblar', visible: (allowed) => allowed('catalog', 'view') },
+  { href: '/reports', group: 'Tahlil', icon: 'chart', label: 'Hisobotlar', visible: (allowed) => allowed('dashboard', 'view') },
+  { href: '/payroll', group: 'Boshqaruv', icon: 'users', label: 'Oylik', visible: (allowed) => allowed('payroll', 'view') },
+  { href: '/debts', group: 'Boshqaruv', icon: 'landmark', label: 'Qarzlar', visible: (allowed) => allowed('debt', 'view') },
   {
-    href: '/settings',
+    href: '/settings', group: 'Tizim',
     icon: 'settings',
     label: 'Sozlamalar',
     // Sozlamalar sahifasi har doim ochiq: unda shaxsiy profil bo'limi ham bor.
@@ -152,49 +153,47 @@ function RateCard() {
   );
 }
 
-function initials(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  const letters = (parts[0]?.charAt(0) ?? '') + (parts.length > 1 ? (parts[parts.length - 1]?.charAt(0) ?? '') : '');
-  return letters.toUpperCase() || '?';
-}
-
 export function AppSidebar() {
-  const { user, allowed, logout } = useApp();
-  const { toggle } = useTheme();
+  const { allowed } = useApp();
   const pathname = usePathname();
+
+  // Bandlar o'z bo'limlari ostida, NAV dagi tartibda.
+  const groups: [string, NavItem[]][] = [];
+  for (const item of NAV.filter((entry) => entry.visible(allowed))) {
+    const last = groups[groups.length - 1];
+    if (last && last[0] === item.group) last[1].push(item);
+    else groups.push([item.group, [item]]);
+  }
 
   return (
     <aside className="sidebar">
       <OrganizationSwitcher />
 
       <nav className="sidebar__nav">
-        {NAV.filter((item) => item.visible(allowed)).map((item) => (
-          <Link
-            key={item.href}
-            href={item.href}
-            className={`sidebar__link${pathname.startsWith(item.href) ? ' sidebar__link--active' : ''}`}
-            aria-current={pathname.startsWith(item.href) ? 'page' : undefined}
-          >
-            <Icon name={item.icon} />
-            <span>{item.label}</span>
-          </Link>
+        {groups.map(([group, items]) => (
+          <div className="sidebar__group" key={group}>
+            <span className="sidebar__group-label">{group}</span>
+            {items.map((item) => {
+              const active = pathname.startsWith(item.href);
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  title={item.label}
+                  className={`sidebar__link${active ? ' sidebar__link--active' : ''}`}
+                  aria-current={active ? 'page' : undefined}
+                >
+                  <Icon name={item.icon} />
+                  <span className="sidebar__label">{item.label}</span>
+                </Link>
+              );
+            })}
+          </div>
         ))}
       </nav>
 
       <div className="sidebar__foot">
         <RateCard />
-        <div className="sidebar__user">
-          <span className="sidebar__avatar" aria-hidden="true">
-            {initials(user.displayName)}
-          </span>
-          <span className="sidebar__user-name" title={user.displayName}>
-            {user.displayName}
-          </span>
-          <IconButton label="Mavzuni almashtirish" icon="◐" onClick={toggle} />
-          <button className="icon-button" type="button" title="Chiqish" aria-label="Chiqish" onClick={() => void logout()}>
-            <Icon name="logout" size={16} />
-          </button>
-        </div>
       </div>
     </aside>
   );

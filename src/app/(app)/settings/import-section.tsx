@@ -248,7 +248,7 @@ export function ImportSection() {
           onChange={(event) => void pick(event.target.files?.[0] ?? null)}
         />
         {file ? <p className="field__hint">Tanlandi: {file.name}</p> : null}
-        {busy ? <Spinner label="Fayl o‘qilmoqda…" /> : null}
+        {busy ? <Spinner variant="spin" label="Fayl o‘qilmoqda…" /> : null}
       </Card>
 
       {preview ? (
