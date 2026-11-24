@@ -3,6 +3,7 @@
  */
 
 import { desc, eq, sql } from 'drizzle-orm';
+import { after } from 'next/server';
 import { db } from '@/db';
 import type { Tx } from '@/db';
 import { auditLog } from '@/db/schema';
@@ -35,8 +36,7 @@ export async function record(
   details: unknown = null,
   tx?: Tx,
 ): Promise<void> {
-  const executor = tx ?? db;
-  await executor.insert(auditLog).values({
+  const values = {
     organizationId: actor.organizationId,
     userId: actor.id,
     userLogin: actor.login,
@@ -44,7 +44,28 @@ export async function record(
     entity,
     entityId,
     details: stringify(details),
-  });
+  };
+
+  // Tranzaksiya ichida — o'sha tranzaksiyaning bir qismi (bekor bo'lsa audit ham ketadi).
+  if (tx) {
+    await tx.insert(auditLog).values(values);
+    return;
+  }
+
+  // Aks holda jurnal javob qaytgandan KEYIN yoziladi: foydalanuvchi uni
+  // kutmaydi, serverless funksiya esa yozib bo'lguncha yopilmaydi. So'rov
+  // kontekstidan tashqarida (skriptlar) `after` ishlamaydi — u yerda kutiladi.
+  const write = (): Promise<void> =>
+    db
+      .insert(auditLog)
+      .values(values)
+      .then(() => undefined)
+      .catch((error: unknown) => console.error('Audit:', error));
+  try {
+    after(write);
+  } catch {
+    await write();
+  }
 }
 
 export async function list(

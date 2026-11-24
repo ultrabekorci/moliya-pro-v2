@@ -46,7 +46,13 @@ import type { AccountMovement } from '@/shared/balance';
 import { computeDashboard, computeFirmReport, computeTrendReport } from '@/shared/stats';
 import { convertMinor, parseAmountToMinor } from '@/shared/money';
 import { isIsoDate, minIso, maxIso, todayIso } from '@/shared/dates';
-import { normalizePaging, optionalId, requireId, requireIsoDate, requireTransactionKind } from '@/shared/validation';
+import {
+  normalizePaging,
+  optionalId,
+  requireId,
+  requireIsoDate,
+  requireTransactionKind,
+} from '@/shared/validation';
 import { getCatalog } from './catalog';
 import { getConfig } from './config';
 import { currentRates, getRate } from './fx';
@@ -109,24 +115,27 @@ interface Chosen {
 async function requireAccount(organizationId: string, accountId: unknown, field: string): Promise<Chosen> {
   const id = optionalId(accountId, field);
   if (!id) throw validationError('Hisobni tanlang', field);
+  // Tanlangan hisob va (kanal bo'lsa) pul tushadigan hisob BITTA so'rovda.
   const rows = await db
     .select()
     .from(accounts)
-    .where(and(eq(accounts.id, id), eq(accounts.organizationId, organizationId)))
-    .limit(1);
-  const account = rows[0];
+    .where(
+      and(
+        eq(accounts.organizationId, organizationId),
+        or(
+          eq(accounts.id, id),
+          sql`${accounts.id} = (select a2.settles_into_id from accounts a2 where a2.id = ${id} and a2.organization_id = ${organizationId})`,
+        ),
+      ),
+    );
+  const account = rows.find((row) => row.id === id);
   if (!account) throw validationError('Bunday hisob yo‘q', field);
 
   if (!account.settlesIntoId) {
     return { settled: account, channelId: null, chosenName: account.name };
   }
 
-  const targets = await db
-    .select()
-    .from(accounts)
-    .where(and(eq(accounts.id, account.settlesIntoId), eq(accounts.organizationId, organizationId)))
-    .limit(1);
-  const settled = targets[0];
+  const settled = rows.find((row) => row.id === account.settlesIntoId);
   if (!settled) throw validationError(`«${account.name}» qaysi hisobga tushishi sozlanmagan`, field);
 
   return { settled, channelId: account.id, chosenName: account.name };
@@ -149,10 +158,7 @@ async function parsePositiveAmount(
   const config = await getConfig(organizationId);
   const maxMinor = parseAmountToMinor(config.maxTransactionAmount, currency);
   if (minor > maxMinor) {
-    throw validationError(
-      `Summa ${config.maxTransactionAmount.toLocaleString('en-US')} dan oshmasin`,
-      field,
-    );
+    throw validationError(`Summa ${config.maxTransactionAmount.toLocaleString('en-US')} dan oshmasin`, field);
   }
   return minor;
 }
@@ -189,11 +195,18 @@ async function prepareRows(
     const rows: PreparedRow[] = [];
     const seen = new Set<string>();
 
-    for (const entry of entries) {
+    const filled = entries.filter((entry) => {
       const raw = String(entry?.amount ?? '').trim();
-      if (raw === '' || raw === '0') continue;
+      return raw !== '' && raw !== '0';
+    });
+    // Hisoblar bir vaqtda tekshiriladi — har bir to'lov usuli uchun alohida kutmasdan.
+    const chosenList = await Promise.all(
+      filled.map((entry) => requireAccount(organizationId, entry?.accountId, 'accountId')),
+    );
 
-      const chosen = await requireAccount(organizationId, entry?.accountId, 'accountId');
+    for (const [index, entry] of filled.entries()) {
+      const raw = String(entry?.amount ?? '').trim();
+      const chosen = chosenList[index]!;
       // Takrorlanish TANLANGAN usul bo'yicha: Uzcard ham, Humo ham Bankka
       // tushadi, lekin bu ikkita alohida qator — birlashtirib bo'lmaydi.
       const chosenId = chosen.channelId ?? chosen.settled.id;
@@ -282,8 +295,22 @@ async function prepareRows(
   ];
 }
 
+/**
+ * Saqlash — bazaga iloji boricha kam borib-kelish bilan.
+ *
+ *  - Yangi yozuv BITTA `INSERT` (bir nechta qator bo'lsa ham) — bitta
+ *    so'rovning o'zi atomik, `BEGIN/COMMIT` kerak emas.
+ *  - Tahrirda eski qatorlarni yopish va yangisini yozish bitta tranzaksiyada,
+ *    ikkalasi bir vaqtda yuboriladi (pipelining).
+ *  - Audit yozuvi javobdan KEYIN yoziladi (`audit.record` → `after()`).
+ */
 export async function save(input: SaveTransactionInput, actor: Actor): Promise<{ batchId: string }> {
-  return transactional(await prepareSave(input, actor));
+  const prepared = await prepareWrite(input, actor);
+  const result = prepared.existingBatchId
+    ? await transactional((tx) => prepared.write(tx))
+    : await prepared.write(db);
+  await audit.record(actor, result.audit.action, 'transaction', result.batchId, result.audit.details);
+  return { batchId: result.batchId };
 }
 
 /**
@@ -298,7 +325,38 @@ export async function save(input: SaveTransactionInput, actor: Actor): Promise<{
 export async function prepareSave(
   input: SaveTransactionInput,
   actor: Actor,
-): Promise<(tx: Tx) => Promise<{ batchId: string }>> {
+): Promise<{ batchId: string; write(tx: Tx): Promise<void> }> {
+  const prepared = await prepareWrite(input, actor);
+  return {
+    // `batchId` oldindan ma'lum — chaqiruvchi o'z yozuvini shu bilan BIR
+    // vaqtda jo'nata oladi.
+    batchId: prepared.batchId,
+    // Chaqiruvchining tranzaksiyasi ichida: audit ham shu tranzaksiyada, aks
+    // holda bekor qilingan to'lov uchun «yaratildi» degan yozuv qolib ketardi.
+    async write(tx) {
+      if (prepared.existingBatchId) {
+        const result = await prepared.write(tx);
+        await audit.record(actor, result.audit.action, 'transaction', result.batchId, result.audit.details, tx);
+        return;
+      }
+      await Promise.all([
+        prepared.write(tx),
+        audit.record(actor, 'transaction.create', 'transaction', prepared.batchId, prepared.createDetails, tx),
+      ]);
+    },
+  };
+}
+
+type Executor = Tx | typeof db;
+
+interface PreparedWrite {
+  existingBatchId: string | null;
+  batchId: string;
+  createDetails: unknown;
+  write(executor: Executor): Promise<{ batchId: string; audit: { action: string; details: unknown } }>;
+}
+
+async function prepareWrite(input: SaveTransactionInput, actor: Actor): Promise<PreparedWrite> {
   const organizationId = actor.organizationId;
   const config = await getConfig(organizationId);
   const kind = requireTransactionKind(input.kind);
@@ -310,123 +368,103 @@ export async function prepareSave(
   }
 
   const pointId = optionalId(input.pointId, 'pointId');
-  let firmId = optionalId(input.firmId, 'firmId');
-
-  if (pointId) {
-    const rows = await db
-      .select()
-      .from(points)
-      .where(and(eq(points.id, pointId), eq(points.organizationId, organizationId)))
-      .limit(1);
-    const point = rows[0];
-    if (!point) throw validationError('Bunday savdo nuqtasi yo‘q', 'pointId');
-    // Firma nuqta orqali aniqlanadi — nomdan taxmin qilinmaydi.
-    firmId = point.firmId;
-  } else if (firmId) {
-    // Nuqtasiz yozuvda firma to'g'ridan-to'g'ri keladi — u ham SHU
-    // tashkilotniki bo'lishi shart.
-    const rows = await db
-      .select({ id: firms.id })
-      .from(firms)
-      .where(and(eq(firms.id, firmId), eq(firms.organizationId, organizationId)))
-      .limit(1);
-    if (rows.length === 0) throw validationError('Bunday firma yo‘q', 'firmId');
-  }
-
+  const inputFirmId = optionalId(input.firmId, 'firmId');
   const categoryId = optionalId(input.categoryId, 'categoryId');
-  if (categoryId) {
-    const rows = await db
-      .select({ id: categories.id })
-      .from(categories)
-      .where(and(eq(categories.id, categoryId), eq(categories.organizationId, organizationId)))
-      .limit(1);
-    if (rows.length === 0) throw validationError('Bunday kategoriya yo‘q', 'categoryId');
-  }
   if (kind === 'expense' && !categoryId) throw validationError('Kategoriyani tanlang', 'categoryId');
 
-  const rows = await prepareRows(organizationId, input, kind, date);
+  // Barcha tekshiruvlar BIR vaqtda — har biri bazaga alohida borib-kelish.
+  const [point, firmOk, categoryOk, rows] = await Promise.all([
+    pointId
+      ? db
+          .select()
+          .from(points)
+          .where(and(eq(points.id, pointId), eq(points.organizationId, organizationId)))
+          .limit(1)
+          .then((found) => found[0] ?? null)
+      : Promise.resolve(null),
+    // Nuqtasiz yozuvda firma to'g'ridan-to'g'ri keladi — u ham SHU
+    // tashkilotniki bo'lishi shart.
+    !pointId && inputFirmId
+      ? db
+          .select({ id: firms.id })
+          .from(firms)
+          .where(and(eq(firms.id, inputFirmId), eq(firms.organizationId, organizationId)))
+          .limit(1)
+          .then((found) => found.length > 0)
+      : Promise.resolve(true),
+    categoryId
+      ? db
+          .select({ id: categories.id })
+          .from(categories)
+          .where(and(eq(categories.id, categoryId), eq(categories.organizationId, organizationId)))
+          .limit(1)
+          .then((found) => found.length > 0)
+      : Promise.resolve(true),
+    prepareRows(organizationId, input, kind, date),
+  ]);
+
+  if (pointId && !point) throw validationError('Bunday savdo nuqtasi yo‘q', 'pointId');
+  if (!firmOk) throw validationError('Bunday firma yo‘q', 'firmId');
+  if (!categoryOk) throw validationError('Bunday kategoriya yo‘q', 'categoryId');
+  // Firma nuqta orqali aniqlanadi — nomdan taxmin qilinmaydi.
+  const firmId = point ? point.firmId : inputFirmId;
   const existingBatchId = optionalId(input.batchId, 'batchId');
+  const batchId = existingBatchId ?? crypto.randomUUID();
+  const values = rows.map((row) => ({
+    organizationId,
+    batchId,
+    date,
+    kind,
+    firmId,
+    pointId,
+    categoryId,
+    accountId: row.accountId,
+    channelId: row.channelId,
+    amountMinor: row.amountMinor,
+    currency: row.currency,
+    counterAccountId: row.counterAccountId,
+    counterAmountMinor: row.counterAmountMinor,
+    counterCurrency: row.counterCurrency,
+    fxRate: row.fxRate,
+    baseAmountMinor: row.baseAmountMinor,
+    note,
+    createdBy: actor.id,
+    updatedBy: actor.id,
+  }));
 
-  const run = async (tx: Tx): Promise<{ batchId: string }> => {
-    let batchId = existingBatchId;
+  return {
+    existingBatchId,
+    batchId,
+    createDetails: { kind, date, rows: rows.length },
+    async write(executor) {
+      if (!existingBatchId) {
+        await executor.insert(transactions).values(values);
+        return { batchId, audit: { action: 'transaction.create', details: { kind, date, rows: rows.length } } };
+      }
 
-    if (existingBatchId) {
-      const existing = await tx
-        .select()
-        .from(transactions)
-        .where(
-          and(
-            eq(transactions.organizationId, organizationId),
-            eq(transactions.batchId, existingBatchId),
-            isNull(transactions.deletedAt),
-          ),
-        )
-        .for('update');
-
-      if (existing.length === 0) throw new AppError('NOT_FOUND', 'Tahrirlanayotgan yozuv topilmadi');
-
-      // Eski qatorlar yumshoq o'chiriladi — moliyaviy tarix saqlanadi.
-      await tx
-        .update(transactions)
-        .set({ deletedAt: new Date(), deletedBy: actor.id })
-        .where(
-          and(
-            eq(transactions.organizationId, organizationId),
-            eq(transactions.batchId, existingBatchId),
-            isNull(transactions.deletedAt),
-          ),
-        );
-
-      await audit.record(
-        actor,
-        'transaction.edit',
-        'transaction',
-        existingBatchId,
-        { before: existing.map((row) => ({ accountId: row.accountId, amountMinor: row.amountMinor })) },
-        tx,
-      );
-    } else {
-      batchId = crypto.randomUUID();
-    }
-
-    const finalBatchId = batchId ?? crypto.randomUUID();
-    await tx.insert(transactions).values(
-      rows.map((row) => ({
-        organizationId,
-        batchId: finalBatchId,
-        date,
-        kind,
-        firmId,
-        pointId,
-        categoryId,
-        accountId: row.accountId,
-        channelId: row.channelId,
-        amountMinor: row.amountMinor,
-        currency: row.currency,
-        counterAccountId: row.counterAccountId,
-        counterAmountMinor: row.counterAmountMinor,
-        counterCurrency: row.counterCurrency,
-        fxRate: row.fxRate,
-        baseAmountMinor: row.baseAmountMinor,
-        note,
-        createdBy: actor.id,
-        updatedBy: actor.id,
-      })),
-    );
-
-    if (!existingBatchId) {
-      await audit.record(
-        actor,
-        'transaction.create',
-        'transaction',
-        finalBatchId,
-        { kind, date, rows: rows.length },
-        tx,
-      );
-    }
-    return { batchId: finalBatchId };
+      // Eski qatorlar yumshoq o'chiriladi (moliyaviy tarix saqlanadi) va
+      // yangisi yoziladi — ikkala so'rov bir vaqtda jo'natiladi, baza ularni
+      // shu tartibda bajaradi. `UPDATE` qatorlarni qulflaydi, shuning uchun
+      // alohida `SELECT … FOR UPDATE` kerak emas. Eski yozuv topilmasa xato
+      // tashlanadi va tranzaksiya yangi qatorlar bilan birga bekor bo'ladi.
+      const [closed] = await Promise.all([
+        executor
+          .update(transactions)
+          .set({ deletedAt: new Date(), deletedBy: actor.id })
+          .where(
+            and(
+              eq(transactions.organizationId, organizationId),
+              eq(transactions.batchId, existingBatchId),
+              isNull(transactions.deletedAt),
+            ),
+          )
+          .returning({ accountId: transactions.accountId, amountMinor: transactions.amountMinor }),
+        executor.insert(transactions).values(values),
+      ]);
+      if (closed.length === 0) throw new AppError('NOT_FOUND', 'Tahrirlanayotgan yozuv topilmadi');
+      return { batchId, audit: { action: 'transaction.edit', details: { before: closed } } };
+    },
   };
-  return run;
 }
 
 /** Tashkilotda (o'chirilganlari bilan birga) birorta yozuv bormi. */
@@ -458,10 +496,21 @@ export async function batchKind(
   return (rows[0]?.kind as TransactionKind | undefined) ?? null;
 }
 
-/** `outer` berilsa — chaqiruvchining tranzaksiyasi ichida bajariladi. */
-export async function remove(batchId: string, actor: Actor, outer?: Tx): Promise<void> {
-  const run = async (tx: Tx): Promise<void> => {
-    const updated = await tx
+/**
+ * Guruhni yumshoq o'chiradi. Bitta `UPDATE` — o'zi atomik, tranzaksiya
+ * kerak emas. `outer` berilsa chaqiruvchining tranzaksiyasida bajariladi va
+ * audit ham o'sha tranzaksiyaga yoziladi. `missingOk` — yozuv allaqachon
+ * o'chirilgan bo'lsa xato emas (to'lovni o'chirishda).
+ */
+export async function remove(
+  batchId: string,
+  actor: Actor,
+  outer?: Tx,
+  options: { missingOk?: boolean } = {},
+): Promise<void> {
+  const executor: Executor = outer ?? db;
+  {
+    const updated = await executor
       .update(transactions)
       .set({ deletedAt: new Date(), deletedBy: actor.id })
       .where(
@@ -473,10 +522,12 @@ export async function remove(batchId: string, actor: Actor, outer?: Tx): Promise
       )
       .returning({ id: transactions.id });
 
-    if (updated.length === 0) throw new AppError('NOT_FOUND', 'Yozuv topilmadi');
-    await audit.record(actor, 'transaction.delete', 'transaction', batchId, { rows: updated.length }, tx);
-  };
-  await (outer ? run(outer) : transactional(run));
+    if (updated.length === 0) {
+      if (options.missingOk) return;
+      throw new AppError('NOT_FOUND', 'Yozuv topilmadi');
+    }
+    await audit.record(actor, 'transaction.delete', 'transaction', batchId, { rows: updated.length }, outer);
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -530,10 +581,20 @@ async function buildConditions(organizationId: string, query: ListTransactionsQu
 
     const parts: SQL[] = [ilike(transactions.note, pattern)];
     if (matchedPoints.length > 0) {
-      parts.push(inArray(transactions.pointId, matchedPoints.map((row) => row.id)));
+      parts.push(
+        inArray(
+          transactions.pointId,
+          matchedPoints.map((row) => row.id),
+        ),
+      );
     }
     if (matchedCategories.length > 0) {
-      parts.push(inArray(transactions.categoryId, matchedCategories.map((row) => row.id)));
+      parts.push(
+        inArray(
+          transactions.categoryId,
+          matchedCategories.map((row) => row.id),
+        ),
+      );
     }
     if (matchedAccounts.length > 0) {
       const ids = matchedAccounts.map((row) => row.id);
@@ -559,7 +620,10 @@ export async function list(organizationId: string, query: ListTransactionsQuery)
       .orderBy(desc(transactions.date), desc(transactions.createdAt))
       .limit(paging.limit)
       .offset(paging.offset),
-    db.select({ total: sql<number>`count(*)::int` }).from(transactions).where(where),
+    db
+      .select({ total: sql<number>`count(*)::int` })
+      .from(transactions)
+      .where(where),
   ]);
 
   return {
@@ -615,7 +679,13 @@ export async function listGrouped(
 
   const batchIds = batchRows.map((row) => row.batchId);
   if (batchIds.length === 0) {
-    return { items: [], total: counted[0]?.total ?? 0, totalMinor, offset: paging.offset, limit: paging.limit };
+    return {
+      items: [],
+      total: counted[0]?.total ?? 0,
+      totalMinor,
+      offset: paging.offset,
+      limit: paging.limit,
+    };
   }
 
   const includeDeleted = query.filter?.includeDeleted === true;
@@ -684,7 +754,7 @@ export async function balances(
   if (asOf) conditions.push(lte(transactions.date, asOf));
 
   // Butun jadval emas, faqat hisob/tur kesimidagi yig'indilar olinadi.
-  const outgoing = await db
+  const outgoingQuery = db
     .select({
       accountId: transactions.accountId,
       kind: transactions.kind,
@@ -694,7 +764,7 @@ export async function balances(
     .where(and(...conditions))
     .groupBy(transactions.accountId, transactions.kind);
 
-  const incoming = await db
+  const incomingQuery = db
     .select({
       accountId: transactions.counterAccountId,
       total: sql<number>`sum(${transactions.counterAmountMinor})::bigint`,
@@ -702,6 +772,9 @@ export async function balances(
     .from(transactions)
     .where(and(...conditions, eq(transactions.kind, 'transfer')))
     .groupBy(transactions.counterAccountId);
+
+  // Ikkala yig'indi parallel — bittasi ikkinchisini kutmaydi.
+  const [outgoing, incoming] = await Promise.all([outgoingQuery, incomingQuery]);
 
   const movements: AccountMovement[] = [];
   for (const row of outgoing) {
@@ -806,7 +879,10 @@ export async function accountLedger(
       )
       .groupBy(transactions.date, transactions.kind),
     db
-      .select({ date: transactions.date, total: sql<string>`sum(${transactions.counterAmountMinor})::bigint` })
+      .select({
+        date: transactions.date,
+        total: sql<string>`sum(${transactions.counterAmountMinor})::bigint`,
+      })
       .from(transactions)
       .where(
         and(
@@ -923,24 +999,26 @@ export async function dashboard(organizationId: string, query: DashboardQuery): 
       ? query.previousRange
       : query.range;
 
-  const config = await getConfig(organizationId);
-  const catalog = await getCatalog(organizationId);
-
   // Faqat kerakli oraliqdagi yozuvlar yuklanadi (joriy + taqqoslash davri).
   const from = minIso(query.range.start, previousRange.start);
   const to = maxIso(query.range.end, previousRange.end);
 
-  const rows = await db
-    .select()
-    .from(transactions)
-    .where(
-      and(
-        eq(transactions.organizationId, organizationId),
-        isNull(transactions.deletedAt),
-        gte(transactions.date, from),
-        lte(transactions.date, to),
+  // Sozlama, katalog va yozuvlar parallel o'qiladi — ketma-ket emas.
+  const [config, catalog, rows] = await Promise.all([
+    getConfig(organizationId),
+    getCatalog(organizationId),
+    db
+      .select()
+      .from(transactions)
+      .where(
+        and(
+          eq(transactions.organizationId, organizationId),
+          isNull(transactions.deletedAt),
+          gte(transactions.date, from),
+          lte(transactions.date, to),
+        ),
       ),
-    );
+  ]);
 
   return computeDashboard(
     rows.map(toDomain),
@@ -1019,12 +1097,7 @@ export async function report(organizationId: string, query: ReportQuery): Promis
 
   // Taqqoslash grafigi uchun oldingi davrning o'z egri chizig'i kerak —
   // `computeDashboard` faqat joriy davrnikini qaytaradi.
-  const previousStats = computeDashboard(
-    entries,
-    context,
-    { range: previousRange, firmId },
-    previousRange,
-  );
+  const previousStats = computeDashboard(entries, context, { range: previousRange, firmId }, previousRange);
 
   return {
     baseCurrency: config.baseCurrency,

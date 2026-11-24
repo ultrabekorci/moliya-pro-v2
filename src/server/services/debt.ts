@@ -15,7 +15,6 @@
 
 import { and, asc, eq, inArray } from 'drizzle-orm';
 import { db, transactional } from '@/db';
-import type { Tx } from '@/db';
 import { accounts, debtPayments, debts, firms } from '@/db/schema';
 import type { DebtPaymentRow, DebtRow } from '@/db/schema';
 import { AppError, validationError } from '@/shared/api';
@@ -217,9 +216,27 @@ export async function remove(organizationId: string, id: string): Promise<{ name
  * Foydalanuvchi turini o'zi tanlamaydi — u yerda adashish oson va natijasi
  * qoldiqni buzadi.
  */
-export async function pay(organizationId: string, input: DebtPayInput, actor: Actor): Promise<{ id: string }> {
+export async function pay(
+  organizationId: string,
+  input: DebtPayInput,
+  actor: Actor,
+  /** Kassaga yozilsa — o'sha turdagi yozuvga huquqni tekshiradi (yozishdan oldin). */
+  authorize?: (kind: TransactionKind) => void,
+): Promise<{ id: string }> {
   const debtId = requireId(input.debtId, 'debtId');
-  const debt = await requireDebt(organizationId, debtId);
+  const accountId = input.postExpense ? requireId(input.accountId, 'accountId') : null;
+  // Qarz va hisob bir vaqtda o'qiladi.
+  const [debt, foundAccounts] = await Promise.all([
+    requireDebt(organizationId, debtId),
+    accountId
+      ? db
+          .select()
+          .from(accounts)
+          .where(and(eq(accounts.id, accountId), eq(accounts.organizationId, organizationId)))
+          .limit(1)
+      : Promise.resolve([]),
+  ]);
+  if (input.postExpense) authorize?.(debt.direction === 'receivable' ? 'income' : 'expense');
   const date = requireIsoDate(input.date, 'sana');
 
   const part = (value: unknown, field: string): number => {
@@ -240,13 +257,7 @@ export async function pay(organizationId: string, input: DebtPayInput, actor: Ac
 
   let account: typeof accounts.$inferSelect | null = null;
   if (input.postExpense) {
-    const accountId = requireId(input.accountId, 'accountId');
-    const found = await db
-      .select()
-      .from(accounts)
-      .where(and(eq(accounts.id, accountId), eq(accounts.organizationId, organizationId)))
-      .limit(1);
-    account = found[0] ?? null;
+    account = foundAccounts[0] ?? null;
     if (!account) throw validationError('Bunday hisob yo‘q', 'accountId');
     if (account.currency.toUpperCase() !== debt.currency.toUpperCase()) {
       throw validationError(
@@ -260,11 +271,11 @@ export async function pay(organizationId: string, input: DebtPayInput, actor: Ac
   // Kassadagi yozuv OLDINDAN tekshirib tayyorlanadi (o'qishlar tranzaksiyadan
   // tashqarida), so'ng yozuv va to'lov birga saqlanadi yoki hech biri: yarmi
   // qolib ketsa qoldiq va qarz hisobi bir-biriga mos kelmay qoladi.
-  let writeEntry: ((tx: Tx) => Promise<{ batchId: string }>) | null = null;
+  let entry: Awaited<ReturnType<typeof transactions.prepareSave>> | null = null;
   if (account) {
     const accountId = account.id;
     const income = debt.direction === 'receivable';
-    writeEntry = await transactions.prepareSave(
+    entry = await transactions.prepareSave(
       {
         kind: income ? 'income' : 'expense',
         date,
@@ -282,13 +293,16 @@ export async function pay(organizationId: string, input: DebtPayInput, actor: Ac
     );
   }
 
+  const batchId = entry?.batchId ?? null;
   return transactional(async (tx) => {
-    const batchId = writeEntry ? (await writeEntry(tx)).batchId : null;
-
-    const inserted = await tx
-      .insert(debtPayments)
-      .values({ debtId, date, principalMinor, interestMinor, penaltyMinor, batchId, note, createdBy: actor.id })
-      .returning({ id: debtPayments.id });
+    // Kassadagi yozuv va to'lov bir vaqtda jo'natiladi (pipelining).
+    const [, inserted] = await Promise.all([
+      entry ? entry.write(tx) : Promise.resolve(),
+      tx
+        .insert(debtPayments)
+        .values({ debtId, date, principalMinor, interestMinor, penaltyMinor, batchId, note, createdBy: actor.id })
+        .returning({ id: debtPayments.id }),
+    ]);
     return { id: inserted[0]!.id };
   });
 }
@@ -308,10 +322,10 @@ export async function deletePayment(organizationId: string, id: string, actor: A
   // Ikkalasi birga o'chadi yoki hech biri: yarmi qolib ketsa qoldiq buziladi.
   await transactional(async (tx) => {
     const batchId = row.payment.batchId;
-    // Yozuv allaqachon qo'lda o'chirilgan bo'lishi mumkin — bu xato emas.
-    if (batchId && (await transactions.batchKind(organizationId, batchId, tx))) {
-      await transactions.remove(batchId, actor, tx);
-    }
-    await tx.delete(debtPayments).where(eq(debtPayments.id, paymentId));
+    await Promise.all([
+      // Yozuv allaqachon qo'lda o'chirilgan bo'lishi mumkin — bu xato emas.
+      batchId ? transactions.remove(batchId, actor, tx, { missingOk: true }) : Promise.resolve(),
+      tx.delete(debtPayments).where(eq(debtPayments.id, paymentId)),
+    ]);
   });
 }

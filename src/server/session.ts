@@ -132,10 +132,26 @@ export async function readSession(): Promise<SessionState | null> {
   const token = await readToken();
   if (!token) return null;
 
+  // Sessiya, foydalanuvchi va ochiq tashkilotdagi a'zolik BITTA so'rovda —
+  // har bir RPC shu yerdan o'tadi, ortiqcha borib-kelish qimmat.
   const rows = await db
-    .select({ user: users, expiresAt: sessions.expiresAt, activeOrganizationId: sessions.activeOrganizationId })
+    .select({
+      user: users,
+      expiresAt: sessions.expiresAt,
+      activeOrganizationId: sessions.activeOrganizationId,
+      organization: organizations,
+      member: organizationMembers,
+    })
     .from(sessions)
     .innerJoin(users, eq(users.id, sessions.userId))
+    .leftJoin(
+      organizationMembers,
+      and(
+        eq(organizationMembers.userId, sessions.userId),
+        eq(organizationMembers.organizationId, sessions.activeOrganizationId),
+      ),
+    )
+    .leftJoin(organizations, eq(organizations.id, organizationMembers.organizationId))
     .where(eq(sessions.tokenHash, hashToken(token)))
     .limit(1);
 
@@ -161,22 +177,9 @@ export async function readSession(): Promise<SessionState | null> {
   let membership: MemberRow | null = null;
 
   if (row.activeOrganizationId) {
-    const found = await db
-      .select({ organization: organizations, member: organizationMembers })
-      .from(organizationMembers)
-      .innerJoin(organizations, eq(organizations.id, organizationMembers.organizationId))
-      .where(
-        and(
-          eq(organizationMembers.userId, row.user.id),
-          eq(organizationMembers.organizationId, row.activeOrganizationId),
-        ),
-      )
-      .limit(1);
-
-    const entry = found[0];
-    if (entry && (entry.member.status as UserStatus) === 'active') {
-      organization = entry.organization;
-      membership = entry.member;
+    if (row.member && row.organization && (row.member.status as UserStatus) === 'active') {
+      organization = row.organization;
+      membership = row.member;
     } else {
       // A'zolik yo'q yoki bloklangan — sessiyadagi havolani bo'shatamiz.
       await db

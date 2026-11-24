@@ -13,7 +13,6 @@
 
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import { db, transactional } from '@/db';
-import type { Tx } from '@/db';
 import {
   accounts,
   deductionTypes,
@@ -627,9 +626,9 @@ export async function pay(organizationId: string, input: PayInput, actor: Actor)
 
   // Chiqim yozuvi OLDINDAN tayyorlanadi (o'qishlar tranzaksiyadan tashqarida),
   // so'ng kassadagi chiqim va to'lov birga saqlanadi yoki hech biri.
-  let writeEntry: ((tx: Tx) => Promise<{ batchId: string }>) | null = null;
+  let entry: Awaited<ReturnType<typeof transactions.prepareSave>> | null = null;
   if (input.postExpense && account && categoryId) {
-    writeEntry = await transactions.prepareSave(
+    entry = await transactions.prepareSave(
       {
         kind: 'expense',
         date,
@@ -644,18 +643,13 @@ export async function pay(organizationId: string, input: PayInput, actor: Actor)
     );
   }
 
+  const batchId = entry?.batchId ?? null;
   await transactional(async (tx) => {
-    const batchId = writeEntry ? (await writeEntry(tx)).batchId : null;
-
-    await tx.insert(payrollPayments).values({
-      lineId,
-      date,
-      amountMinor,
-      accountId,
-      batchId,
-      note,
-      createdBy: actor.id,
-    });
+    // Kassadagi chiqim va to'lov bir vaqtda jo'natiladi (pipelining).
+    await Promise.all([
+      entry ? entry.write(tx) : Promise.resolve(),
+      tx.insert(payrollPayments).values({ lineId, date, amountMinor, accountId, batchId, note, createdBy: actor.id }),
+    ]);
   });
 
   return buildPayroll(organizationId, payroll);
@@ -679,10 +673,10 @@ export async function deletePayment(organizationId: string, rawId: unknown, acto
   // ikki marta hisoblanardi.
   await transactional(async (tx) => {
     const batchId = row.payment.batchId;
-    if (batchId && (await transactions.batchKind(organizationId, batchId, tx))) {
-      await transactions.remove(batchId, actor, tx);
-    }
-    await tx.delete(payrollPayments).where(eq(payrollPayments.id, id));
+    await Promise.all([
+      batchId ? transactions.remove(batchId, actor, tx, { missingOk: true }) : Promise.resolve(),
+      tx.delete(payrollPayments).where(eq(payrollPayments.id, id)),
+    ]);
   });
 
   return buildPayroll(organizationId, row.payroll);

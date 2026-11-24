@@ -44,6 +44,37 @@ describe('planTransactions', () => {
     expect(plan.rows[0]?.batchKey).toBe(plan.rows[1]?.batchKey);
   });
 
+  it('bir xil ID bo‘lsa ham turli kun, tur va nuqta bitta guruhga tushmaydi', () => {
+    const plan = planTransactions([
+      sheet([
+        ['2026-08-01', '', 'Chorsu', 'Savdo tushumi', 'Naqd', 500, 0, '', '77'],
+        ['2026-08-01', '', '', 'Ijara', 'Naqd', 0, 100, '', '77'],
+        ['2026-08-02', '', 'Chorsu', 'Savdo tushumi', 'Naqd', 400, 0, '', '77'],
+        ['2026-08-01', '', 'Bozor', 'Savdo tushumi', 'Naqd', 300, 0, '', '77'],
+      ]),
+    ]);
+    expect(new Set(plan.rows.map((row) => row.batchKey)).size).toBe(4);
+  });
+
+  it('Excel buzgan ID (1,78936E+12) ga qarab guruhlamaydi va ogohlantiradi', () => {
+    const plan = planTransactions([
+      sheet([
+        ['2026-09-12', '', 'KOMPYUTER', 'Savdo tushumi', 'P2P', 1_196_000, 0, '', '1,78936E+12'],
+        ['2026-09-12', '', 'KOMPYUTER', 'Savdo tushumi', 'Naqd', 2_700_000, 0, '', '1,78936E+12'],
+        ['2026-09-12', '', 'PODVAL', 'Savdo tushumi', 'Naqd', 1_000_000, 0, '', '1,78936E+12'],
+        ['2026-09-12', '', '', 'Oshxona', 'Naqd', 0, 6_000, '', '1,78936E+12'],
+        ['2026-09-12', '', '', 'Oshxona', 'Naqd', 0, 35_000, '', '1,78936E+12'],
+        ['2026-09-13', '', 'KOMPYUTER', 'Savdo tushumi', 'Naqd', 900_000, 0, '', '1,78936E+12'],
+      ]),
+    ]);
+    const keys = plan.rows.map((row) => row.batchKey);
+    // Bir kunda bir nuqtaning kirimlari — bitta savdo.
+    expect(keys[0]).toBe(keys[1]);
+    // Boshqa nuqta, chiqimlar va boshqa kun — alohida.
+    expect(new Set(keys).size).toBe(5);
+    expect(plan.skipped[0]).toMatch(/ID ustuni Excel tomonidan buzilgan/);
+  });
+
   it('«Naqd -> Dollar» ni o‘tkazma deb oladi va ikki summani ajratadi', () => {
     const plan = planTransactions([
       sheet([['2026-08-03', '', 'Transfer', "O'tkazma", 'Naqd -> Dollar', 100, 1_260_000, '', '99']]),

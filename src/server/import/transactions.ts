@@ -16,6 +16,9 @@ import { toIsoDate } from '@/shared/dates';
 import type { AccountUsage } from '@/shared/types';
 import type { Cell, Sheet } from './source';
 
+/** `1,78936E+12`, `1.79E+12` — Excel ilmiy ko'rinishi (raqam yo'qotilgan). */
+const SCIENTIFIC_ID = /^-?\d+(?:[.,]\d+)?e[+-]?\d+$/i;
+
 export type TxKind = 'income' | 'expense' | 'transfer';
 
 export interface TxRowPlan {
@@ -147,6 +150,7 @@ export function planTransactions(sheets: readonly Sheet[], timeZone = 'UTC'): Tx
   let first: string | null = null;
   let last: string | null = null;
 
+  let warnedBrokenId = false;
   for (let index = header.row + 1; index < sheet.rows.length; index += 1) {
     const row = sheet.rows[index];
     if (!row) continue;
@@ -167,7 +171,29 @@ export function planTransactions(sheets: readonly Sheet[], timeZone = 'UTC'): Tx
     const categoryName = categoryColumn === undefined ? '' : text(row[categoryColumn]);
     const note = noteColumn === undefined ? '' : text(row[noteColumn]);
     const id = idColumn === undefined ? '' : text(row[idColumn]);
-    const batchKey = id !== '' ? id : `r${rowNumber}`;
+    // Excel uzun raqamni `1,78936E+12` ko'rinishiga o'tkazib yaxlitlaydi —
+    // shunda yuzlab turli yozuvlar bitta «ID» ga tushib qoladi. Bunday ID
+    // ishonchsiz, unga qarab guruhlanmaydi.
+    const idBroken = id !== '' && SCIENTIFIC_ID.test(id);
+    if (idBroken && !warnedBrokenId) {
+      warnedBrokenId = true;
+      plan.skipped.unshift(
+        'ID ustuni Excel tomonidan buzilgan (masalan «' +
+          id +
+          '») — ID hisobga olinmadi: kirimlar sana va savdo nuqtasi bo‘yicha, qolganlari alohida yozuv bo‘lib guruhlandi.',
+      );
+    }
+    /**
+     * Guruh kaliti. Bitta guruh — bitta savdo, bir necha to'lov turiga
+     * bo'lingan. Shuning uchun ID bir xil bo'lsa ham sana, tur, nuqta va
+     * kategoriya farq qilsa — bu boshqa yozuv (aks holda kirim chiqim bilan,
+     * bir kun boshqa kun bilan bir guruhga tushib qolardi).
+     */
+    const keyFor = (kind: 'income' | 'expense' | 'transfer'): string => {
+      if (id !== '' && !idBroken) return [id, date, kind, pointName, categoryName].join('|');
+      if (idBroken && kind === 'income') return ['~', date, kind, pointName, categoryName].join('|');
+      return `r${rowNumber}`;
+    };
 
     const arrow = accountName.includes('->') || accountName.includes('\u2192');
     const marked =
@@ -189,7 +215,7 @@ export function planTransactions(sheets: readonly Sheet[], timeZone = 'UTC'): Tx
       plan.rows.push({
         rowNumber,
         date,
-        batchKey,
+        batchKey: keyFor('transfer'),
         kind: 'transfer',
         pointName: '',
         categoryName: '',
@@ -214,7 +240,7 @@ export function planTransactions(sheets: readonly Sheet[], timeZone = 'UTC'): Tx
       plan.rows.push({
         rowNumber,
         date,
-        batchKey,
+        batchKey: keyFor(inAmount > 0 ? 'income' : 'expense'),
         kind: inAmount > 0 ? 'income' : 'expense',
         pointName,
         categoryName,
