@@ -506,3 +506,39 @@ export function computeTrendReport(
     },
   };
 }
+
+/** Nom bo'yicha oylar (yillar) kesimi — savdo nuqtalari yoki kategoriyalar uchun. */
+export interface SliceTrend {
+  periods: string[];
+  grouping: 'month' | 'year';
+  rows: { id: string; name: string; values: MinorUnits[]; totalMinor: MinorUnits }[];
+}
+
+/**
+ * Savdo nuqtalari (kirim) va chiqim kategoriyalari bo'yicha oylar kesimi.
+ * Har bir oy `computeDashboard` ning o'zi bilan hisoblanadi — dashboard va
+ * hisobotdagi raqamlar bir xil manbadan chiqadi.
+ */
+export function computeSliceTrends(
+  transactions: readonly Transaction[],
+  context: StatsContext,
+  query: StatsQuery,
+): { points: SliceTrend; categories: SliceTrend } {
+  const parts = slices(query.range);
+  const perPart = parts.map((part) =>
+    computeDashboard(transactions, context, { range: part.range, firmId: query.firmId }, part.range),
+  );
+
+  const build = (pick: (stats: DashboardStats) => readonly NamedTotal[]): SliceTrend => {
+    const names = new Map<string, string>();
+    for (const stats of perPart) for (const row of pick(stats)) names.set(row.id, row.name);
+    const rows = [...names.entries()].map(([id, name]) => {
+      const values = perPart.map((stats) => pick(stats).find((row) => row.id === id)?.totalMinor ?? 0);
+      return { id, name, values, totalMinor: values.reduce((sum, value) => sum + value, 0) };
+    });
+    rows.sort((a, b) => b.totalMinor - a.totalMinor);
+    return { periods: parts.map((part) => part.key), grouping: parts[0]?.grouping ?? 'month', rows };
+  };
+
+  return { points: build((stats) => stats.byPoint), categories: build((stats) => stats.byCategory) };
+}

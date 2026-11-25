@@ -47,7 +47,7 @@ import type {
   TrendPoint,
   UserStatus,
 } from './types';
-import type { TrendReport } from './stats';
+import type { SliceTrend, TrendReport } from './stats';
 
 export interface SessionInfo {
   /** Sessiya tugash vaqti (ISO 8601). Tokenning o'zi httpOnly cookie'da. */
@@ -439,6 +439,9 @@ export interface ReportResult {
   firmReport: FirmReport;
   /** Oylar (uzun davrda yillar) bo'yicha firma kesimi. */
   trendReport: TrendReport;
+  /** Savdo nuqtalari va chiqim kategoriyalari — oylar kesimida. */
+  pointTrend: SliceTrend;
+  categoryTrend: SliceTrend;
 }
 
 /** Hisobot uchun AI xulosasi. */

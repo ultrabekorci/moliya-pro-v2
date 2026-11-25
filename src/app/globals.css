@@ -4229,6 +4229,359 @@ html[data-tg-app] .dock {
   }
 }
 
+/* --- Hisobotlar: solishtirish, matritsa, firma kartochkasi, PDF ----------- */
+
+.page-head__sub {
+  margin: 4px 0 0;
+  font-size: 13.5px;
+  color: var(--text-muted);
+}
+
+.compare-table th {
+  vertical-align: bottom;
+}
+
+.compare-table__title {
+  display: block;
+  color: var(--text-primary);
+  font-size: 12px;
+}
+
+.compare-table__range {
+  display: block;
+  margin-top: 2px;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--text-muted);
+}
+
+.compare-table td {
+  padding-top: 14px;
+  padding-bottom: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.compare-table td:first-child {
+  font-weight: 600;
+}
+
+.compare-table__strong td {
+  background: color-mix(in srgb, var(--accent) 5%, transparent);
+  font-weight: 700;
+}
+
+.compare-table__cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+.compare-table__pp {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.compare-table__pp.is-good {
+  color: var(--success);
+  background: color-mix(in srgb, var(--success) 12%, transparent);
+}
+
+.compare-table__pp.is-bad {
+  color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 11%, transparent);
+}
+
+.matrix-table td,
+.matrix-table th {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.matrix-table td:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: var(--surface-1);
+}
+
+.matrix-table__name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-primary);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.matrix-table__name .icon {
+  color: var(--text-muted);
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+
+.matrix-table tr:hover .matrix-table__name {
+  color: var(--accent);
+}
+
+.matrix-table tr:hover .matrix-table__name .icon {
+  opacity: 1;
+  color: var(--accent);
+}
+
+.matrix-table__cell {
+  color: inherit;
+  text-decoration: none;
+}
+
+.matrix-table__cell:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+.matrix-table__zero {
+  color: var(--text-muted);
+}
+
+.pnl-table__row {
+  cursor: pointer;
+}
+
+.pnl-table__row:hover .pnl-table__firm {
+  color: var(--accent);
+}
+
+/* Firma kartochkasi */
+
+.firm-hero {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 16px 24px;
+  padding: 22px;
+  border-radius: var(--radius);
+  color: #ffffff;
+  box-shadow: var(--shadow-lg);
+  background:
+    radial-gradient(90% 80% at 100% 0%, rgb(255 255 255 / 12%), transparent 60%),
+    linear-gradient(160deg, var(--hero-from), var(--hero-to));
+}
+
+.firm-hero__back {
+  grid-column: 1 / -1;
+  justify-self: start;
+  padding: 6px 12px;
+  border: 1px solid rgb(255 255 255 / 25%);
+  border-radius: 999px;
+  background: rgb(255 255 255 / 10%);
+  color: #ffffff;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.firm-hero__main {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.firm-hero__main .rank-list__avatar {
+  width: 52px;
+  height: 52px;
+  font-size: 18px;
+  background: rgb(255 255 255 / 16%);
+  color: #ffffff;
+}
+
+.firm-hero__name {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.firm-hero__sub {
+  font-size: 13px;
+  color: rgb(255 255 255 / 70%);
+}
+
+.firm-hero__stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.firm-hero__stats > div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: rgb(255 255 255 / 10%);
+  border: 1px solid rgb(255 255 255 / 14%);
+}
+
+.firm-hero__stats span {
+  font-size: 12px;
+  color: rgb(255 255 255 / 70%);
+}
+
+.firm-hero__stats strong {
+  font-size: 19px;
+  font-variant-numeric: tabular-nums;
+}
+
+.firm-hero__stats small {
+  font-size: 11.5px;
+  color: rgb(255 255 255 / 65%);
+}
+
+.firm-hero .pnl-table__loss {
+  color: #ffc2cc;
+}
+
+.month-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+}
+
+.month-bars__col {
+  flex: 1;
+  min-width: 52px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.month-bars__pair {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 160px;
+}
+
+.month-bars__bar {
+  width: 14px;
+  min-height: 2px;
+  border-radius: 5px 5px 0 0;
+  background: var(--tone);
+}
+
+.month-bars__label {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.month-bars__value {
+  font-size: 12px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Hisobotdan kelgan filtr chipi (Tranzaksiyalar) */
+
+.scope-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* PDF (chop etish) — hujjat ko'rinishi */
+
+.print-header {
+  display: none;
+}
+
+@media print {
+  @page {
+    size: A4 landscape;
+    margin: 12mm;
+  }
+
+  .topbar,
+  .dock,
+  .reports .page-head,
+  .report-tabs,
+  .report-filters {
+    display: none !important;
+  }
+
+  .print-header {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding-bottom: 10px;
+    margin-bottom: 6px;
+    border-bottom: 2px solid #0f766e;
+  }
+
+  .print-header strong {
+    font-size: 18px;
+  }
+
+  .print-header span {
+    font-size: 12px;
+    color: #444444;
+  }
+
+  .card-x,
+  .firm-hero,
+  .kpi {
+    box-shadow: none !important;
+    break-inside: avoid;
+  }
+
+  .firm-hero {
+    color: #111111;
+    background: #f1f5f4 !important;
+  }
+
+  .firm-hero__back {
+    display: none;
+  }
+
+  .matrix-table__name .icon {
+    display: none;
+  }
+
+  * {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}
+
+@media (max-width: 900px) {
+  .firm-hero {
+    grid-template-columns: 1fr;
+  }
+
+  .firm-hero__stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 /* --- Dashboard vidjetlari ------------------------------------------------- */
 
 .tone-teal { --tone: var(--tone-teal); }
