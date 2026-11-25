@@ -11,7 +11,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import { call, errorMessage } from '@/lib/api';
 import { useApp, useToast } from '@/components/providers';
-import { CompareChart } from '@/components/charts';
+import { CompareChart, compact } from '@/components/charts';
+import { Icon } from '@/components/icons';
+import type { IconName } from '@/components/icons';
+import { DeltaPill, KpiCard, ShareList } from '../dashboard/widgets';
 import { Button, EmptyState, Select, Spinner } from '@/components/ui';
 import { formatHuman, formatShort, previousPeriod, resolvePeriod } from '@/shared/dates';
 import type { PeriodPreset } from '@/shared/dates';
@@ -30,11 +33,11 @@ const TREND_METRICS: { id: TrendMetric; label: string }[] = [
   { id: 'profitMinor', label: 'Foyda' },
 ];
 
-const REPORT_TYPES: { id: ReportKind; name: string }[] = [
-  { id: 'pnl', name: 'Foyda va zarar' },
-  { id: 'trend', name: 'Dinamika' },
-  { id: 'points', name: 'Kirim — nuqtalar bo‘yicha' },
-  { id: 'categories', name: 'Chiqim — kategoriyalar bo‘yicha' },
+const REPORT_TYPES: { id: ReportKind; name: string; icon: IconName }[] = [
+  { id: 'pnl', name: 'Foyda va zarar', icon: 'trending' },
+  { id: 'trend', name: 'Dinamika', icon: 'chart' },
+  { id: 'points', name: 'Savdo nuqtalari', icon: 'store' },
+  { id: 'categories', name: 'Chiqim kategoriyalari', icon: 'tag' },
 ];
 
 const PERIOD_TABS: { preset: PeriodPreset; label: string }[] = [
@@ -213,118 +216,45 @@ export default function ReportsPage() {
     ]);
   };
 
+  const growth = (now: number, then: number): number | null =>
+    then === 0 ? null : ((now - then) / Math.abs(then)) * 100;
+  const marginOf = (profit: number, income: number): number | null => (income > 0 ? (profit / income) * 100 : null);
+  const hasFilter = firmId !== '' || pointId !== '' || accountId !== '';
+  const previousSlice = new Map(
+    (kind === 'points' ? (stats?.previousByPoint ?? []) : (stats?.previousByCategory ?? [])).map((row) => [
+      row.id,
+      row.totalMinor,
+    ]),
+  );
+  const sliceMax = sliceRows.reduce((max, row) => Math.max(max, row.totalMinor), 0) || 1;
+  const firmMax =
+    report?.columns.reduce((max, column) => Math.max(max, column.incomeMinor, column.expenseMinor), 0) || 1;
+  // Harakatsiz firmalar jadvalni nollar bilan to'ldirmasin — ular soni alohida aytiladi.
+  const activeColumns = report?.columns.filter((column) => column.incomeMinor !== 0 || column.expenseMinor !== 0) ?? [];
+  const idleCount = (report?.columns.length ?? 0) - activeColumns.length;
+  const short = (minor: number): string => compact(minor, currency);
+  const incomeMix: NamedTotal[] = report
+    ? report.accountIds.map((id) => ({
+        id,
+        name: app.accountById(id)?.name ?? '—',
+        totalMinor: report.total.incomeByAccount[id] ?? 0,
+      }))
+    : [];
+
   return (
-    <div className="builder">
-      <aside className="builder__params">
-        <div>
-          <h1 className="builder__title">Hisobot yig‘ish</h1>
-        </div>
-
-        <div className="builder__group">
-          <span className="builder__legend">Hisobot turi</span>
-          {REPORT_TYPES.map((item) => (
-            <label key={item.id} className={`builder__type${kind === item.id ? ' builder__type--active' : ''}`}>
-              <input
-                type="radio"
-                name="report-kind"
-                className="builder__radio"
-                checked={kind === item.id}
-                onChange={() => setKind(item.id)}
-              />
-              <span className="builder__type-text">
-                <strong>{item.name}</strong>
-              </span>
-            </label>
-          ))}
-        </div>
-
-        <div className="builder__group">
-          <span className="builder__legend">Davr</span>
-          <div className="segmented segmented--fill" role="tablist" aria-label="Davr">
-            {PERIOD_TABS.map((item) => (
-              <button
-                key={item.preset}
-                type="button"
-                role="tab"
-                aria-selected={preset === item.preset}
-                className={`segmented__item${preset === item.preset ? ' segmented__item--active' : ''}`}
-                onClick={() => setPreset(item.preset)}
-              >
-                {item.label}
-              </button>
-            ))}
-          </div>
-          {preset === 'custom' ? (
-            <div className="builder__dates">
-              <input
-                className="input input--compact"
-                type="date"
-                aria-label="Boshlanish sanasi"
-                value={customStart}
-                onChange={(event) => setCustomStart(event.target.value)}
-              />
-              <span>—</span>
-              <input
-                className="input input--compact"
-                type="date"
-                aria-label="Tugash sanasi"
-                value={customEnd}
-                onChange={(event) => setCustomEnd(event.target.value)}
-              />
-            </div>
-          ) : (
-            <span className="builder__hint">{rangeText}</span>
-          )}
-        </div>
-
-        <div className="builder__group">
-          <span className="builder__legend">Filtr</span>
-          <Select
-            value={firmId}
-            onChange={setFirmId}
-            placeholder="Barcha firmalar"
-            options={app.catalog.firms.filter((f) => f.active).map((f) => ({ value: f.id, label: f.name }))}
-          />
-          <Select
-            value={pointId}
-            onChange={setPointId}
-            placeholder="Barcha nuqtalar"
-            options={app.catalog.points.filter((p) => p.active).map((p) => ({ value: p.id, label: p.name }))}
-          />
-          <Select
-            value={accountId}
-            onChange={setAccountId}
-            placeholder="Barcha hisoblar"
-            options={app.catalog.accounts.filter((a) => a.active).map((a) => ({ value: a.id, label: a.name }))}
-          />
-        </div>
-
-
-        <div className="builder__actions">
-          <Button variant="primary" block busy={loading} onClick={() => void load()}>
-            Qayta hisoblash
+    <div className="reports">
+      <div className="page-head">
+        <h1 className="page-head__title">Hisobotlar</h1>
+        <div className="page-head__right">
+          <Button size="small" onClick={exportCsv} disabled={!stats}>
+            <Icon name="arrowDown" size={15} />
+            CSV
           </Button>
-        </div>
-      </aside>
-
-      <main className="builder__result">
-        <div className="builder__head">
-          <div>
-            <h2 className="builder__result-title">{type.name}</h2>
-            <p className="builder__meta">
-              {rangeText} · hisobot valyutasi {currency}
-              {stats ? ` · ${stats.transactionCount} tranzaksiya` : ''}
-            </p>
-          </div>
-          <div className="builder__head-actions">
-            <Button size="small" onClick={exportCsv} disabled={!stats}>
-              CSV
-            </Button>
-            {app.aiEnabled ? (
-              <Button
-                size="small"
-                busy={summarizing}
-                disabled={!stats}
+          {app.aiEnabled ? (
+            <Button
+              size="small"
+              busy={summarizing}
+              disabled={!stats}
                 onClick={() => {
                   void (async () => {
                     setSummarizing(true);
@@ -348,147 +278,286 @@ export default function ReportsPage() {
                     }
                   })();
                 }}
-              >
-                Xulosa yozdirish
-              </Button>
-            ) : null}
-            <Button size="small" variant="primary" onClick={() => window.print()} disabled={!stats}>
-              Bosib chiqarish
+            >
+              <Icon name="sparkles" size={15} />
+              AI xulosa
             </Button>
-          </div>
+          ) : null}
+          <Button size="small" variant="primary" onClick={() => window.print()} disabled={!stats}>
+            Chop etish
+          </Button>
         </div>
+      </div>
 
-        {loading ? <Spinner label="Hisoblanmoqda…" /> : null}
-        {!loading && error ? <EmptyState title="Hisobotni yig‘ib bo‘lmadi" hint={error} /> : null}
+      <div className="report-tabs" role="tablist" aria-label="Hisobot turi">
+        {REPORT_TYPES.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            role="tab"
+            aria-selected={kind === item.id}
+            className={`report-tab${kind === item.id ? ' report-tab--active' : ''}`}
+            onClick={() => setKind(item.id)}
+          >
+            <span className="report-tab__icon">
+              <Icon name={item.icon} size={18} />
+            </span>
+            {item.name}
+          </button>
+        ))}
+      </div>
 
-        {!loading && stats ? (
-          <>
-            {summary ? (
-              <section className="panel ai-summary">
-                <div className="panel__head">
-                  <h2 className="panel__title">Xulosa</h2>
+      <div className="report-filters">
+        <div className="segmented" role="tablist" aria-label="Davr">
+          {PERIOD_TABS.map((item) => (
+            <button
+              key={item.preset}
+              type="button"
+              role="tab"
+              aria-selected={preset === item.preset}
+              className={`segmented__item${preset === item.preset ? ' segmented__item--active' : ''}`}
+              onClick={() => setPreset(item.preset)}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+        {preset === 'custom' ? (
+          <span className="report-filters__dates">
+            <input
+              className="input input--compact"
+              type="date"
+              aria-label="Boshlanish sanasi"
+              value={customStart}
+              onChange={(event) => setCustomStart(event.target.value)}
+            />
+            <span>—</span>
+            <input
+              className="input input--compact"
+              type="date"
+              aria-label="Tugash sanasi"
+              value={customEnd}
+              onChange={(event) => setCustomEnd(event.target.value)}
+            />
+          </span>
+        ) : (
+          <span className="report-filters__range">
+            <Icon name="calendar" size={16} />
+            {rangeText}
+          </span>
+        )}
+        <span className="report-filters__selects">
+          <Select
+            compact
+            value={firmId}
+            onChange={setFirmId}
+            placeholder="Barcha firmalar"
+            options={app.catalog.firms.filter((f) => f.active).map((f) => ({ value: f.id, label: f.name }))}
+          />
+          <Select
+            compact
+            value={pointId}
+            onChange={setPointId}
+            placeholder="Barcha nuqtalar"
+            options={app.catalog.points.filter((p) => p.active).map((p) => ({ value: p.id, label: p.name }))}
+          />
+          <Select
+            compact
+            value={accountId}
+            onChange={setAccountId}
+            placeholder="Barcha hisoblar"
+            options={app.catalog.accounts.filter((a) => a.active).map((a) => ({ value: a.id, label: a.name }))}
+          />
+          {hasFilter ? (
+            <button
+              type="button"
+              className="link-button"
+              onClick={() => {
+                setFirmId('');
+                setPointId('');
+                setAccountId('');
+              }}
+            >
+              Tozalash
+            </button>
+          ) : null}
+        </span>
+      </div>
+
+      {loading ? <Spinner label="Hisoblanmoqda…" /> : null}
+      {!loading && error ? <EmptyState title="Hisobotni yig‘ib bo‘lmadi" hint={error} /> : null}
+
+      {!loading && stats ? (
+        <>
+          {summary ? (
+            <section className="card-x ai-summary">
+              <div className="card-x__head">
+                <span className="chip-icon chip-icon--sm tone-teal">
+                  <Icon name="sparkles" size={16} />
+                </span>
+                <h2 className="card-x__title">AI xulosa</h2>
+              </div>
+              <p className="ai-summary__text">{summary}</p>
+            </section>
+          ) : null}
+
+          <div className="kpi-grid">
+            <KpiCard
+              label="Kirim"
+              icon="arrowDown"
+              tone="teal"
+              value={money(stats.current.incomeMinor)}
+              deltaPercent={growth(stats.current.incomeMinor, stats.previous.incomeMinor)}
+              spark={stats.trend.map((point) => point.incomeMinor)}
+              note={`oldingi: ${short(stats.previous.incomeMinor)}`}
+            />
+            <KpiCard
+              label="Chiqim"
+              icon="arrowUp"
+              tone="amber"
+              value={money(stats.current.expenseMinor)}
+              deltaPercent={growth(stats.current.expenseMinor, stats.previous.expenseMinor)}
+              inverse
+              spark={stats.trend.map((point) => point.expenseMinor)}
+              note={`oldingi: ${short(stats.previous.expenseMinor)}`}
+            />
+            <KpiCard
+              label="Sof foyda"
+              icon="trending"
+              tone="blue"
+              value={money(stats.current.profitMinor)}
+              deltaPercent={growth(stats.current.profitMinor, stats.previous.profitMinor)}
+              spark={stats.trend.map((point) => point.incomeMinor - point.expenseMinor)}
+              note={`oldingi: ${short(stats.previous.profitMinor)}`}
+            />
+            <KpiCard
+              label="Marja"
+              icon="percent"
+              tone="rose"
+              value={percentText(marginOf(stats.current.profitMinor, stats.current.incomeMinor))}
+              note={`oldingi: ${percentText(marginOf(stats.previous.profitMinor, stats.previous.incomeMinor))}`}
+            />
+          </div>
+
+          {kind === 'pnl' && report ? (
+            <div className="dash-row dash-row--main">
+              <section className="card-x card-x--flush">
+                <div className="card-x__head">
+                  <h2 className="card-x__title">Firmalar bo‘yicha</h2>
+                  <span className="count-pill">{activeColumns.length}</span>
+                  <span className="report-legend">
+                    <span className="legend-pill">
+                      <span className="legend-dot tone-income" />
+                      Kirim
+                    </span>
+                    <span className="legend-pill">
+                      <span className="legend-dot tone-expense" />
+                      Chiqim
+                    </span>
+                  </span>
                 </div>
-                <p className="ai-summary__text">{summary}</p>
-              </section>
-            ) : null}
-
-            <div className="stat-grid stat-grid--4">
-              <div className="stat">
-                <span className="stat__label">Kirim</span>
-                <strong className="stat__value">{money(stats.current.incomeMinor)}</strong>
-                <span className="stat__hint">
-                  oldingi: {money(stats.previous.incomeMinor)}
-                </span>
-              </div>
-              <div className="stat">
-                <span className="stat__label">Chiqim</span>
-                <strong className="stat__value">{money(stats.current.expenseMinor)}</strong>
-                <span className="stat__hint">
-                  oldingi: {money(stats.previous.expenseMinor)}
-                </span>
-              </div>
-              <div className="stat">
-                <span className="stat__label">Foyda</span>
-                <strong className="stat__value">{money(stats.current.profitMinor)}</strong>
-                <span className="stat__hint">
-                  oldingi: {money(stats.previous.profitMinor)}
-                </span>
-              </div>
-              <div className="stat">
-                <span className="stat__label">Marja</span>
-                <strong className="stat__value">
-                  {percentText(
-                    stats.current.incomeMinor > 0
-                      ? (stats.current.profitMinor / stats.current.incomeMinor) * 100
-                      : null,
-                  )}
-                </strong>
-                <span className="stat__hint">
-                  oldingi:{' '}
-                  {percentText(
-                    stats.previous.incomeMinor > 0
-                      ? (stats.previous.profitMinor / stats.previous.incomeMinor) * 100
-                      : null,
-                  )}
-                </span>
-              </div>
-            </div>
-
-            {kind === 'pnl' && report ? (
-              <section className="panel">
                 <div className="table-wrap">
-                  <table className="table report-table">
+                  <table className="table pnl-table">
                     <thead>
                       <tr>
-                        <th>Ko‘rsatkich</th>
-                        {report.columns.map((column) => (
-                          <th key={column.id} className="align-right">
-                            {column.name}
-                          </th>
-                        ))}
-                        <th className="align-right">Jami</th>
+                        <th>Firma</th>
+                        <th className="pnl-table__bars-head" />
+                        <th className="align-right">Kirim</th>
+                        <th className="align-right">Chiqim</th>
+                        <th className="align-right">Foyda</th>
+                        <th className="align-right">Marja</th>
                       </tr>
                     </thead>
                     <tbody>
-                      <tr className="report-table__head-row">
-                        <td>Kirim</td>
-                        {report.columns.map((c) => (
-                          <td key={c.id} className="align-right">{money(c.incomeMinor)}</td>
-                        ))}
-                        <td className="align-right">{money(report.total.incomeMinor)}</td>
-                      </tr>
-                      {report.accountIds.map((id) => (
-                        <tr key={id} className="report-table__sub">
-                          <td>shundan {app.accountById(id)?.name ?? '—'}</td>
-                          {report.columns.map((c) => (
-                            <td key={c.id} className="align-right">{money(c.incomeByAccount[id] ?? 0)}</td>
-                          ))}
-                          <td className="align-right">{money(report.total.incomeByAccount[id] ?? 0)}</td>
+                      {activeColumns.map((column) => (
+                        <tr key={column.id}>
+                          <td>
+                            <span className="pnl-table__firm">
+                              <span className="rank-list__avatar rank-list__avatar--sm">
+                                {column.name.trim().charAt(0).toUpperCase()}
+                              </span>
+                              {column.name}
+                            </span>
+                          </td>
+                          <td className="pnl-table__bars">
+                            {column.incomeMinor > 0 ? (
+                              <span className="pnl-bar pnl-bar--income" style={{ width: `${(column.incomeMinor / firmMax) * 100}%` }} />
+                            ) : null}
+                            {column.expenseMinor > 0 ? (
+                              <span className="pnl-bar pnl-bar--expense" style={{ width: `${(column.expenseMinor / firmMax) * 100}%` }} />
+                            ) : null}
+                          </td>
+                          <td className="align-right">{money(column.incomeMinor)}</td>
+                          <td className="align-right">
+                            <span className="pnl-table__expense">
+                              {money(column.expenseMinor)}
+                              {column.sharedExpenseMinor !== 0 ? (
+                                <small>umumiydan {short(column.sharedExpenseMinor)}</small>
+                              ) : null}
+                            </span>
+                          </td>
+                          <td className="align-right">
+                            <strong className={column.profitMinor < 0 ? 'pnl-table__loss' : undefined}>
+                              {money(column.profitMinor)}
+                            </strong>
+                          </td>
+                          <td className="align-right">
+                            <span className={`margin-pill${(column.marginPercent ?? 0) < 0 ? ' margin-pill--bad' : ''}`}>
+                              {percentText(column.marginPercent)}
+                            </span>
+                          </td>
                         </tr>
                       ))}
-                      <tr className="report-table__head-row">
-                        <td>Bevosita chiqim</td>
-                        {report.columns.map((c) => (
-                          <td key={c.id} className="align-right">{money(c.directExpenseMinor)}</td>
-                        ))}
-                        <td className="align-right">{money(report.total.directExpenseMinor)}</td>
-                      </tr>
-                      <tr className="report-table__head-row">
-                        <td>Umumiy chiqim (taqsimlangan)</td>
-                        {report.columns.map((c) => (
-                          <td key={c.id} className="align-right">{money(c.sharedExpenseMinor)}</td>
-                        ))}
-                        <td className="align-right">{money(report.total.sharedExpenseMinor)}</td>
-                      </tr>
+                      {idleCount > 0 ? (
+                        <tr className="pnl-table__idle">
+                          <td colSpan={6}>Yana {idleCount} ta firmada bu davrda harakat yo‘q</td>
+                        </tr>
+                      ) : null}
                       <tr className="table-total">
-                        <td>Jami chiqim</td>
-                        {report.columns.map((c) => (
-                          <td key={c.id} className="align-right">{money(c.expenseMinor)}</td>
-                        ))}
+                        <td>Jami</td>
+                        <td />
+                        <td className="align-right">{money(report.total.incomeMinor)}</td>
                         <td className="align-right">{money(report.total.expenseMinor)}</td>
-                      </tr>
-                      <tr className="table-total">
-                        <td>Foyda</td>
-                        {report.columns.map((c) => (
-                          <td key={c.id} className="align-right">{money(c.profitMinor)}</td>
-                        ))}
                         <td className="align-right">{money(report.total.profitMinor)}</td>
-                      </tr>
-                      <tr className="table-total">
-                        <td>Marja</td>
-                        {report.columns.map((c) => (
-                          <td key={c.id} className="align-right">{percentText(c.marginPercent)}</td>
-                        ))}
                         <td className="align-right">{percentText(report.total.marginPercent)}</td>
                       </tr>
                     </tbody>
                   </table>
                 </div>
               </section>
-            ) : null}
+              <div className="dash-col">
+                <ShareList title="Kirim tarkibi" subtitle="To‘lov turlari bo‘yicha" items={incomeMix} currency={currency} icon="card" />
+                <section className="card-x">
+                  <div className="card-x__head">
+                    <h2 className="card-x__title">Chiqim tarkibi</h2>
+                  </div>
+                  <ul className="share-list">
+                    {[
+                      { id: 'direct', name: 'Firmaga bog‘langan', value: report.total.directExpenseMinor, tone: 'amber' },
+                      { id: 'shared', name: 'Umumiy (taqsimlangan)', value: report.total.sharedExpenseMinor, tone: 'blue' },
+                    ].map((row) => {
+                      const percent = report.total.expenseMinor > 0 ? (row.value / report.total.expenseMinor) * 100 : 0;
+                      return (
+                        <li key={row.id} className={`share-list__item tone-${row.tone}`}>
+                          <div className="share-list__row">
+                            <span className="share-list__name">{row.name}</span>
+                            <span className="share-list__amount">{money(row.value)}</span>
+                            <strong className="share-list__pct">{percent.toFixed(0)}%</strong>
+                          </div>
+                          <span className="share-list__track">
+                            <span style={{ width: `${Math.max(percent, 1)}%` }} />
+                          </span>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </section>
+              </div>
+            </div>
+          ) : null}
 
             {kind === 'trend' && trend ? (
-              <section className="panel">
+              <section className="panel card-x--flush">
                 <div className="panel__head">
                   <h2 className="panel__title">
                     {trend.grouping === 'year' ? 'Yillar' : 'Oylar'} bo‘yicha
@@ -565,45 +634,52 @@ export default function ReportsPage() {
               </section>
             ) : null}
 
-            {kind === 'points' || kind === 'categories' ? (
-              <section className="panel">
-                {sliceRows.length === 0 ? (
-                  <p className="panel__empty">Bu davrda ma’lumot yo‘q</p>
-                ) : (
-                  <div className="table-wrap">
-                    <table className="table report-table">
-                      <thead>
-                        <tr>
-                          <th>{kind === 'points' ? 'Savdo nuqtasi' : 'Kategoriya'}</th>
-                          <th className="align-right">Summa</th>
-                          <th className="align-right">Ulush</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {sliceRows.map((row) => (
-                          <tr key={row.id}>
-                            <td>{row.name}</td>
-                            <td className="align-right amount">{money(row.totalMinor)}</td>
-                            <td className="align-right">
-                              {percentText(sliceTotal > 0 ? (row.totalMinor / sliceTotal) * 100 : null)}
-                            </td>
-                          </tr>
-                        ))}
-                        <tr className="table-total">
-                          <td>Jami</td>
-                          <td className="align-right">{money(sliceTotal)}</td>
-                          <td className="align-right">100,0%</td>
-                        </tr>
-                      </tbody>
-                    </table>
-                  </div>
-                )}
-              </section>
-            ) : null}
+          {kind === 'points' || kind === 'categories' ? (
+            <section className="card-x card-x--flush">
+              <div className="card-x__head">
+                <h2 className="card-x__title">{kind === 'points' ? 'Savdo nuqtalari reytingi' : 'Chiqim kategoriyalari'}</h2>
+                <span className="count-pill">{sliceRows.length}</span>
+                <span className="report-legend">jami {money(sliceTotal)}</span>
+              </div>
+              {sliceRows.length === 0 ? (
+                <EmptyState title="Bu davrda ma’lumot yo‘q" />
+              ) : (
+                <ul className="slice-list">
+                  {sliceRows.map((row, index) => {
+                    const share = sliceTotal > 0 ? (row.totalMinor / sliceTotal) * 100 : 0;
+                    return (
+                      <li key={row.id} className="slice-list__item">
+                        <span className="slice-list__rank">{index + 1}</span>
+                        <span className="slice-list__main">
+                          <span className="slice-list__top">
+                            <strong className="slice-list__name">{row.name}</strong>
+                            <span className="slice-list__amount">{money(row.totalMinor)}</span>
+                          </span>
+                          <span className="slice-list__track">
+                            <span
+                              className={kind === 'points' ? 'tone-income' : 'tone-expense'}
+                              style={{ width: `${Math.max((row.totalMinor / sliceMax) * 100, 1)}%` }}
+                            />
+                          </span>
+                        </span>
+                        <span className="slice-list__side">
+                          <strong>{percentText(share)}</strong>
+                          <DeltaPill
+                            percent={growth(row.totalMinor, previousSlice.get(row.id) ?? 0)}
+                            {...(kind === 'categories' ? { inverse: true } : {})}
+                          />
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </section>
+          ) : null}
 
             <section className="panel">
               <div className="panel__head">
-                <h3 className="panel__title">Davrlar taqqoslashi · foyda</h3>
+                <h3 className="panel__title">Oldingi davr bilan solishtirish · sof foyda</h3>
               </div>
               <div className="panel__body">
                 <CompareChart
@@ -619,9 +695,8 @@ export default function ReportsPage() {
                 />
               </div>
             </section>
-          </>
-        ) : null}
-      </main>
+        </>
+      ) : null}
     </div>
   );
 }
