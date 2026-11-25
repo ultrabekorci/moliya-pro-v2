@@ -3926,6 +3926,309 @@ html[data-tg-app] .dock {
   }
 }
 
+/* --- Hisobotlar ----------------------------------------------------------- */
+
+.reports {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.report-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.report-tab {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface-1);
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: var(--shadow-sm);
+  transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+
+.report-tab:hover {
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+.report-tab__icon {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  border-radius: 10px;
+  background: var(--surface-2);
+  color: var(--text-muted);
+}
+
+.report-tab--active {
+  border-color: var(--accent);
+  background:
+    radial-gradient(120% 100% at 100% 0%, color-mix(in srgb, var(--accent) 10%, transparent), transparent 60%),
+    var(--surface-1);
+  color: var(--text-primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+.report-tab--active .report-tab__icon {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.report-filters {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface-1);
+  box-shadow: var(--shadow-sm);
+}
+
+.report-filters .segmented {
+  box-shadow: none;
+}
+
+.report-filters__range,
+.report-filters__dates {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13.5px;
+  font-weight: 550;
+  color: var(--text-secondary);
+}
+
+.report-filters__selects {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.report-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+/* Firmalar jadvali */
+
+.pnl-table__firm {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 600;
+}
+
+.rank-list__avatar--sm {
+  width: 32px;
+  height: 32px;
+  font-size: 12px;
+}
+
+.pnl-table__bars-head {
+  width: 26%;
+}
+
+.pnl-table__bars {
+  min-width: 120px;
+}
+
+.pnl-bar {
+  display: block;
+  height: 7px;
+  min-width: 2px;
+  border-radius: 999px;
+}
+
+.pnl-bar + .pnl-bar {
+  margin-top: 4px;
+}
+
+.pnl-bar--income {
+  background: var(--viz-income);
+}
+
+.pnl-bar--expense {
+  background: var(--viz-expense);
+}
+
+.pnl-table__expense {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+
+.pnl-table__expense small {
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.pnl-table__idle td {
+  padding: 10px 22px;
+  font-size: 13px;
+  color: var(--text-muted);
+  background: var(--surface-1);
+}
+
+.pnl-table__expense small {
+  white-space: nowrap;
+}
+
+.kpi__note {
+  white-space: nowrap;
+}
+
+.pnl-table__loss {
+  color: var(--danger);
+}
+
+.margin-pill {
+  display: inline-block;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--success);
+  background: color-mix(in srgb, var(--success) 12%, transparent);
+}
+
+.margin-pill--bad {
+  color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 11%, transparent);
+}
+
+/* Nuqtalar / kategoriyalar reytingi */
+
+.slice-list {
+  margin: 0;
+  padding: 0 22px 10px;
+  list-style: none;
+}
+
+.slice-list__item {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.slice-list__item:last-child {
+  border-bottom: 0;
+}
+
+.slice-list__rank {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  border-radius: 10px;
+  background: var(--surface-2);
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.slice-list__item:nth-child(-n + 3) .slice-list__rank {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.slice-list__main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.slice-list__top {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.slice-list__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.slice-list__amount {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.slice-list__track {
+  display: block;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+
+.slice-list__track span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--tone);
+}
+
+.slice-list__side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  min-width: 74px;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 900px) {
+  .report-tabs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .report-filters__selects {
+    margin-left: 0;
+  }
+
+  .pnl-table__bars-head,
+  .pnl-table__bars {
+    display: none;
+  }
+}
+
+@media print {
+  .report-tabs,
+  .report-filters,
+  .reports .page-head__right {
+    display: none !important;
+  }
+}
+
 /* --- Dashboard vidjetlari ------------------------------------------------- */
 
 .tone-teal { --tone: var(--tone-teal); }
