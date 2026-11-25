@@ -43,7 +43,7 @@ import type {
 } from '@/shared/types';
 import { combineBalances, movementDelta, validateTransferShape } from '@/shared/balance';
 import type { AccountMovement } from '@/shared/balance';
-import { computeDashboard, computeFirmReport, computeTrendReport } from '@/shared/stats';
+import { computeDashboard, computeFirmReport, computeSliceTrends, computeTrendReport } from '@/shared/stats';
 import { convertMinor, parseAmountToMinor } from '@/shared/money';
 import { isIsoDate, minIso, maxIso, todayIso } from '@/shared/dates';
 import {
@@ -1098,6 +1098,7 @@ export async function report(organizationId: string, query: ReportQuery): Promis
   // Taqqoslash grafigi uchun oldingi davrning o'z egri chizig'i kerak —
   // `computeDashboard` faqat joriy davrnikini qaytaradi.
   const previousStats = computeDashboard(entries, context, { range: previousRange, firmId }, previousRange);
+  const sliceTrends = computeSliceTrends(entries, context, { range: query.range, firmId });
 
   return {
     baseCurrency: config.baseCurrency,
@@ -1105,5 +1106,7 @@ export async function report(organizationId: string, query: ReportQuery): Promis
     previousTrend: previousStats.trend,
     firmReport: computeFirmReport(entries, context, query.range),
     trendReport: computeTrendReport(entries, context, query.range),
+    pointTrend: sliceTrends.points,
+    categoryTrend: sliceTrends.categories,
   };
 }

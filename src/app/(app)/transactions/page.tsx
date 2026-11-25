@@ -58,10 +58,34 @@ export default function TransactionsPage() {
   const [creating, setCreating] = useState(false);
   const [removing, setRemoving] = useState<TransactionBatch | null>(null);
   const [balanceDate, setBalanceDate] = useState(app.today);
+  /** Hisobotdan kelgan qo'shimcha filtr: firma / nuqta / kategoriya. */
+  const [scope, setScope] = useState<{ firmId?: string; pointId?: string; categoryId?: string } | null>(null);
 
   // `?new=income|expense|transfer` — pastki menyudagi «+» tugmasidan: forma darhol ochiladi.
   const router = useRouter();
-  const requestedNew = useSearchParams().get('new');
+  const params = useSearchParams();
+  const requestedNew = params.get('new');
+
+  // Hisobotdan bosib kelinganda: `?kind=&start=&end=&firm=&point=&category=`.
+  const drill = params.toString();
+  useEffect(() => {
+    if (requestedNew) return;
+    const wantedKind = params.get('kind') as TransactionKind | null;
+    const firm = params.get('firm');
+    const point = params.get('point');
+    const category = params.get('category');
+    if (!wantedKind && !firm && !point && !category && !params.get('start')) return;
+    if (wantedKind && visibleKinds.includes(wantedKind)) setKind(wantedKind);
+    setStart(params.get('start') ?? '');
+    setEnd(params.get('end') ?? '');
+    setScope({
+      ...(firm ? { firmId: firm } : {}),
+      ...(point ? { pointId: point } : {}),
+      ...(category ? { categoryId: category } : {}),
+    });
+    setOffset(0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [drill]);
   useEffect(() => {
     if (!requestedNew) return;
     const wanted = requestedNew as TransactionKind;
@@ -85,6 +109,9 @@ export default function TransactionsPage() {
     try {
       const filter: Record<string, unknown> = { kinds: [kind] };
       if (debouncedSearch !== '') filter.search = debouncedSearch;
+      if (scope?.firmId) filter.firmId = scope.firmId;
+      if (scope?.pointId) filter.pointId = scope.pointId;
+      if (scope?.categoryId) filter.categoryId = scope.categoryId;
       if (start && end) filter.range = { start, end };
       else if (start) filter.range = { start, end: '2999-12-31' };
       else if (end) filter.range = { start: '1970-01-01', end };
@@ -101,7 +128,7 @@ export default function TransactionsPage() {
     } finally {
       setLoading(false);
     }
-  }, [kind, debouncedSearch, start, end, offset, toast]);
+  }, [kind, debouncedSearch, start, end, offset, scope, toast]);
 
   useEffect(() => {
     void load();
@@ -291,11 +318,22 @@ export default function TransactionsPage() {
             setSearch('');
             setStart('');
             setEnd('');
+            setScope(null);
             setOffset(0);
           }}
         >
           Tozalash
         </Button>
+        {scope && (scope.firmId || scope.pointId || scope.categoryId) ? (
+          <button type="button" className="scope-chip" onClick={() => setScope(null)} title="Filtrni olib tashlash">
+            {scope.pointId
+              ? app.pointById(scope.pointId)?.name
+              : scope.categoryId
+                ? app.categoryById(scope.categoryId)?.name
+                : app.catalog.firms.find((firm) => firm.id === scope.firmId)?.name}
+            <Icon name="close" size={14} />
+          </button>
+        ) : null}
 
         {/* Yig'indi butun tanlov bo'yicha serverdan keladi — sahifadagi
             qatorlardan hisoblansa faqat ko'rinib turgan 50 tasi qo'shilardi. */}
