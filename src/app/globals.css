@@ -4866,6 +4866,136 @@ html[data-tg-app] .dock {
   }
 }
 
+/* --- Bosiladigan elementlar va dashboard tuzatishlari --------------------- */
+
+/* Bosiladigan hamma narsada qo'l belgisi. */
+a[href],
+button:not(:disabled),
+[role='tab'],
+[role='option'],
+summary,
+label[for],
+select,
+input[type='date'],
+input[type='checkbox'],
+input[type='radio'] {
+  cursor: pointer;
+}
+
+.cashflow__heading {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.cashflow__head {
+  align-items: center;
+}
+
+.balance-card__value {
+  font-size: 40px !important;
+  line-height: 1.1;
+  margin: 4px 0 2px;
+}
+
+.dash-row--two {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+/* Ro'yxat qatori — havola: hover'da fon, strelka va siljish. */
+.row-link {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  margin: 0 -10px;
+  padding: 0 10px;
+  border-radius: 12px;
+  color: inherit;
+  text-decoration: none;
+  transition: background 0.15s ease;
+}
+
+.row-link--block {
+  display: block;
+  padding: 8px 10px;
+  margin: -8px -10px;
+  box-sizing: content-box;
+}
+
+.row-link > .icon {
+  flex-shrink: 0;
+  color: var(--text-muted);
+  opacity: 0;
+  transform: translateX(-4px);
+  transition: opacity 0.15s ease, transform 0.15s ease;
+}
+
+.row-link:hover {
+  background: color-mix(in srgb, var(--accent) 7%, transparent);
+}
+
+.row-link:hover > .icon {
+  opacity: 1;
+  transform: none;
+  color: var(--accent);
+}
+
+.row-link:hover .rank-list__name,
+.row-link:hover .share-list__name {
+  color: var(--accent);
+}
+
+.rank-list__item:has(.row-link) {
+  padding: 4px 0;
+}
+
+.rank-list__item .row-link {
+  padding-top: 8px;
+  padding-bottom: 8px;
+}
+
+/* Firma ustunlari: sichqoncha ostida qiymat. */
+.firm-list__bar {
+  position: relative;
+  cursor: help;
+  transition: filter 0.15s ease;
+}
+
+.firm-list__bar:hover {
+  filter: brightness(1.15);
+}
+
+.firm-list__bar[data-tip]:hover::after {
+  content: attr(data-tip);
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 6px);
+  z-index: 5;
+  padding: 5px 9px;
+  border-radius: 8px;
+  background: var(--text-primary);
+  color: var(--surface-1);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  box-shadow: var(--shadow);
+  pointer-events: none;
+}
+
+/* KPI va kartalardagi qisqartirilgan son ustida — to'liq summa (title). */
+[title].kpi__value,
+.equation__part[title] {
+  cursor: help;
+}
+
+@media (max-width: 1200px) {
+  .dash-row--two {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 /* --- Dashboard vidjetlari ------------------------------------------------- */
 
 .tone-teal { --tone: var(--tone-teal); }

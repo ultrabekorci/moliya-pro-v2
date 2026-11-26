@@ -11,6 +11,7 @@
  */
 
 import { useId, useState } from 'react';
+import Link from 'next/link';
 import type { CSSProperties } from 'react';
 import { Icon } from '@/components/icons';
 import { AccountIcon } from '@/components/entity-icons';
@@ -353,8 +354,7 @@ export function CashflowCard({
           <Icon name="pulse" size={20} />
         </span>
         <div className="cashflow__title">
-          <h2 className="card-x__title">Kirim va chiqim</h2>
-          <span className="cashflow__sub">Kunlar bo‘yicha</span>
+          <h2 className="cashflow__heading">Kirim va chiqim</h2>
         </div>
         <div className="cashflow__legend">
           <span className="legend-pill">
@@ -423,10 +423,9 @@ export function BalanceCard({ balances, baseCurrency }: { balances: readonly Acc
           <Icon name="wallet" size={20} />
         </span>
       </div>
-      <strong className="balance-card__value">{formatMinor(total, baseCurrency, { maxDecimals: 0 })}</strong>
-      <span className="balance-card__meta">
-        {visible.length} hisob · {new Set(visible.map((balance) => balance.currency)).size} valyuta · hozirgi holat
-      </span>
+      <strong className="balance-card__value" title={formatMinor(total, baseCurrency, { maxDecimals: 0 })}>
+        {shortMoney(total, baseCurrency)}
+      </strong>
 
       <ul className="balance-card__list">
         {visible.map((balance) => {
@@ -440,8 +439,13 @@ export function BalanceCard({ balances, baseCurrency }: { balances: readonly Acc
                   </span>
                   {balance.name}
                 </span>
-                <strong className={balance.balanceMinor < 0 ? 'balance-card__neg' : undefined}>
-                  {formatMinor(balance.balanceMinor, balance.currency, { withSymbol: true, maxDecimals: 0 })}
+                <strong
+                  className={balance.balanceMinor < 0 ? 'balance-card__neg' : undefined}
+                  title={formatMinor(balance.balanceMinor, balance.currency, { withSymbol: true, maxDecimals: 0 })}
+                >
+                  {Math.abs(balance.balanceMinor) >= 100_000_000
+                    ? shortMoney(balance.balanceMinor, balance.currency)
+                    : formatMinor(balance.balanceMinor, balance.currency, { withSymbol: true, maxDecimals: 0 })}
                 </strong>
               </div>
               <span className="balance-card__track">
@@ -466,6 +470,7 @@ export function ShareList({
   currency,
   icon,
   iconFor,
+  hrefFor,
   limit = 5,
 }: {
   title: string;
@@ -475,6 +480,8 @@ export function ShareList({
   icon: IconName;
   /** Har bir qatorga o'z ikonkasi (kategoriya, hisob turi). */
   iconFor?: (row: NamedTotal) => IconName;
+  /** Qator bosilganda ochiladigan manzil. */
+  hrefFor?: (row: NamedTotal) => string;
   limit?: number;
 }) {
   const sorted = [...items].sort((a, b) => b.totalMinor - a.totalMinor);
@@ -503,6 +510,9 @@ export function ShareList({
             const tone = row.id === '__other__' ? 'muted' : TONE_ORDER[index % TONE_ORDER.length];
             return (
               <li key={row.id} className={`share-list__item tone-${tone}`}>
+                {(() => {
+                  const body = (
+                    <>
                 <div className="share-list__row">
                   <span className="chip-icon chip-icon--sm">
                     <Icon name={row.id !== '__other__' && iconFor ? iconFor(row) : icon} size={16} />
@@ -510,12 +520,24 @@ export function ShareList({
                   <span className="share-list__name" title={row.name}>
                     {row.name}
                   </span>
-                  <span className="share-list__amount">{compact(row.totalMinor, currency)}</span>
+                  <span className="share-list__amount" title={formatMinor(row.totalMinor, currency, { maxDecimals: 0 })}>
+                    {shortMoney(row.totalMinor, currency)}
+                  </span>
                   <strong className="share-list__pct">{percent.toFixed(0)}%</strong>
                 </div>
                 <span className="share-list__track">
                   <span style={{ width: `${Math.max(percent, 1)}%` }} />
                 </span>
+                    </>
+                  );
+                  return hrefFor && row.id !== '__other__' ? (
+                    <Link className="row-link row-link--block" href={hrefFor(row)} title="Yozuvlarni ko‘rish">
+                      {body}
+                    </Link>
+                  ) : (
+                    body
+                  );
+                })()}
               </li>
             );
           })}
@@ -535,12 +557,15 @@ export function RankList({
   previous,
   currency,
   limit = 5,
+  hrefFor,
 }: {
   title: string;
   current: readonly NamedTotal[];
   previous: readonly NamedTotal[];
   currency: string;
   limit?: number;
+  /** Qator bosilganda ochiladigan manzil (o'sha nuqtaning yozuvlari). */
+  hrefFor?: (row: NamedTotal) => string;
 }) {
   const before = new Map(previous.map((item) => [item.id, item.totalMinor]));
   const rows = [...current].sort((a, b) => b.totalMinor - a.totalMinor).slice(0, limit);
@@ -554,21 +579,37 @@ export function RankList({
         <p className="viz__empty">Ma’lumot yo‘q</p>
       ) : (
         <ul className="rank-list">
-          {rows.map((row, index) => (
-            <li key={row.id} className="rank-list__item">
-              <span className="rank-list__avatar">
-                {initials(row.name)}
-                <span className="rank-list__place">{index + 1}</span>
-              </span>
-              <span className="rank-list__name" title={row.name}>
-                {row.name}
-              </span>
-              <span className="rank-list__side">
-                <strong>{formatMinor(row.totalMinor, currency, { maxDecimals: 0 })}</strong>
-                <DeltaPill percent={growth(row.totalMinor, before.get(row.id) ?? 0)} />
-              </span>
-            </li>
-          ))}
+          {rows.map((row, index) => {
+            const inner = (
+              <>
+                <span className="rank-list__avatar">
+                  {initials(row.name)}
+                  <span className="rank-list__place">{index + 1}</span>
+                </span>
+                <span className="rank-list__name" title={row.name}>
+                  {row.name}
+                </span>
+                <span className="rank-list__side">
+                  <strong title={formatMinor(row.totalMinor, currency, { maxDecimals: 0 })}>
+                    {shortMoney(row.totalMinor, currency)}
+                  </strong>
+                  <DeltaPill percent={growth(row.totalMinor, before.get(row.id) ?? 0)} />
+                </span>
+                {hrefFor ? <Icon name="arrowUp" size={14} /> : null}
+              </>
+            );
+            return (
+              <li key={row.id} className="rank-list__item">
+                {hrefFor ? (
+                  <Link className="row-link" href={hrefFor(row)} title="Yozuvlarni ko‘rish">
+                    {inner}
+                  </Link>
+                ) : (
+                  inner
+                )}
+              </li>
+            );
+          })}
         </ul>
       )}
     </section>
@@ -597,15 +638,27 @@ export function FirmOverview({ cards, currency }: { cards: readonly FirmCard[]; 
               <div className="firm-list__text">
                 <span className="firm-list__name">{card.name}</span>
                 <strong className={`firm-list__profit${card.profitMinor < 0 ? ' firm-list__profit--neg' : ''}`}>
-                  {formatMinor(card.profitMinor, currency, { maxDecimals: 0 })}
+                  <span title={formatMinor(card.profitMinor, currency, { maxDecimals: 0 })}>
+                    {shortMoney(card.profitMinor, currency)}
+                  </span>
                 </strong>
                 <span className="firm-list__margin">
                   marja {card.marginPercent === null ? '—' : `${card.marginPercent.toFixed(1).replace('.', ',')}%`}
                 </span>
               </div>
-              <div className="firm-list__bars" aria-hidden="true">
-                <span className="firm-list__bar tone-income" style={{ height: `${(card.incomeMinor / max) * 100}%` }} />
-                <span className="firm-list__bar tone-expense" style={{ height: `${(card.expenseMinor / max) * 100}%` }} />
+              <div className="firm-list__bars">
+                <span
+                  className="firm-list__bar tone-income"
+                  data-tip={`Kirim: ${shortMoney(card.incomeMinor, currency)}`}
+                  aria-label={`Kirim: ${formatMinor(card.incomeMinor, currency, { maxDecimals: 0 })}`}
+                  style={{ height: `${(card.incomeMinor / max) * 100}%` }}
+                />
+                <span
+                  className="firm-list__bar tone-expense"
+                  data-tip={`Chiqim: ${shortMoney(card.expenseMinor, currency)}`}
+                  aria-label={`Chiqim: ${formatMinor(card.expenseMinor, currency, { maxDecimals: 0 })}`}
+                  style={{ height: `${(card.expenseMinor / max) * 100}%` }}
+                />
               </div>
             </li>
           ))}
