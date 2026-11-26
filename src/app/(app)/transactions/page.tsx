@@ -25,6 +25,7 @@ import { formatHuman } from '@/shared/dates';
 import { formatMinor } from '@/shared/money';
 import type { TransactionBatch, TransactionKind, TransactionPage } from '@/shared/types';
 import { Icon } from '@/components/icons';
+import { AccountIcon, categoryIconOf } from '@/components/entity-icons';
 import type { IconName } from '@/components/icons';
 
 const TONE_CYCLE = ['teal', 'amber', 'blue', 'rose'] as const;
@@ -200,7 +201,10 @@ export default function TransactionsPage() {
   const withAvatar = (batch: TransactionBatch, text: string) => (
     <span className="feed-cell">
       <span className={`feed-cell__avatar feed-cell__avatar--${batch.kind}`}>
-        <Icon name={KIND_ICON[batch.kind]} size={15} />
+        <Icon
+          name={batch.kind === 'expense' ? categoryIconOf(app.categoryById(batch.categoryId)) : KIND_ICON[batch.kind]}
+          size={15}
+        />
       </span>
       <span className="feed-cell__text">
         <strong>{text}</strong>
@@ -240,7 +244,7 @@ export default function TransactionsPage() {
                 <div className={`balance tone-${TONE_CYCLE[index % TONE_CYCLE.length]}`} key={balance.accountId}>
                   <span className="balance__top">
                     <span className="chip-icon chip-icon--sm">
-                      <Icon name="wallet" size={15} />
+                      <AccountIcon account={balance} size={15} />
                     </span>
                     <span className="balance__name">{balance.name}</span>
                   </span>

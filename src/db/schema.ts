@@ -287,6 +287,8 @@ export const categories = pgTable(
     organizationId: orgId(),
     name: text('name').notNull(),
     kind: text('kind').notNull().default('expense'),
+    /** Ikonka nomi (`tag`, `users`…). `null` — nomiga qarab avtomatik. */
+    icon: text('icon'),
     active: boolean('active').notNull().default(true),
     sortOrder: integer('sort_order').notNull().default(0),
     createdAt: createdAt(),

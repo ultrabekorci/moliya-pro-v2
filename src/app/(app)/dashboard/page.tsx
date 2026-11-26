@@ -19,7 +19,8 @@ import { buildInsights } from '@/shared/insights';
 import { formatMinor } from '@/shared/money';
 import type { DashboardStats, DateRange, Transaction } from '@/shared/types';
 import { InsightPanel, RecentFeed } from './panels';
-import { BalanceCard, CashflowCard, DashboardSkeleton, FirmOverview, KpiCard, RankList, ShareList } from './widgets';
+import { accountIconOf, categoryIconOf } from '@/components/entity-icons';
+import { BalanceCard, CashflowCard, DashboardSkeleton, shortMoney, FirmOverview, KpiCard, RankList, ShareList } from './widgets';
 
 const PERIOD_LABELS: Record<PeriodPreset, string> = {
   today: 'Bugun',
@@ -35,15 +36,6 @@ const PERIOD_LABELS: Record<PeriodPreset, string> = {
 /** Kundalik to'rtta davr — almashtirgichda. Qolganlari yonidagi ro'yxatda. */
 const TAB_PRESETS: PeriodPreset[] = ['this_month', 'last_month', 'this_quarter', 'this_year'];
 const MORE_PRESETS: PeriodPreset[] = ['today', 'last_year', 'all', 'custom'];
-
-const DELTA_LABELS: Partial<Record<PeriodPreset, string>> = {
-  today: 'Bugungi o‘zgarish',
-  this_month: 'Oy boshidan o‘zgarish',
-  last_month: 'O‘tgan oydagi o‘zgarish',
-  this_quarter: 'Chorak boshidan',
-  this_year: 'Yil boshidan',
-  last_year: 'O‘tgan yildagi o‘zgarish',
-};
 
 /** Foyda marjasi — foydaning kirimdagi ulushi. Kirim bo'lmasa ma'nosi yo'q. */
 function margin(profitMinor: number, incomeMinor: number): number | null {
@@ -72,7 +64,7 @@ function marginTrend(points: readonly { incomeMinor: number; expenseMinor: numbe
 }
 
 export default function DashboardPage() {
-  const { catalog, today, baseCurrency, balances, allowed } = useApp();
+  const { catalog, today, baseCurrency, balances, allowed, accountById, categoryById } = useApp();
   const { toast } = useToast();
 
   const [preset, setPreset] = useState<PeriodPreset>('this_month');
@@ -129,16 +121,6 @@ export default function DashboardPage() {
   }
 
   const currency = stats?.baseCurrency || baseCurrency;
-  const visibleBalances = balances.filter((balance) => balance.showInBalance);
-  const totalMinor = visibleBalances.reduce((sum, balance) => sum + balance.baseBalanceMinor, 0);
-
-  // Davr bugun bilan tugamasa, joriy qoldiqqa nisbatan foiz chalg'itadi:
-  // qoldiq «hozirgi», o'zgarish esa o'tmishdagi. Bunday holda foiz berilmaydi.
-  const endsToday = range !== null && range.end >= today;
-  const deltaMinor = stats ? stats.current.profitMinor : null;
-  const opening = totalMinor - (deltaMinor ?? 0);
-  const deltaPercent = endsToday && deltaMinor !== null && opening > 0 ? (deltaMinor / opening) * 100 : null;
-
   const currentMargin = stats ? margin(stats.current.profitMinor, stats.current.incomeMinor) : null;
   const previousMargin = stats ? margin(stats.previous.profitMinor, stats.previous.incomeMinor) : null;
 
@@ -221,7 +203,8 @@ export default function DashboardPage() {
               label="Kirim"
               icon="arrowDown"
               tone="teal"
-              value={formatMinor(stats.current.incomeMinor, currency, { maxDecimals: 0 })}
+              value={shortMoney(stats.current.incomeMinor, currency)}
+              title={formatMinor(stats.current.incomeMinor, currency, { maxDecimals: 0 })}
               deltaPercent={growthPercent(stats.current.incomeMinor, stats.previous.incomeMinor)}
               spark={stats.trend.map((point) => point.incomeMinor)}
             />
@@ -229,16 +212,18 @@ export default function DashboardPage() {
               label="Chiqim"
               icon="arrowUp"
               tone="amber"
-              value={formatMinor(stats.current.expenseMinor, currency, { maxDecimals: 0 })}
+              value={shortMoney(stats.current.expenseMinor, currency)}
+              title={formatMinor(stats.current.expenseMinor, currency, { maxDecimals: 0 })}
               deltaPercent={growthPercent(stats.current.expenseMinor, stats.previous.expenseMinor)}
               inverse
               spark={stats.trend.map((point) => point.expenseMinor)}
             />
             <KpiCard
-              label="Foyda"
+              label="Sof foyda"
               icon="trending"
               tone="blue"
-              value={formatMinor(stats.current.profitMinor, currency, { maxDecimals: 0 })}
+              value={shortMoney(stats.current.profitMinor, currency)}
+              title={formatMinor(stats.current.profitMinor, currency, { maxDecimals: 0 })}
               deltaPercent={growthPercent(stats.current.profitMinor, stats.previous.profitMinor)}
               spark={cumulativeProfit(stats.trend)}
             />
@@ -247,31 +232,36 @@ export default function DashboardPage() {
               icon="percent"
               tone="rose"
               value={percentText(currentMargin)}
-              {...(previousMargin === null ? {} : { note: `oldingi: ${percentText(previousMargin)}` })}
+              title={previousMargin === null ? undefined : `Oldingi davr: ${percentText(previousMargin)}`}
+              deltaPercent={currentMargin !== null && previousMargin !== null ? currentMargin - previousMargin : null}
+              deltaUnit="p.p."
               spark={marginTrend(stats.trend)}
             />
           </div>
 
           <div className="dash-row dash-row--main">
-            <CashflowCard
-              points={stats.trend}
-              current={stats.current}
-              previous={stats.previous}
-              currency={currency}
-            />
             <div className="dash-col">
-              <BalanceCard
-                balances={balances}
-                baseCurrency={baseCurrency}
-                deltaLabel={DELTA_LABELS[preset] ?? 'davr ichida'}
-                deltaMinor={deltaMinor}
-                deltaPercent={deltaPercent}
+              <CashflowCard
+                points={stats.trend}
+                current={stats.current}
+                previous={stats.previous}
+                currency={currency}
               />
-              <ShareList title="To‘lov usullari" items={stats.byAccount} currency={currency} icon="card" limit={4} />
+              <InsightPanel items={insights} range={range} periodKey={`${preset}:${range?.start ?? ''}`} />
+            </div>
+            <div className="dash-col">
+              <BalanceCard balances={balances} baseCurrency={baseCurrency} />
+              <ShareList
+                title="To‘lov usullari"
+                items={stats.byAccount}
+                currency={currency}
+                icon="card"
+                iconFor={(row) => accountIconOf(accountById(row.id))}
+                limit={4}
+              />
             </div>
           </div>
 
-          <InsightPanel items={insights} />
 
           <div className="dash-row dash-row--three">
             <RankList
@@ -280,7 +270,13 @@ export default function DashboardPage() {
               previous={stats.previousByPoint}
               currency={currency}
             />
-            <ShareList title="Chiqim kategoriyalari" items={stats.byCategory} currency={currency} icon="tag" />
+            <ShareList
+              title="Chiqim kategoriyalari"
+              items={stats.byCategory}
+              currency={currency}
+              icon="tag"
+              iconFor={(row) => categoryIconOf(categoryById(row.id))}
+            />
             <FirmOverview cards={stats.firmCards} currency={currency} />
           </div>
 

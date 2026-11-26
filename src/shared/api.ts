@@ -220,6 +220,7 @@ export interface PointInput extends CatalogItemInput {
 
 export interface CategoryInput extends CatalogItemInput {
   kind: 'income' | 'expense' | 'both';
+  icon?: string | null;
 }
 
 export interface DashboardQuery {

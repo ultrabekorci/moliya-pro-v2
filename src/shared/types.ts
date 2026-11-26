@@ -129,6 +129,8 @@ export interface Category {
   id: string;
   name: string;
   kind: CategoryKind;
+  /** Tanlangan ikonka; `null` — nomiga qarab avtomatik. */
+  icon: string | null;
   active: boolean;
   sortOrder: number;
 }

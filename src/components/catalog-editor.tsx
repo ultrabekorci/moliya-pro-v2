@@ -12,6 +12,8 @@ import { useApp, useToast } from '@/components/providers';
 import { Button, Checkbox, Field, FormError, Modal, Select, useFormSubmit } from '@/components/ui';
 import { ACCOUNT_USAGES, EXPENSE_ALLOCATIONS } from '@/shared/types';
 import type { Account, AccountUsage, Category, ExpenseAllocation, Firm, Point } from '@/shared/types';
+import { Icon } from './icons';
+import { CATEGORY_ICON_CHOICES, CategoryIcon } from './entity-icons';
 
 export type CatalogKind = 'firm' | 'account' | 'point' | 'category';
 
@@ -51,6 +53,7 @@ export function CatalogEditor({ state, onClose }: { state: EditorState; onClose:
   const [firmId, setFirmId] = useState(state.point?.firmId ?? '');
   const [excludeFromRevenue, setExcludeFromRevenue] = useState(state.point?.excludeFromRevenue ?? false);
   const [categoryKind, setCategoryKind] = useState<Category['kind']>(state.category?.kind ?? 'expense');
+  const [categoryIcon, setCategoryIcon] = useState<string>(state.category?.icon ?? '');
 
   // Kanal faqat MUSTAQIL hisobga ulanadi va valyutasi bir xil bo'ladi —
   // zanjir ham, valyuta aralashuvi ham balansni jimgina buzardi.
@@ -85,7 +88,7 @@ export function CatalogEditor({ state, onClose }: { state: EditorState; onClose:
     } else if (state.kind === 'point') {
       await call('catalog.savePoint', { id, name, active, firmId, excludeFromRevenue });
     } else {
-      await call('catalog.saveCategory', { id, name, active, kind: categoryKind });
+      await call('catalog.saveCategory', { id, name, active, kind: categoryKind, icon: categoryIcon || null });
     }
     toast('Saqlandi', 'success');
     await app.refreshCatalog();
@@ -216,6 +219,39 @@ export function CatalogEditor({ state, onClose }: { state: EditorState; onClose:
               />
             )}
           </Field>
+        ) : null}
+
+        {state.kind === 'category' ? (
+          <div className="field">
+            <span className="field__label">Ikonka</span>
+            <div className="icon-picker" role="radiogroup" aria-label="Ikonka">
+              <button
+                type="button"
+                role="radio"
+                aria-checked={categoryIcon === ''}
+                className={`icon-picker__item icon-picker__item--auto${categoryIcon === '' ? ' icon-picker__item--active' : ''}`}
+                title="Nomiga qarab avtomatik"
+                onClick={() => setCategoryIcon('')}
+              >
+                <CategoryIcon category={{ name, icon: null }} size={18} />
+                <span>Avto</span>
+              </button>
+              {CATEGORY_ICON_CHOICES.map((choice) => (
+                <button
+                  key={choice.icon}
+                  type="button"
+                  role="radio"
+                  aria-checked={categoryIcon === choice.icon}
+                  className={`icon-picker__item${categoryIcon === choice.icon ? ' icon-picker__item--active' : ''}`}
+                  title={choice.label}
+                  aria-label={choice.label}
+                  onClick={() => setCategoryIcon(choice.icon)}
+                >
+                  <Icon name={choice.icon} size={18} />
+                </button>
+              ))}
+            </div>
+          </div>
         ) : null}
 
         <Checkbox label="Faol" checked={active} onChange={setActive} />

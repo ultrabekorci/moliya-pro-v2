@@ -60,6 +60,7 @@ function toCategory(row: CategoryRow): Category {
     id: row.id,
     name: row.name,
     kind: row.kind as Category['kind'],
+    icon: row.icon ?? null,
     active: row.active,
     sortOrder: row.sortOrder,
   };
@@ -441,6 +442,9 @@ export async function saveCategory(organizationId: string, input: CategoryInput)
   const name = requireString(input.name, 'nom', { min: LIMITS.nameMin, max: LIMITS.nameMax });
   const kind = requireEnum(input.kind, CATEGORY_KINDS, 'kind');
   const id = input.id ? requireId(input.id, 'id') : null;
+  // Faqat ma'lum ikonka nomi saqlanadi; bo'sh — avtomatik.
+  const icon =
+    typeof input.icon === 'string' && /^[a-z]{2,20}$/.test(input.icon) ? input.icon : input.icon === undefined ? undefined : null;
 
   await assertNameFree(categories, organizationId, name, id, 'kategoriya');
 
@@ -451,6 +455,7 @@ export async function saveCategory(organizationId: string, input: CategoryInput)
       .set({
         name,
         kind,
+        ...(icon === undefined ? {} : { icon }),
         active: requireBoolean(input.active, true),
         ...(typeof input.sortOrder === 'number' ? { sortOrder: input.sortOrder } : {}),
         updatedAt: new Date(),
@@ -465,6 +470,7 @@ export async function saveCategory(organizationId: string, input: CategoryInput)
       organizationId,
       name,
       kind,
+      icon: icon ?? null,
       active: requireBoolean(input.active, true),
       sortOrder:
         typeof input.sortOrder === 'number' ? input.sortOrder : await nextSortOrder(categories, organizationId),

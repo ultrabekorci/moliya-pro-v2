@@ -9,11 +9,13 @@
 import Link from 'next/link';
 import { useApp } from '@/components/providers';
 import { Icon } from '@/components/icons';
+import { AccountIcon, categoryIconOf } from '@/components/entity-icons';
 import type { IconName } from '@/components/icons';
 import { formatMinor } from '@/shared/money';
 import { formatHuman } from '@/shared/dates';
-import type { AccountBalance, FirmCard, Transaction, TransactionKind } from '@/shared/types';
-import type { Insight } from '@/shared/insights';
+import type { AccountBalance, DateRange, FirmCard, Transaction, TransactionKind } from '@/shared/types';
+import type { Insight, InsightTone } from '@/shared/insights';
+import { useEffect, useState } from 'react';
 
 const KIND_LABELS: Record<TransactionKind, string> = {
   income: 'Kirim',
@@ -159,7 +161,10 @@ export function RecentFeed({ rows, loading }: { rows: readonly Transaction[]; lo
                   <td>
                     <span className="feed-cell">
                       <span className={`feed-cell__avatar feed-cell__avatar--${tx.kind}`}>
-                        <Icon name={KIND_ICON[tx.kind]} size={16} />
+                        <Icon
+                          name={tx.kind === 'expense' ? categoryIconOf(categoryById(tx.categoryId)) : KIND_ICON[tx.kind]}
+                          size={16}
+                        />
                       </span>
                       <span className="feed-cell__text">
                         <strong>{describe(tx)}</strong>
@@ -172,7 +177,7 @@ export function RecentFeed({ rows, loading }: { rows: readonly Transaction[]; lo
                   </td>
                   <td>
                     <span className="feed-account">
-                      <Icon name="card" size={15} />
+                      <AccountIcon account={accountById(tx.accountId)} size={15} />
                       {accountById(tx.accountId)?.name ?? '—'}
                     </span>
                   </td>
@@ -195,35 +200,154 @@ export function RecentFeed({ rows, loading }: { rows: readonly Transaction[]; lo
 }
 
 /**
- * «Diqqat» — avtomatik xulosalar.
+ * «Diqqat» — avtomatik xulosalar, interaktiv.
  *
- * Har bir qatorda xulosa va uning raqamli asosi turadi: foydalanuvchi
- * «−34%» ni ko'rib, yonidagi ikkala summadan uni o'zi tekshira oladi.
+ *  - karta bosilsa tegishli yozuvlar (yoki hisobot) ochiladi;
+ *  - turi bo'yicha filtr: hammasi / ogohlantirishlar / ijobiy;
+ *  - «×» bilan yopiladi — shu davr uchun brauzerda eslab qolinadi.
  * Hech narsa topilmasa blok umuman ko'rsatilmaydi — bo'sh quti shovqin.
  */
-export function InsightPanel({ items }: { items: readonly Insight[] }) {
+export function InsightPanel({
+  items,
+  range,
+  periodKey,
+}: {
+  items: readonly Insight[];
+  range: DateRange | null;
+  periodKey: string;
+}) {
+  const storageKey = `moliya.insights.hidden.${periodKey}`;
+  const [hidden, setHidden] = useState<string[]>([]);
+  const [filter, setFilter] = useState<'all' | InsightTone>('all');
+
+  useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem(storageKey);
+      setHidden(raw ? (JSON.parse(raw) as string[]) : []);
+    } catch {
+      setHidden([]);
+    }
+  }, [storageKey]);
+
+  const persist = (next: string[]): void => {
+    setHidden(next);
+    try {
+      window.localStorage.setItem(storageKey, JSON.stringify(next));
+    } catch {
+      // brauzer saqlashni bloklagan bo'lishi mumkin
+    }
+  };
+
   if (items.length === 0) return null;
 
-  const mark: Record<Insight['tone'], string> = { good: '▲', warning: '!', neutral: '•' };
+  const visible = items.filter((item) => !hidden.includes(item.id));
+  const shown = visible.filter((item) => filter === 'all' || item.tone === filter);
+  const count = (tone: InsightTone): number => visible.filter((item) => item.tone === tone).length;
+
+  const hrefOf = (item: Insight): string | null => {
+    if (!item.link) return null;
+    if (item.link.to === 'reports') return '/reports';
+    const query = new URLSearchParams({ kind: item.link.kind });
+    if (item.link.pointId) query.set('point', item.link.pointId);
+    if (item.link.categoryId) query.set('category', item.link.categoryId);
+    if (range) {
+      query.set('start', range.start);
+      query.set('end', range.end);
+    }
+    return `/transactions?${query.toString()}`;
+  };
+
+  const TONE_ICON: Record<InsightTone, IconName> = { good: 'trending', warning: 'zap', neutral: 'sparkles' };
+  const FILTERS: { id: 'all' | InsightTone; label: string; count: number }[] = [
+    { id: 'all', label: 'Hammasi', count: visible.length },
+    { id: 'warning', label: 'Ogohlantirish', count: count('warning') },
+    { id: 'good', label: 'Ijobiy', count: count('good') },
+    { id: 'neutral', label: 'Ma’lumot', count: count('neutral') },
+  ];
 
   return (
-    <section className="card-x">
+    <section className="card-x insights-card">
       <div className="card-x__head">
+        <span className="chip-icon chip-icon--sm tone-amber">
+          <Icon name="bell" size={16} />
+        </span>
         <h2 className="card-x__title">Diqqat</h2>
+        <span className="count-pill">{visible.length}</span>
+        <div className="insight-filters" role="tablist" aria-label="Xulosa turi">
+          {FILTERS.filter((item) => item.id === 'all' || item.count > 0).map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              role="tab"
+              aria-selected={filter === item.id}
+              className={`insight-filter insight-filter--${item.id}${filter === item.id ? ' insight-filter--active' : ''}`}
+              onClick={() => setFilter(item.id)}
+            >
+              {item.label}
+              <span>{item.count}</span>
+            </button>
+          ))}
+        </div>
       </div>
-      <ul className="insights">
-        {items.map((item) => (
-          <li className={`insight insight--${item.tone}`} key={item.id}>
-            <span className="insight__mark" aria-hidden="true">
-              {mark[item.tone]}
-            </span>
-            <span className="insight__body">
-              <strong className="insight__title">{item.title}</strong>
-              <span className="insight__detail">{item.detail}</span>
-            </span>
-          </li>
-        ))}
-      </ul>
+
+      {shown.length === 0 ? (
+        <p className="insights-card__empty">
+          Hammasi ko‘rib chiqildi.{' '}
+          {hidden.length > 0 ? (
+            <button type="button" className="link-button" onClick={() => persist([])}>
+              Yopilganlarni qaytarish ({hidden.length})
+            </button>
+          ) : null}
+        </p>
+      ) : (
+        <ul className="insights">
+          {shown.map((item) => {
+            const href = hrefOf(item);
+            const body = (
+              <>
+                <span className="insight__mark" aria-hidden="true">
+                  <Icon name={TONE_ICON[item.tone]} size={15} />
+                </span>
+                <span className="insight__body">
+                  <strong className="insight__title">{item.title}</strong>
+                  <span className="insight__detail">{item.detail}</span>
+                  {href ? (
+                    <span className="insight__cta">
+                      {item.link?.to === 'reports' ? 'Hisobotda ko‘rish' : 'Yozuvlarni ko‘rish'}
+                      <Icon name="arrowUp" size={13} />
+                    </span>
+                  ) : null}
+                </span>
+              </>
+            );
+            return (
+              <li className={`insight insight--${item.tone}${href ? ' insight--link' : ''}`} key={item.id}>
+                {href ? (
+                  <Link className="insight__link" href={href}>
+                    {body}
+                  </Link>
+                ) : (
+                  <div className="insight__link">{body}</div>
+                )}
+                <button
+                  type="button"
+                  className="insight__close"
+                  aria-label="Yopish"
+                  title="Yopish"
+                  onClick={() => persist([...hidden, item.id])}
+                >
+                  <Icon name="close" size={14} />
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {shown.length > 0 && hidden.length > 0 ? (
+        <button type="button" className="link-button insights-card__restore" onClick={() => persist([])}>
+          Yopilganlarni qaytarish ({hidden.length})
+        </button>
+      ) : null}
     </section>
   );
 }
