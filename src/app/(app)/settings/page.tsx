@@ -56,6 +56,7 @@ import type { CatalogKind, EditorState } from '@/components/catalog-editor';
 import { formatMinor, minorToMajor, parseAmountToMinor } from '@/shared/money';
 import { describeAudit } from '@/shared/audit-text';
 import { checkPasswordStrength } from '@/shared/validation';
+import { AccountIcon, CategoryIcon } from '@/components/entity-icons';
 
 type Section =
   | 'general'
@@ -301,7 +302,17 @@ function CatalogSection({ kind }: { kind: CatalogKind }) {
             rowKey={(account) => account.id}
             empty={<EmptyState title="Hisoblar yo‘q" />}
             columns={[
-              { header: 'Nom', render: (account) => account.name },
+              {
+                header: 'Nom',
+                render: (account) => (
+                  <span className="name-with-icon">
+                    <span className="chip-icon chip-icon--sm">
+                      <AccountIcon account={account} size={15} />
+                    </span>
+                    {account.name}
+                  </span>
+                ),
+              },
               { header: 'Valyuta', width: '100px', render: (account) => account.currency },
               {
                 header: 'Qayerga tushadi',
@@ -358,7 +369,17 @@ function CatalogSection({ kind }: { kind: CatalogKind }) {
             rowKey={(category) => category.id}
             empty={<EmptyState title="Kategoriyalar yo‘q" />}
             columns={[
-              { header: 'Nom', render: (category) => category.name },
+              {
+                header: 'Nom',
+                render: (category) => (
+                  <span className="name-with-icon">
+                    <span className="chip-icon chip-icon--sm">
+                      <CategoryIcon category={category} size={15} />
+                    </span>
+                    {category.name}
+                  </span>
+                ),
+              },
               { header: 'Turi', width: '130px', render: (category) => CATEGORY_KIND_LABELS[category.kind] },
               status<Category>(),
               {

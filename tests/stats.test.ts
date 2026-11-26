@@ -25,7 +25,7 @@ const pointExcluded: Point = {
   sortOrder: 3,
 };
 
-const category: Category = { id: 'c1', name: 'Ijara', kind: 'expense', active: true, sortOrder: 1 };
+const category: Category = { id: 'c1', name: 'Ijara', kind: 'expense', icon: null, active: true, sortOrder: 1 };
 const account: Account = {
   id: 'a1',
   name: 'Naqd',

@@ -13,6 +13,7 @@
 import { useId, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { Icon } from '@/components/icons';
+import { AccountIcon } from '@/components/entity-icons';
 import type { IconName } from '@/components/icons';
 import { barPath, compact, niceCeil, useWidth } from '@/components/charts';
 import { formatHuman, formatShort } from '@/shared/dates';
@@ -29,16 +30,40 @@ export const TONE_ORDER: readonly Tone[] = ['teal', 'amber', 'blue', 'rose'];
 // ---------------------------------------------------------------------------
 
 /** O'zgarish yorlig'i: yo'nalish strelkasi + foiz. Rang yaxshi/yomonni bildiradi. */
-export function DeltaPill({ percent, inverse = false }: { percent: number | null | undefined; inverse?: boolean }) {
+export function DeltaPill({
+  percent,
+  inverse = false,
+  unit = '%',
+}: {
+  percent: number | null | undefined;
+  inverse?: boolean;
+  /** `p.p.` — foiz punkti (masalan marja o'zgarishi). */
+  unit?: '%' | 'p.p.';
+}) {
   if (percent === null || percent === undefined || !Number.isFinite(percent)) return null;
   const rounded = Math.round(percent * 10) / 10;
   const good = inverse ? rounded <= 0 : rounded >= 0;
   return (
     <span className={`delta-pill ${good ? 'delta-pill--good' : 'delta-pill--bad'}`} title="Oldingi davrga nisbatan">
       <Icon name={rounded >= 0 ? 'arrowUp' : 'arrowDown'} size={12} />
-      {Math.abs(rounded).toFixed(1).replace('.', ',')}%
+      {Math.abs(rounded).toFixed(1).replace('.', ',')}
+      {unit === '%' ? '%' : ' p.p.'}
     </span>
   );
+}
+
+/**
+ * Katta summalar qisqa: `269,4 mln`, `1,26 mlrd`. Million ostida — to'liq son.
+ * To'liq qiymat `title` orqali (sichqoncha bilan) ko'rinadi.
+ */
+export function shortMoney(minor: number, currency: string): string {
+  const major = minor / 100;
+  const abs = Math.abs(major);
+  const fmt = (value: number, digits: number): string =>
+    value.toLocaleString('ru-RU', { minimumFractionDigits: 0, maximumFractionDigits: digits }).replace(/\s/g, ' ');
+  if (abs >= 1e9) return `${fmt(major / 1e9, 2)} mlrd`;
+  if (abs >= 1e6) return `${fmt(major / 1e6, 1)} mln`;
+  return formatMinor(minor, currency, { maxDecimals: 0 });
 }
 
 function initials(name: string): string {
@@ -113,12 +138,17 @@ export function KpiCard({
   icon,
   tone,
   deltaPercent,
+  deltaUnit,
   inverse,
   spark,
   note,
+  title,
 }: {
   label: string;
   value: string;
+  /** To'liq qiymat — qisqartirilgan son ustiga olib borganda. */
+  title?: string;
+  deltaUnit?: '%' | 'p.p.';
   icon: IconName;
   tone: Tone;
   deltaPercent?: number | null;
@@ -134,10 +164,12 @@ export function KpiCard({
           <Icon name={icon} size={20} />
         </span>
       </div>
-      <strong className="kpi__value">{value}</strong>
+      <strong className="kpi__value" title={title}>
+        {value}
+      </strong>
       <div className="kpi__foot">
         <div className="kpi__meta">
-          <DeltaPill percent={deltaPercent} {...(inverse ? { inverse } : {})} />
+          <DeltaPill percent={deltaPercent} {...(inverse ? { inverse } : {})} {...(deltaUnit ? { unit: deltaUnit } : {})} />
           {note ? <span className="kpi__note">{note}</span> : null}
         </div>
         {spark ? <AreaSpark values={spark} tone={tone} /> : null}
@@ -313,21 +345,7 @@ export function CashflowCard({
   previous: Totals;
   currency: string;
 }) {
-  const money = (minor: number): string => compact(minor, currency);
-  const summary: { key: string; label: string; tone: string; value: number; delta: number | null; inverse?: boolean }[] =
-    [
-      { key: 'in', label: 'Kirim', tone: 'income', value: current.incomeMinor, delta: growth(current.incomeMinor, previous.incomeMinor) },
-      {
-        key: 'out',
-        label: 'Chiqim',
-        tone: 'expense',
-        value: current.expenseMinor,
-        delta: growth(current.expenseMinor, previous.expenseMinor),
-        inverse: true,
-      },
-      { key: 'net', label: 'Sof foyda', tone: 'net', value: current.profitMinor, delta: growth(current.profitMinor, previous.profitMinor) },
-    ];
-
+  const full = (minor: number): string => formatMinor(minor, currency, { maxDecimals: 0 });
   return (
     <section className="card-x cashflow">
       <div className="cashflow__head">
@@ -335,12 +353,8 @@ export function CashflowCard({
           <Icon name="pulse" size={20} />
         </span>
         <div className="cashflow__title">
-          <span className="cashflow__label">Sof foyda</span>
-          <div className="cashflow__value-row">
-            <strong className="cashflow__value">{formatMinor(current.profitMinor, currency, { maxDecimals: 0 })}</strong>
-            <DeltaPill percent={growth(current.profitMinor, previous.profitMinor)} />
-          </div>
-          <span className="cashflow__sub">Oldingi davrga nisbatan</span>
+          <h2 className="card-x__title">Kirim va chiqim</h2>
+          <span className="cashflow__sub">Kunlar bo‘yicha</span>
         </div>
         <div className="cashflow__legend">
           <span className="legend-pill">
@@ -356,19 +370,37 @@ export function CashflowCard({
 
       <ComboChart points={points} currency={currency} />
 
-      <div className="cashflow__summary">
-        {summary.map((item) => (
-          <div className={`mini-stat mini-stat--${item.tone}`} key={item.key}>
-            <span className="mini-stat__label">
-              <span className={`legend-dot tone-${item.tone}`} />
-              {item.label}
-            </span>
-            <span className="mini-stat__row">
-              <strong className="mini-stat__value">{money(item.value)}</strong>
-              <DeltaPill percent={item.delta} {...(item.inverse ? { inverse: true } : {})} />
-            </span>
-          </div>
-        ))}
+      {/* Kirim − Chiqim = Sof foyda: sof foyda shu yerda, katta. */}
+      <div className="equation">
+        <div className="equation__part" title={full(current.incomeMinor)}>
+          <span className="equation__label">
+            <span className="legend-dot tone-income" />
+            Kirim
+          </span>
+          <strong>{shortMoney(current.incomeMinor, currency)}</strong>
+          <DeltaPill percent={growth(current.incomeMinor, previous.incomeMinor)} />
+        </div>
+        <span className="equation__op" aria-hidden="true">
+          −
+        </span>
+        <div className="equation__part" title={full(current.expenseMinor)}>
+          <span className="equation__label">
+            <span className="legend-dot tone-expense" />
+            Chiqim
+          </span>
+          <strong>{shortMoney(current.expenseMinor, currency)}</strong>
+          <DeltaPill percent={growth(current.expenseMinor, previous.expenseMinor)} inverse />
+        </div>
+        <span className="equation__op" aria-hidden="true">
+          =
+        </span>
+        <div className="equation__part equation__part--result" title={full(current.profitMinor)}>
+          <span className="equation__label">Sof foyda</span>
+          <strong className={current.profitMinor < 0 ? 'equation__neg' : undefined}>
+            {shortMoney(current.profitMinor, currency)}
+          </strong>
+          <DeltaPill percent={growth(current.profitMinor, previous.profitMinor)} />
+        </div>
       </div>
     </section>
   );
@@ -378,19 +410,7 @@ export function CashflowCard({
 // Umumiy qoldiq — to'q kartochka
 // ---------------------------------------------------------------------------
 
-export function BalanceCard({
-  balances,
-  baseCurrency,
-  deltaLabel,
-  deltaMinor,
-  deltaPercent,
-}: {
-  balances: readonly AccountBalance[];
-  baseCurrency: string;
-  deltaLabel: string;
-  deltaMinor: number | null;
-  deltaPercent: number | null;
-}) {
+export function BalanceCard({ balances, baseCurrency }: { balances: readonly AccountBalance[]; baseCurrency: string }) {
   const visible = balances.filter((balance) => balance.showInBalance);
   const total = visible.reduce((sum, balance) => sum + balance.baseBalanceMinor, 0);
   const positive = visible.reduce((sum, b) => sum + Math.max(b.baseBalanceMinor, 0), 0) || 1;
@@ -404,14 +424,9 @@ export function BalanceCard({
         </span>
       </div>
       <strong className="balance-card__value">{formatMinor(total, baseCurrency, { maxDecimals: 0 })}</strong>
-      {deltaMinor !== null ? (
-        <span className="balance-card__delta">
-          <Icon name={deltaMinor >= 0 ? 'arrowUp' : 'arrowDown'} size={14} />
-          {formatMinor(Math.abs(deltaMinor), baseCurrency, { maxDecimals: 0 })}
-          {deltaPercent !== null ? ` · ${deltaPercent > 0 ? '+' : ''}${deltaPercent.toFixed(1).replace('.', ',')}%` : ''}
-          <span className="balance-card__delta-label">{deltaLabel}</span>
-        </span>
-      ) : null}
+      <span className="balance-card__meta">
+        {visible.length} hisob · {new Set(visible.map((balance) => balance.currency)).size} valyuta · hozirgi holat
+      </span>
 
       <ul className="balance-card__list">
         {visible.map((balance) => {
@@ -419,7 +434,12 @@ export function BalanceCard({
           return (
             <li key={balance.accountId}>
               <div className="balance-card__row">
-                <span className="balance-card__name">{balance.name}</span>
+                <span className="balance-card__name">
+                  <span className="balance-card__acc-icon">
+                    <AccountIcon account={balance} size={14} />
+                  </span>
+                  {balance.name}
+                </span>
                 <strong className={balance.balanceMinor < 0 ? 'balance-card__neg' : undefined}>
                   {formatMinor(balance.balanceMinor, balance.currency, { withSymbol: true, maxDecimals: 0 })}
                 </strong>
@@ -445,6 +465,7 @@ export function ShareList({
   items,
   currency,
   icon,
+  iconFor,
   limit = 5,
 }: {
   title: string;
@@ -452,6 +473,8 @@ export function ShareList({
   items: readonly NamedTotal[];
   currency: string;
   icon: IconName;
+  /** Har bir qatorga o'z ikonkasi (kategoriya, hisob turi). */
+  iconFor?: (row: NamedTotal) => IconName;
   limit?: number;
 }) {
   const sorted = [...items].sort((a, b) => b.totalMinor - a.totalMinor);
@@ -482,7 +505,7 @@ export function ShareList({
               <li key={row.id} className={`share-list__item tone-${tone}`}>
                 <div className="share-list__row">
                   <span className="chip-icon chip-icon--sm">
-                    <Icon name={icon} size={16} />
+                    <Icon name={row.id !== '__other__' && iconFor ? iconFor(row) : icon} size={16} />
                   </span>
                   <span className="share-list__name" title={row.name}>
                     {row.name}

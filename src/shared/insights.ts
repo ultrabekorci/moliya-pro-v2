@@ -21,7 +21,13 @@ export interface Insight {
   title: string;
   /** Raqamli asos: xulosa qayerdan chiqqani shu yerda ko'rinadi. */
   detail: string;
+  /** Bosilganda nima ochiladi: tegishli yozuvlar yoki hisobot. */
+  link?: InsightLink;
 }
+
+export type InsightLink =
+  | { to: 'transactions'; kind: 'income' | 'expense'; pointId?: string; categoryId?: string }
+  | { to: 'reports' };
 
 export interface InsightOptions {
   /** Bugun — davr tugaganini bilish va prognoz uchun. */
@@ -56,6 +62,7 @@ function dayCount(start: IsoDate, end: IsoDate): number {
 }
 
 interface Change {
+  id: string;
   name: string;
   now: MinorUnits;
   then: MinorUnits;
@@ -73,6 +80,7 @@ function changes(current: readonly NamedTotal[], previous: readonly NamedTotal[]
     seen.add(item.id);
     const then = before.get(item.id)?.totalMinor ?? 0;
     result.push({
+      id: item.id,
       name: item.name,
       now: item.totalMinor,
       then,
@@ -84,7 +92,7 @@ function changes(current: readonly NamedTotal[], previous: readonly NamedTotal[]
   // Butunlay yo'qolganlar ham muhim: nuqta ishlamay qolgani shu yerda ko'rinadi.
   for (const item of previous) {
     if (seen.has(item.id)) continue;
-    result.push({ name: item.name, now: 0, then: item.totalMinor, deltaMinor: -item.totalMinor, percent: -100 });
+    result.push({ id: item.id, name: item.name, now: 0, then: item.totalMinor, deltaMinor: -item.totalMinor, percent: -100 });
   }
   return result;
 }
@@ -111,6 +119,7 @@ export function buildInsights(stats: DashboardStats, options: InsightOptions): I
         tone: 'warning',
         title: 'Chiqim kirimdan tez o‘syapti',
         detail: `Kirim ${percent(incomeGrowth)}, chiqim ${percent(expenseGrowth)} — farq ${(expenseGrowth - incomeGrowth).toFixed(0)} punkt.`,
+        link: { to: 'transactions', kind: 'expense' },
       });
     }
   }
@@ -126,6 +135,7 @@ export function buildInsights(stats: DashboardStats, options: InsightOptions): I
         tone: shift > 0 ? 'good' : 'warning',
         title: shift > 0 ? 'Foyda marjasi o‘sdi' : 'Foyda marjasi tushdi',
         detail: `${marginThen.toFixed(1).replace('.', ',')}% → ${marginNow.toFixed(1).replace('.', ',')}% (${points(shift)}).`,
+        link: { to: 'reports' },
       });
     }
   }
@@ -149,6 +159,7 @@ export function buildInsights(stats: DashboardStats, options: InsightOptions): I
         grew.then === 0
           ? `Bu davrda ${money(grew.now)}, oldingi davrda umuman bo‘lmagan.`
           : `${money(grew.then)} → ${money(grew.now)} (${grew.percent === null ? '—' : percent(grew.percent)}).`,
+      link: { to: 'transactions', kind: 'income', pointId: grew.id },
     });
   }
   if (fell && fell.deltaMinor < 0 && !(showGrew && fell.name === grew.name)) {
@@ -160,6 +171,7 @@ export function buildInsights(stats: DashboardStats, options: InsightOptions): I
         fell.now === 0
           ? `Oldingi davrda ${money(fell.then)} edi, bu davrda yozuv yo‘q.`
           : `${money(fell.then)} → ${money(fell.now)} (${fell.percent === null ? '—' : percent(fell.percent)}).`,
+      link: { to: 'transactions', kind: 'income', pointId: fell.id },
     });
   }
 
@@ -177,6 +189,7 @@ export function buildInsights(stats: DashboardStats, options: InsightOptions): I
         costUp.then === 0
           ? `Bu davrda ${money(costUp.now)} — oldingi davrda bunday chiqim yo‘q edi.`
           : `${money(costUp.then)} → ${money(costUp.now)} (${costUp.percent === null ? '—' : percent(costUp.percent)}).`,
+      link: { to: 'transactions', kind: 'expense', categoryId: costUp.id },
     });
   }
 
@@ -190,6 +203,7 @@ export function buildInsights(stats: DashboardStats, options: InsightOptions): I
         tone: 'neutral',
         title: `Daromadning ${(share * 100).toFixed(0)}% — bitta nuqtadan`,
         detail: `${biggest.name}: ${money(biggest.totalMinor)}. Qolgan ${stats.byPoint.length - 1} nuqta birgalikda ${money(current.incomeMinor - biggest.totalMinor)}.`,
+        link: { to: 'transactions', kind: 'income', pointId: biggest.id },
       });
     }
   }
@@ -206,6 +220,7 @@ export function buildInsights(stats: DashboardStats, options: InsightOptions): I
         tone: 'neutral',
         title: 'Shu sur’atda davr oxirigacha',
         detail: `≈ ${money(projected)} kirim. Hozir ${elapsed} kunda ${money(current.incomeMinor)}, davr ${total} kun.`,
+        link: { to: 'reports' },
       });
     }
   }
