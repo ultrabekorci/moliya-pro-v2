@@ -227,7 +227,7 @@ export default function DashboardPage() {
               icon="percent"
               tone="rose"
               value={percentText(currentMargin)}
-              title={previousMargin === null ? undefined : `Oldingi davr: ${percentText(previousMargin)}`}
+              title={previousMargin === null ? undefined : `oldingi: ${percentText(previousMargin)}`}
               deltaPercent={currentMargin !== null && previousMargin !== null ? currentMargin - previousMargin : null}
               deltaUnit="p.p."
               spark={marginTrend(stats.trend)}

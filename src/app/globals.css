@@ -4996,6 +4996,143 @@ input[type='radio'] {
   }
 }
 
+/* --- Bosilganda to'liq summa (telefon uchun ham) ------------------------- */
+
+.reveal {
+  cursor: pointer;
+  border-radius: 6px;
+  text-decoration: underline dotted color-mix(in srgb, currentColor 35%, transparent);
+  text-underline-offset: 5px;
+  text-decoration-thickness: 1.5px;
+  transition: background 0.15s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.reveal:hover,
+.reveal:focus-visible {
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  outline: none;
+}
+
+.reveal--open {
+  text-decoration: none;
+  color: var(--accent);
+}
+
+.balance-card .reveal--open {
+  color: #ffffff;
+}
+
+/* To'liq summa uzun — KPI kartasida sig'ishi uchun kichrayadi. */
+.kpi__value.reveal--open {
+  font-size: 20px;
+}
+
+.balance-card__value.reveal--open {
+  font-size: 30px !important;
+}
+
+.firm-list__bar:focus {
+  outline: none;
+  filter: brightness(1.15);
+}
+
+.firm-list__bar[data-tip]:focus::after {
+  content: attr(data-tip);
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 6px);
+  z-index: 5;
+  padding: 5px 9px;
+  border-radius: 8px;
+  background: var(--text-primary);
+  color: var(--surface-1);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  box-shadow: var(--shadow);
+}
+
+/* Sensorli ekranda hover yo'q — bosiladigan belgilar doim ko'rinadi. */
+@media (hover: none) {
+  .row-link > .icon,
+  .matrix-table__name .icon,
+  .insight__close {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* --- Telefon: «Diqqat» bloki ---------------------------------------------- */
+
+@media (max-width: 720px) {
+  .insights-card {
+    padding: 16px 0 14px;
+  }
+
+  .insights-card .card-x__head {
+    flex-wrap: wrap;
+    padding: 0 16px;
+    margin-bottom: 12px;
+  }
+
+  /* Filtrlar sarlavha ostida, bitta qatorda yon tomonga suriladi. */
+  .insight-filters {
+    flex-wrap: nowrap;
+    order: 5;
+    width: calc(100% + 32px);
+    margin: 4px -16px 0;
+    padding: 0 16px 2px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .insight-filters::-webkit-scrollbar {
+    display: none;
+  }
+
+  .insight-filter {
+    flex-shrink: 0;
+  }
+
+  /* Kartalar — yonma-yon suriladigan karusel. */
+  .insights-card .insights {
+    display: flex;
+    gap: 10px;
+    padding: 0 16px 4px;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    scroll-padding: 0 16px;
+    scrollbar-width: none;
+  }
+
+  .insights-card .insights::-webkit-scrollbar {
+    display: none;
+  }
+
+  .insights-card .insight {
+    flex: 0 0 82%;
+    scroll-snap-align: start;
+  }
+
+  .insights-card .insight__link {
+    padding: 12px 34px 12px 12px;
+  }
+
+  .insights-card .insight__title {
+    font-size: 14px;
+  }
+
+  .insights-card .insight__detail {
+    font-size: 12.5px;
+  }
+
+  .insights-card__restore,
+  .insights-card__empty {
+    margin-left: 16px;
+  }
+}
+
 /* --- Dashboard vidjetlari ------------------------------------------------- */
 
 .tone-teal { --tone: var(--tone-teal); }
