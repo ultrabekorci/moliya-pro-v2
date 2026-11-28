@@ -189,11 +189,11 @@ export function AuthForm({
       });
       // Taklif bilan kelgan odam tayyor tashkilotga qo'shildi — nomlash qadami
       // faqat o'ziga tashkilot ochganlarga tegishli.
-      router.replace(inviteToken ? '/transactions' : '/organization/setup');
+      router.replace(inviteToken ? '/dashboard' : '/organization/setup');
     } else {
       await call('auth.signIn', { identifier: email, password });
       if (inviteToken) await call('org.acceptInvite', { token: inviteToken }).catch(() => undefined);
-      router.replace('/transactions');
+      router.replace('/dashboard');
     }
     router.refresh();
   });

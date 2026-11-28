@@ -33,8 +33,8 @@ const SHORT: Record<string, string> = {
 };
 
 const NEW_ACTIONS: { kind: TransactionKind; label: string; icon: IconName; tone: string }[] = [
-  { kind: 'income', label: 'Kirim', icon: 'arrowDown', tone: 'income' },
-  { kind: 'expense', label: 'Chiqim', icon: 'arrowUp', tone: 'expense' },
+  { kind: 'income', label: 'Kirim', icon: 'arrowUp', tone: 'income' },
+  { kind: 'expense', label: 'Chiqim', icon: 'arrowDown', tone: 'expense' },
   { kind: 'transfer', label: 'O‘tkazma', icon: 'transactions', tone: 'transfer' },
 ];
 

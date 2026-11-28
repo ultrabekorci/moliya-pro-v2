@@ -8,7 +8,7 @@ export const dynamic = 'force-dynamic';
 
 export default async function SignUpPage() {
   const session = await readSession();
-  if (session) redirect('/transactions');
+  if (session) redirect('/dashboard');
 
   const { status, options } = await authPageData();
   if (!status.signUpEnabled) redirect('/login');

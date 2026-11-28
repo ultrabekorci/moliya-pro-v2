@@ -197,7 +197,7 @@ export default function TransactionsPage() {
     );
   };
 
-  const KIND_ICON: Record<TransactionKind, IconName> = { income: 'arrowDown', expense: 'arrowUp', transfer: 'transactions' };
+  const KIND_ICON: Record<TransactionKind, IconName> = { income: 'arrowUp', expense: 'arrowDown', transfer: 'transactions' };
   const withAvatar = (batch: TransactionBatch, text: string) => (
     <span className="feed-cell">
       <span className={`feed-cell__avatar feed-cell__avatar--${batch.kind}`}>

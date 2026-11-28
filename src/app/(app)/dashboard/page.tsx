@@ -9,6 +9,7 @@
  */
 
 import { useCallback, useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { call, errorMessage } from '@/lib/api';
 import { useApp, useToast } from '@/components/providers';
 import { EmptyState, Select } from '@/components/ui';
@@ -62,6 +63,14 @@ function marginTrend(points: readonly { incomeMinor: number; expenseMinor: numbe
   });
 }
 
+function NoDashboard() {
+  const router = useRouter();
+  useEffect(() => {
+    router.replace('/transactions');
+  }, [router]);
+  return <EmptyState title="Ruxsat yo‘q" />;
+}
+
 export default function DashboardPage() {
   const { catalog, today, baseCurrency, balances, allowed, accountById, categoryById } = useApp();
   const { toast } = useToast();
@@ -101,7 +110,8 @@ export default function DashboardPage() {
   }, [load]);
 
   if (!allowed('dashboard', 'view')) {
-    return <EmptyState title="Ruxsat yo‘q" />;
+    // Dashboard huquqi yo'q xodim (masalan faqat kirim kirituvchi) — yozuvlarga.
+    return <NoDashboard />;
   }
 
   const currency = stats?.baseCurrency || baseCurrency;
@@ -196,7 +206,7 @@ export default function DashboardPage() {
           <div className="kpi-grid">
             <KpiCard
               label="Kirim"
-              icon="arrowDown"
+              icon="arrowUp"
               tone="teal"
               value={shortMoney(stats.current.incomeMinor, currency)}
               title={formatMinor(stats.current.incomeMinor, currency, { maxDecimals: 0 })}
@@ -205,7 +215,7 @@ export default function DashboardPage() {
             />
             <KpiCard
               label="Chiqim"
-              icon="arrowUp"
+              icon="arrowDown"
               tone="amber"
               value={shortMoney(stats.current.expenseMinor, currency)}
               title={formatMinor(stats.current.expenseMinor, currency, { maxDecimals: 0 })}

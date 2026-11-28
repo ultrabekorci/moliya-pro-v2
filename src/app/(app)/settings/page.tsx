@@ -137,13 +137,18 @@ export default function SettingsPage() {
 
   // `?section=profile` — yuqori paneldagi profil menyusidan to'g'ridan-to'g'ri bo'limga.
   const requested = useSearchParams().get('section');
+  /** Telefonda: bo'limlar ro'yxati yoki tanlangan bo'lim (kompyuterda ikkalasi yonma-yon). */
+  const [detail, setDetail] = useState(false);
   useEffect(() => {
-    if (requested && available.some((item) => item.id === requested)) setSection(requested as Section);
+    if (requested && available.some((item) => item.id === requested)) {
+      setSection(requested as Section);
+      setDetail(true);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [requested]);
 
   return (
-    <div className="settings">
+    <div className={`settings${detail ? ' settings--detail' : ''}`}>
       <nav className="settings__nav" aria-label="Sozlamalar bo‘limlari">
         <div className="settings__nav-head">
           <h1 className="settings__title">Sozlamalar</h1>
@@ -164,7 +169,11 @@ export default function SettingsPage() {
                   type="button"
                   className={`settings__link${section === item.id ? ' settings__link--active' : ''}`}
                   aria-current={section === item.id ? 'true' : undefined}
-                  onClick={() => setSection(item.id)}
+                  onClick={() => {
+                    setSection(item.id);
+                    setDetail(true);
+                    window.scrollTo({ top: 0 });
+                  }}
                 >
                   {item.label}
                   {item.count === undefined ? null : <span className="settings__count">{item.count}</span>}
@@ -176,6 +185,9 @@ export default function SettingsPage() {
       </nav>
 
       <div className="settings__body">
+        <button type="button" className="settings__back" onClick={() => setDetail(false)}>
+          ← Sozlamalar
+        </button>
         {section === 'general' ? <GeneralSection /> : null}
         {section === 'fx' ? <FxSection /> : null}
         {section === 'import' ? <ImportSection /> : null}
