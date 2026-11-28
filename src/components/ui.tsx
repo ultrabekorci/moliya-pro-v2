@@ -240,7 +240,11 @@ export function DataTable<T>({
           {rows.map((row, rowIndex) => (
             <tr key={rowKey(row, rowIndex)}>
               {columns.map((column, index) => (
-                <td key={index} className={column.align ? `align-${column.align}` : undefined}>
+                <td
+                  key={index}
+                  className={column.align ? `align-${column.align}` : undefined}
+                  data-label={column.header || undefined}
+                >
                   {column.render(row)}
                 </td>
               ))}

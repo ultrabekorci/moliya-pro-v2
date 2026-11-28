@@ -14,7 +14,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import { call, errorMessage } from '@/lib/api';
 import { useApp, useToast } from '@/components/providers';
-import { Button, ConfirmDialog, EmptyState, Select, Spinner } from '@/components/ui';
+import { Button, ConfirmDialog, EmptyState, IconButton, Select, Spinner } from '@/components/ui';
+import { Icon } from '@/components/icons';
+import { shortMoney } from '../dashboard/widgets';
 import { formatMinor, minorToMajor, parseAmountToMinor } from '@/shared/money';
 import { formatHuman } from '@/shared/dates';
 import {
@@ -31,6 +33,27 @@ import type { Employee, Payroll, PayrollLine, PayrollSummary } from '@/shared/ty
 import { PaymentDialog } from './payment-dialog';
 
 const STATUS_LABELS: Record<string, string> = { draft: 'Ochiq', closed: 'Yopilgan' };
+const VIEW_KEY = 'moliya.payroll.view';
+
+function initialsOf(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  const letters = (parts[0]?.charAt(0) ?? '') + (parts.length > 1 ? (parts[parts.length - 1]?.charAt(0) ?? '') : '');
+  return letters.toUpperCase() || '?';
+}
+
+function StatusPill({ status }: { status: string }) {
+  return <span className={`pay-pill pay-pill--${status}`}>{STATUS_LABELS[status] ?? status}</span>;
+}
+
+/** To'langan ulush chizig'i. */
+function Progress({ paid, total }: { paid: number; total: number }) {
+  const value = total > 0 ? Math.min(100, Math.round((paid / total) * 100)) : 0;
+  return (
+    <span className={`pay-progress${value >= 100 ? ' pay-progress--done' : ''}`} aria-label={`${value}% to‘langan`}>
+      <span style={{ width: `${value}%` }} />
+    </span>
+  );
+}
 
 export default function PayrollPage() {
   const app = useApp();
@@ -43,6 +66,25 @@ export default function PayrollPage() {
   const [removing, setRemoving] = useState<{ id: string; label: string } | null>(null);
   const [adding, setAdding] = useState('');
   const [staff, setStaff] = useState<Employee[]>([]);
+  const [openLine, setOpenLine] = useState<string | null>(null);
+  const [view, setView] = useState<'cards' | 'table'>('cards');
+
+  useEffect(() => {
+    try {
+      if (window.localStorage.getItem(VIEW_KEY) === 'table') setView('table');
+    } catch {
+      // localStorage bloklangan bo'lishi mumkin.
+    }
+  }, []);
+
+  const changeView = (mode: 'cards' | 'table'): void => {
+    setView(mode);
+    try {
+      window.localStorage.setItem(VIEW_KEY, mode);
+    } catch {
+      // e'tiborsiz
+    }
+  };
 
   const canEdit = app.allowed('payroll', 'edit');
   const canCreate = app.allowed('payroll', 'create');
@@ -91,12 +133,11 @@ export default function PayrollPage() {
     const nextPeriod = list && list.length > 0 ? shiftMonth(list[0]!.period, 1) : monthOf(app.today);
     const money = (minor: number): string => formatMinor(minor, app.baseCurrency, { maxDecimals: 0 });
 
+    const latest = list?.[0];
     return (
-      <>
-        <div className="settings__head">
-          <div>
-            <h1 className="settings__section-title">Oylik</h1>
-          </div>
+      <div className="pay">
+        <div className="pay-head">
+          <h1 className="pay-head__title">Oylik</h1>
           {canCreate ? (
             <Button
               variant="primary"
@@ -120,59 +161,72 @@ export default function PayrollPage() {
 
         {loading ? <Spinner /> : null}
 
-        {!loading && list && list.length === 0 ? (
-          <EmptyState
-            title="Jadval yo‘q"
-          />
+        {!loading && list && list.length === 0 ? <EmptyState title="Jadval yo‘q" /> : null}
+
+        {!loading && latest ? (
+          <button type="button" className="pay-hero" onClick={() => void open(latest.id)}>
+            <span className="pay-hero__top">
+              <span className="pay-hero__label">
+                {formatMonth(latest.period)} · {latest.employeeCount} xodim
+              </span>
+              <StatusPill status={latest.status} />
+            </span>
+            <strong className="pay-hero__value">{shortMoney(latest.payableMinor, app.baseCurrency)}</strong>
+            <span className="pay-hero__sub">olish kerak</span>
+            <Progress paid={latest.paidMinor} total={latest.payableMinor} />
+            <span className="pay-hero__stats">
+              <span>
+                <em>To‘langan</em>
+                <b>{shortMoney(latest.paidMinor, app.baseCurrency)}</b>
+              </span>
+              <span>
+                <em>Qolgan</em>
+                <b className={latest.remainingMinor > 0 ? 'is-due' : 'is-done'}>
+                  {shortMoney(latest.remainingMinor, app.baseCurrency)}
+                </b>
+              </span>
+              <span>
+                <em>Ushlab qolindi</em>
+                <b>{shortMoney(latest.deductedMinor, app.baseCurrency)}</b>
+              </span>
+            </span>
+          </button>
         ) : null}
 
         {!loading && list && list.length > 0 ? (
-          <section className="panel">
-            <div className="table-wrap">
-              <table className="table">
-                <thead>
-                  <tr>
-                    <th>Oy</th>
-                    <th>Holat</th>
-                    <th className="align-right">Xodim</th>
-                    <th className="align-right">Jami oylik</th>
-                    <th className="align-right">Ushlab qolindi</th>
-                    <th className="align-right">Olish kerak</th>
-                    <th className="align-right">To‘langan</th>
-                    <th className="align-right">Qolgan</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {list.map((item) => (
-                    <tr key={item.id} className="payroll__row" onClick={() => void open(item.id)}>
-                      <td>
-                        <button type="button" className="link-button">
-                          {formatMonth(item.period)}
-                        </button>
-                      </td>
-                      <td>
-                        <span className={`kind-tag${item.status === 'closed' ? '' : ' kind-tag--income'}`}>
-                          {STATUS_LABELS[item.status] ?? item.status}
-                        </span>
-                      </td>
-                      <td className="align-right feed__date">{item.employeeCount}</td>
-                      <td className="align-right feed__date">{money(item.earnedMinor)}</td>
-                      <td className="align-right feed__date">{money(item.deductedMinor)}</td>
-                      <td className="align-right amount">{money(item.payableMinor)}</td>
-                      <td className="align-right feed__date">{money(item.paidMinor)}</td>
-                      <td className="align-right">
-                        <span className={`amount${item.remainingMinor > 0 ? ' amount--expense' : ''}`}>
-                          {money(item.remainingMinor)}
-                        </span>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+          <section className="tg-group">
+            <span className="tg-group__label">Barcha oylar</span>
+            <div className="tg-card">
+              {list.map((item) => (
+                <button key={item.id} type="button" className="tg-row" onClick={() => void open(item.id)}>
+                  <span className={`tg-row__icon ${item.status === 'closed' ? 'settings-home__icon--slate' : 'settings-home__icon--teal'}`}>
+                    <Icon name="calendar" size={19} />
+                  </span>
+                  <span className="tg-row__text">
+                    <strong>{formatMonth(item.period)}</strong>
+                    <span>
+                      {item.employeeCount} xodim · {money(item.payableMinor)}
+                    </span>
+                  </span>
+                  <span className="tg-row__end">
+                    {item.remainingMinor > 0 ? (
+                      <span className="tg-row__due">{money(item.remainingMinor)}</span>
+                    ) : (
+                      <span className="tg-row__done">
+                        <Icon name="check" size={15} /> To‘langan
+                      </span>
+                    )}
+                    <span className="tg-row__hint">{STATUS_LABELS[item.status] ?? item.status}</span>
+                  </span>
+                  <span className="settings-home__chev">
+                    <Icon name="chevron" size={18} />
+                  </span>
+                </button>
+              ))}
             </div>
           </section>
         ) : null}
-      </>
+      </div>
     );
   }
 
@@ -234,38 +288,158 @@ export default function PayrollPage() {
     />
   );
 
+  const toggleStatus = (): void => {
+    void (async () => {
+      try {
+        const next = payroll.status === 'draft' ? 'closed' : 'draft';
+        setPayroll(await call('payroll.setStatus', { id: payroll.id, status: next }));
+        await loadList();
+      } catch (error) {
+        toast(errorMessage(error), 'error');
+      }
+    })();
+  };
+
+  const payments = payroll.lines
+    .flatMap((line) => line.payments.map((payment) => ({ line, payment })))
+    .sort((x, y) => y.payment.date.localeCompare(x.payment.date));
+
   return (
-    <>
-      <div className="settings__head">
-        <div>
-          <button type="button" className="link-button" onClick={() => setPayroll(null)}>
-            ← Barcha oylar
-          </button>
-          <h1 className="settings__section-title">{formatMonth(payroll.period)}</h1>
-          <p className="settings__section-about">
-            {payroll.lines.length} xodim · {payroll.currency} ·{' '}
-            {payroll.status === 'closed' ? 'jadval yopilgan, tahrirlanmaydi' : 'jadval ochiq'}
-          </p>
-        </div>
+    <div className="pay">
+      <header className="settings-bar">
+        <button type="button" className="settings-bar__back" aria-label="Barcha oylar" onClick={() => setPayroll(null)}>
+          <Icon name="chevron" size={22} />
+        </button>
+        <h1 className="settings-bar__title">{formatMonth(payroll.period)}</h1>
+        <StatusPill status={payroll.status} />
         {canEdit ? (
-          <Button
-            onClick={() => {
-              void (async () => {
-                try {
-                  const next = payroll.status === 'draft' ? 'closed' : 'draft';
-                  setPayroll(await call('payroll.setStatus', { id: payroll.id, status: next }));
-                  await loadList();
-                } catch (error) {
-                  toast(errorMessage(error), 'error');
-                }
-              })();
-            }}
-          >
-            {payroll.status === 'draft' ? 'Yopish' : 'Qaytadan ochish'}
-          </Button>
+          <span className="settings-bar__end">
+            <Button size="small" onClick={toggleStatus}>
+              {payroll.status === 'draft' ? 'Yopish' : 'Qayta ochish'}
+            </Button>
+          </span>
         ) : null}
+      </header>
+
+      <div className="pay-summary">
+        <div className="pay-summary__main">
+          <span>Olish kerak</span>
+          <strong>{money(totals.payableMinor)}</strong>
+          <Progress paid={totals.paidMinor} total={totals.payableMinor} />
+        </div>
+        <div className="pay-summary__grid">
+          <div>
+            <span>Jami oylik</span>
+            <b>{shortMoney(totals.earnedMinor, payroll.currency)}</b>
+          </div>
+          <div>
+            <span>Ushlab qolindi</span>
+            <b>{shortMoney(totals.deductedMinor, payroll.currency)}</b>
+          </div>
+          <div>
+            <span>To‘langan</span>
+            <b className="is-done">{shortMoney(totals.paidMinor, payroll.currency)}</b>
+          </div>
+          <div>
+            <span>Qolgan</span>
+            <b className={totals.remainingMinor > 0 ? 'is-due' : 'is-done'}>
+              {shortMoney(totals.remainingMinor, payroll.currency)}
+            </b>
+          </div>
+        </div>
       </div>
 
+      <div className="pay-toolbar">
+        <span className="tg-group__label">Xodimlar · {payroll.lines.length}</span>
+        <div className="segmented" role="tablist" aria-label="Ko‘rinish">
+          {(['cards', 'table'] as const).map((mode) => (
+            <button
+              key={mode}
+              type="button"
+              role="tab"
+              aria-selected={view === mode}
+              className={`segmented__item${view === mode ? ' segmented__item--active' : ''}`}
+              onClick={() => changeView(mode)}
+            >
+              {mode === 'cards' ? 'Kartochka' : 'Jadval'}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {view === 'cards' ? (
+        <div className="tg-card">
+          {payroll.lines.length === 0 ? <p className="panel__empty">Jadvalda xodim yo‘q</p> : null}
+          {payroll.lines.map((line) => {
+            const t = computeLine(line);
+            const expanded = openLine === line.id;
+            return (
+              <div key={line.id} className={`pay-emp${expanded ? ' pay-emp--open' : ''}`}>
+                <button type="button" className="tg-row" onClick={() => setOpenLine(expanded ? null : line.id)}>
+                  <span className="pay-emp__avatar">{initialsOf(line.employeeName)}</span>
+                  <span className="tg-row__text">
+                    <strong>
+                      {line.employeeName}
+                      {line.employeeKind === 'percent' ? <span className="payroll-table__kind">foizli</span> : null}
+                    </strong>
+                    <span>
+                      {money(t.paidMinor)} / {money(t.payableMinor)}
+                    </span>
+                    <Progress paid={t.paidMinor} total={t.payableMinor} />
+                  </span>
+                  <span className="tg-row__end">
+                    {t.remainingMinor > 0 ? (
+                      <span className="tg-row__due">{money(t.remainingMinor)}</span>
+                    ) : (
+                      <span className="tg-row__done">
+                        <Icon name="check" size={15} /> To‘langan
+                      </span>
+                    )}
+                    <span className="tg-row__hint">{t.remainingMinor > 0 ? 'qolgan' : ''}</span>
+                  </span>
+                  <span className={`settings-home__chev pay-emp__chev`}>
+                    <Icon name="chevron" size={18} />
+                  </span>
+                </button>
+                {expanded ? (
+                  <div className="pay-emp__body">
+                    <span className="pay-emp__section">Hisoblangan</span>
+                    {periods.map((period) => (
+                      <label key={period} className="pay-field">
+                        <span>{formatMonth(period)}</span>
+                        {cell(line, earnedForPeriod(line, period), { period })}
+                      </label>
+                    ))}
+                    {types.length > 0 ? <span className="pay-emp__section">Ushlab qolish</span> : null}
+                    {types.map((type) => (
+                      <label key={type.id} className="pay-field">
+                        <span>{type.name}</span>
+                        {cell(line, deductionOf(line, type.id), { deductionTypeId: type.id })}
+                      </label>
+                    ))}
+                    <div className="pay-emp__totals">
+                      <span>
+                        Jami oylik <b>{money(t.earnedMinor)}</b>
+                      </span>
+                      <span>
+                        Ushlab qolindi <b>{money(t.deductedMinor)}</b>
+                      </span>
+                      <span>
+                        Olish kerak <b>{money(t.payableMinor)}</b>
+                      </span>
+                    </div>
+                    {editable && t.remainingMinor > 0 ? (
+                      <Button variant="primary" onClick={() => setPaying(line)}>
+                        To‘lash · {money(t.remainingMinor)}
+                      </Button>
+                    ) : null}
+                  </div>
+                ) : null}
+              </div>
+            );
+          })}
+        </div>
+      ) : (
       <section className="panel">
         <div className="table-wrap">
           <table className="table payroll-table">
@@ -354,9 +528,10 @@ export default function PayrollPage() {
           </table>
         </div>
       </section>
+      )}
 
       {editable ? (
-        <div className="filters">
+        <div className="pay-add">
           <Select
             compact
             value={adding}
@@ -384,54 +559,39 @@ export default function PayrollPage() {
         </div>
       ) : null}
 
-      {payroll.lines.some((line) => line.payments.length > 0) ? (
-        <section className="panel">
-          <div className="panel__head">
-            <h2 className="panel__title">To‘lovlar</h2>
-          </div>
-          <div className="table-wrap">
-            <table className="table">
-              <thead>
-                <tr>
-                  <th>Sana</th>
-                  <th>Xodim</th>
-                  <th>Hisob</th>
-                  <th>Izoh</th>
-                  <th className="align-right">Summa</th>
-                  <th className="align-right" />
-                </tr>
-              </thead>
-              <tbody>
-                {payroll.lines.flatMap((line) =>
-                  line.payments.map((payment) => (
-                    <tr key={payment.id}>
-                      <td className="feed__date">{formatHuman(payment.date)}</td>
-                      <td>{line.employeeName}</td>
-                      <td>
-                        {payment.accountId ? (app.accountById(payment.accountId)?.name ?? '—') : 'boshqa manba'}
-                        {payment.batchId ? <span className="payroll-table__kind">chiqim yozildi</span> : null}
-                      </td>
-                      <td>{payment.note || '—'}</td>
-                      <td className="align-right">
-                        <span className="amount">{money(payment.amountMinor)}</span>
-                      </td>
-                      <td className="align-right">
-                        {editable ? (
-                          <Button
-                            size="small"
-                            onClick={() =>
-                              setRemoving({ id: payment.id, label: `${line.employeeName} · ${money(payment.amountMinor)}` })
-                            }
-                          >
-                            O‘chirish
-                          </Button>
-                        ) : null}
-                      </td>
-                    </tr>
-                  )),
-                )}
-              </tbody>
-            </table>
+      {payments.length > 0 ? (
+        <section className="tg-group">
+          <span className="tg-group__label">To‘lovlar · {payments.length}</span>
+          <div className="tg-card">
+            {payments.map(({ line, payment }) => (
+              <div key={payment.id} className="tg-row tg-row--static">
+                <span className="tg-row__icon settings-home__icon--green">
+                  <Icon name="banknote" size={18} />
+                </span>
+                <span className="tg-row__text">
+                  <strong>{line.employeeName}</strong>
+                  <span>
+                    {formatHuman(payment.date)} ·{' '}
+                    {payment.accountId ? (app.accountById(payment.accountId)?.name ?? '—') : 'boshqa manba'}
+                    {payment.batchId ? ' · chiqim yozildi' : ''}
+                    {payment.note ? ` · ${payment.note}` : ''}
+                  </span>
+                </span>
+                <span className="tg-row__end">
+                  <span className="tg-row__amount">{money(payment.amountMinor)}</span>
+                </span>
+                {editable ? (
+                  <IconButton
+                    label="O‘chirish"
+                    icon="🗑"
+                    danger
+                    onClick={() =>
+                      setRemoving({ id: payment.id, label: `${line.employeeName} · ${money(payment.amountMinor)}` })
+                    }
+                  />
+                ) : null}
+              </div>
+            ))}
           </div>
         </section>
       ) : null}
@@ -471,7 +631,7 @@ export default function PayrollPage() {
           }}
         />
       ) : null}
-    </>
+    </div>
   );
 }
 
@@ -511,6 +671,7 @@ function AmountCell({
   return (
     <input
       className="input payroll-cell"
+      placeholder="0"
       inputMode="decimal"
       value={shown}
       onFocus={() => {
