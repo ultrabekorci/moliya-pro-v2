@@ -12,7 +12,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { useApp, useTheme } from './providers';
+import { useApp } from './providers';
 import { NAV } from './app-sidebar';
 import { Icon } from './icons';
 import type { IconName } from './icons';
@@ -42,7 +42,6 @@ type Sheet = 'menu' | 'new' | null;
 
 export function MobileDock() {
   const { allowed, logout, user } = useApp();
-  const { toggle } = useTheme();
   const pathname = usePathname();
   const router = useRouter();
   const [sheet, setSheet] = useState<Sheet>(null);
@@ -65,7 +64,8 @@ export function MobileDock() {
   );
   // Asosiy sahifalardan birortasiga ruxsat bo'lmasa, bo'sh joyni keyingisi egallaydi.
   const slots = [...primary, ...visible.filter((item) => !PRIMARY.includes(item.href))].slice(0, 3);
-  const rest = visible.filter((item) => !slots.includes(item));
+  // Sozlamalar tepada (profil yonida) — menyuda takrorlanmaydi.
+  const rest = visible.filter((item) => !slots.includes(item) && item.href !== '/settings');
   const [left1, left2, right1] = slots;
   const actions = NEW_ACTIONS.filter((action) => allowed(action.kind, 'create'));
 
@@ -106,12 +106,6 @@ export function MobileDock() {
                 {item.label}
               </Link>
             ))}
-            <button type="button" className="dock-sheet__item" onClick={toggle}>
-              <span className="dock-sheet__icon">
-                <Icon name="theme" size={22} />
-              </span>
-              Mavzu
-            </button>
           </div>
           <button
             type="button"

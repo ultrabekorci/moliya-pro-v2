@@ -140,137 +140,8 @@ html[data-tg-app] .tg-bottom-nav {
 }
 
 /* ---- Panellar ---- */
-html[data-tg-app] .panel {
-  border-radius: 16px;
-  overflow: hidden;
-}
 
-html[data-tg-app] .panel__head {
-  padding: 13px 14px;
-}
-
-html[data-tg-app] .panel__title {
-  font-size: 14.5px;
-  font-weight: 650;
-}
-
-/* ---- Balans: 2x2 grid ---- */
-html[data-tg-app] .balance-strip {
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
-  padding: 12px;
-}
-
-html[data-tg-app] .balance {
-  border-radius: 14px;
-  padding: 12px 13px;
-  gap: 4px;
-  background: var(--surface-1);
-  border: 1px solid var(--border);
-}
-
-html[data-tg-app] .balance__name {
-  font-size: 11.5px;
-  font-weight: 500;
-  color: var(--text-muted);
-}
-
-html[data-tg-app] .balance__value {
-  font-size: 15px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-}
-
-html[data-tg-app] .balance__value--negative {
-  color: var(--danger);
-}
-
-/* ---- Toolbar ---- */
-html[data-tg-app] .toolbar {
-  gap: 10px;
-}
-
-html[data-tg-app] .segmented--lg {
-  flex: 1;
-  min-width: 0;
-}
-
-html[data-tg-app] .segmented {
-  width: 100%;
-  padding: 4px;
-  border-radius: 999px;
-  background: var(--surface-1);
-  border: 1px solid var(--border);
-  gap: 0;
-}
-
-html[data-tg-app] .segmented__item {
-  flex: 1;
-  padding: 9px 8px;
-  font-size: 13.5px;
-  font-weight: 550;
-  border-radius: 999px;
-  text-align: center;
-}
-
-html[data-tg-app] .segmented__item--active {
-  background: var(--surface-2);
-  box-shadow: 0 1px 6px rgb(0 0 0 / 10%);
-  color: var(--text-primary);
-}
-
-html[data-tg-app] .toolbar__end {
-  margin-left: 0;
-}
-
-html[data-tg-app] .toolbar__end .button {
-  border-radius: 999px;
-  padding: 9px 18px;
-  font-weight: 650;
-  white-space: nowrap;
-}
-
-/* ---- Filtrlar: pill ---- */
-html[data-tg-app] .filters {
-  gap: 10px;
-}
-
-html[data-tg-app] .filters__search {
-  min-width: 0 !important;
-  width: 100%;
-  border-radius: 999px;
-  padding: 10px 14px 10px 38px;
-  font-size: 14px;
-  background-color: var(--surface-1);
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%239a9a92' stroke-width='2'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='M21 21l-3.5-3.5'/%3E%3C/svg%3E");
-  background-repeat: no-repeat;
-  background-position: 13px center;
-}
-
-html[data-tg-app] .filters .input--compact[type='date'] {
-  flex: 1;
-  min-width: 0;
-  border-radius: 999px;
-  text-align: center;
-  font-size: 13.5px;
-  padding: 9px 10px;
-}
-
-html[data-tg-app] .filters > span {
-  color: var(--text-muted);
-}
-
-html[data-tg-app] .filters .button {
-  border-radius: 999px;
-  padding: 9px 16px;
-}
-
-html[data-tg-app] .filters__summary {
-  width: 100%;
-  margin-left: 0;
-  font-size: 12.5px;
-  padding: 2px 2px 0;
-}
+/* Ko'rinish qoidalari umumiy (globals.css) — Telegram va telefondagi brauzer bir xil. */
 
 /* ---- Jadval o'rniga kartalar ---- */
 html[data-tg-app] .tg-tx-table {
@@ -381,11 +252,6 @@ html[data-tg-app] .tg-tx-card__actions {
   border: 1px solid var(--border);
 }
 
-html[data-tg-app] .panel__head .input--compact {
-  border-radius: 999px;
-  font-size: 13px;
-  padding: 6px 12px;
-}
 
 html[data-tg-app] .modal {
   width: calc(100% - 16px);

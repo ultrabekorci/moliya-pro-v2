@@ -5133,6 +5133,63 @@ input[type='radio'] {
   }
 }
 
+
+/* --- Telefon: brauzer va Telegram uchun bitta sarlavha -------------------- */
+
+.tg-mobile-header__actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+@media (max-width: 900px) {
+  .topbar {
+    display: none !important;
+  }
+
+  .tg-mobile-header {
+    display: flex !important;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: calc(4px + env(safe-area-inset-top, 0px)) 2px 4px;
+  }
+
+  /* Tranzaksiyalar jadvali o'rniga kartalar — Telegramdagi kabi. */
+  .tg-tx-table {
+    display: none !important;
+  }
+
+  .tg-tx-cards {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 12px;
+  }
+
+  .tg-tx-card__actions {
+    display: flex;
+    margin-left: auto;
+    gap: 6px;
+  }
+
+  .balance-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    padding: 10px 14px 14px;
+  }
+
+  .balance__value {
+    font-size: 15px;
+  }
+
+  .tg-mobile-header .user-menu {
+    right: 0;
+    width: min(300px, calc(100vw - 24px));
+  }
+}
+
 /* --- Dashboard vidjetlari ------------------------------------------------- */
 
 .tone-teal { --tone: var(--tone-teal); }
