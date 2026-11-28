@@ -11,6 +11,7 @@
  */
 
 import { useId, useState } from 'react';
+import Link from 'next/link';
 import type { CSSProperties } from 'react';
 import { Icon } from '@/components/icons';
 import { AccountIcon } from '@/components/entity-icons';
@@ -49,6 +50,49 @@ export function DeltaPill({
       {Math.abs(rounded).toFixed(1).replace('.', ',')}
       {unit === '%' ? '%' : ' p.p.'}
     </span>
+  );
+}
+
+/**
+ * Qisqartirilgan son: bosilganda (telefonda ham) to'liq qiymatni ko'rsatadi,
+ * yana bosilsa qisqasiga qaytadi. Kompyuterda sichqoncha ostida ham ko'rinadi.
+ * Havola ichida tursa — bosish havolani ochmaydi, faqat sonni almashtiradi.
+ */
+export function Reveal({
+  short,
+  full,
+  className,
+  as = 'span',
+}: {
+  short: string;
+  full: string | undefined;
+  className?: string;
+  as?: 'span' | 'strong';
+}) {
+  const [open, setOpen] = useState(false);
+  const Tag = as;
+  if (!full || full === short) return <Tag className={className}>{short}</Tag>;
+  return (
+    <Tag
+      className={`reveal${open ? ' reveal--open' : ''}${className ? ` ${className}` : ''}`}
+      title={open ? undefined : full}
+      role="button"
+      tabIndex={0}
+      aria-label={full}
+      onClick={(event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        setOpen((value) => !value);
+      }}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          setOpen((value) => !value);
+        }
+      }}
+    >
+      {open ? full : short}
+    </Tag>
   );
 }
 
@@ -164,9 +208,7 @@ export function KpiCard({
           <Icon name={icon} size={20} />
         </span>
       </div>
-      <strong className="kpi__value" title={title}>
-        {value}
-      </strong>
+      <Reveal as="strong" className="kpi__value" short={value} full={title} />
       <div className="kpi__foot">
         <div className="kpi__meta">
           <DeltaPill percent={deltaPercent} {...(inverse ? { inverse } : {})} {...(deltaUnit ? { unit: deltaUnit } : {})} />
@@ -353,8 +395,7 @@ export function CashflowCard({
           <Icon name="pulse" size={20} />
         </span>
         <div className="cashflow__title">
-          <h2 className="card-x__title">Kirim va chiqim</h2>
-          <span className="cashflow__sub">Kunlar bo‘yicha</span>
+          <h2 className="cashflow__heading">Kirim va chiqim</h2>
         </div>
         <div className="cashflow__legend">
           <span className="legend-pill">
@@ -372,33 +413,36 @@ export function CashflowCard({
 
       {/* Kirim − Chiqim = Sof foyda: sof foyda shu yerda, katta. */}
       <div className="equation">
-        <div className="equation__part" title={full(current.incomeMinor)}>
+        <div className="equation__part">
           <span className="equation__label">
             <span className="legend-dot tone-income" />
             Kirim
           </span>
-          <strong>{shortMoney(current.incomeMinor, currency)}</strong>
+          <Reveal as="strong" short={shortMoney(current.incomeMinor, currency)} full={full(current.incomeMinor)} />
           <DeltaPill percent={growth(current.incomeMinor, previous.incomeMinor)} />
         </div>
         <span className="equation__op" aria-hidden="true">
           −
         </span>
-        <div className="equation__part" title={full(current.expenseMinor)}>
+        <div className="equation__part">
           <span className="equation__label">
             <span className="legend-dot tone-expense" />
             Chiqim
           </span>
-          <strong>{shortMoney(current.expenseMinor, currency)}</strong>
+          <Reveal as="strong" short={shortMoney(current.expenseMinor, currency)} full={full(current.expenseMinor)} />
           <DeltaPill percent={growth(current.expenseMinor, previous.expenseMinor)} inverse />
         </div>
         <span className="equation__op" aria-hidden="true">
           =
         </span>
-        <div className="equation__part equation__part--result" title={full(current.profitMinor)}>
+        <div className="equation__part equation__part--result">
           <span className="equation__label">Sof foyda</span>
-          <strong className={current.profitMinor < 0 ? 'equation__neg' : undefined}>
-            {shortMoney(current.profitMinor, currency)}
-          </strong>
+          <Reveal
+            as="strong"
+            {...(current.profitMinor < 0 ? { className: 'equation__neg' } : {})}
+            short={shortMoney(current.profitMinor, currency)}
+            full={full(current.profitMinor)}
+          />
           <DeltaPill percent={growth(current.profitMinor, previous.profitMinor)} />
         </div>
       </div>
@@ -423,10 +467,12 @@ export function BalanceCard({ balances, baseCurrency }: { balances: readonly Acc
           <Icon name="wallet" size={20} />
         </span>
       </div>
-      <strong className="balance-card__value">{formatMinor(total, baseCurrency, { maxDecimals: 0 })}</strong>
-      <span className="balance-card__meta">
-        {visible.length} hisob · {new Set(visible.map((balance) => balance.currency)).size} valyuta · hozirgi holat
-      </span>
+      <Reveal
+        as="strong"
+        className="balance-card__value"
+        short={shortMoney(total, baseCurrency)}
+        full={formatMinor(total, baseCurrency, { maxDecimals: 0 })}
+      />
 
       <ul className="balance-card__list">
         {visible.map((balance) => {
@@ -440,9 +486,16 @@ export function BalanceCard({ balances, baseCurrency }: { balances: readonly Acc
                   </span>
                   {balance.name}
                 </span>
-                <strong className={balance.balanceMinor < 0 ? 'balance-card__neg' : undefined}>
-                  {formatMinor(balance.balanceMinor, balance.currency, { withSymbol: true, maxDecimals: 0 })}
-                </strong>
+                <Reveal
+                  as="strong"
+                  {...(balance.balanceMinor < 0 ? { className: 'balance-card__neg' } : {})}
+                  short={
+                    Math.abs(balance.balanceMinor) >= 100_000_000
+                      ? shortMoney(balance.balanceMinor, balance.currency)
+                      : formatMinor(balance.balanceMinor, balance.currency, { withSymbol: true, maxDecimals: 0 })
+                  }
+                  full={formatMinor(balance.balanceMinor, balance.currency, { withSymbol: true, maxDecimals: 0 })}
+                />
               </div>
               <span className="balance-card__track">
                 <span style={{ width: `${share}%` }} />
@@ -466,6 +519,7 @@ export function ShareList({
   currency,
   icon,
   iconFor,
+  hrefFor,
   limit = 5,
 }: {
   title: string;
@@ -475,6 +529,8 @@ export function ShareList({
   icon: IconName;
   /** Har bir qatorga o'z ikonkasi (kategoriya, hisob turi). */
   iconFor?: (row: NamedTotal) => IconName;
+  /** Qator bosilganda ochiladigan manzil. */
+  hrefFor?: (row: NamedTotal) => string;
   limit?: number;
 }) {
   const sorted = [...items].sort((a, b) => b.totalMinor - a.totalMinor);
@@ -503,6 +559,9 @@ export function ShareList({
             const tone = row.id === '__other__' ? 'muted' : TONE_ORDER[index % TONE_ORDER.length];
             return (
               <li key={row.id} className={`share-list__item tone-${tone}`}>
+                {(() => {
+                  const body = (
+                    <>
                 <div className="share-list__row">
                   <span className="chip-icon chip-icon--sm">
                     <Icon name={row.id !== '__other__' && iconFor ? iconFor(row) : icon} size={16} />
@@ -510,12 +569,26 @@ export function ShareList({
                   <span className="share-list__name" title={row.name}>
                     {row.name}
                   </span>
-                  <span className="share-list__amount">{compact(row.totalMinor, currency)}</span>
+                  <Reveal
+                    className="share-list__amount"
+                    short={shortMoney(row.totalMinor, currency)}
+                    full={formatMinor(row.totalMinor, currency, { maxDecimals: 0 })}
+                  />
                   <strong className="share-list__pct">{percent.toFixed(0)}%</strong>
                 </div>
                 <span className="share-list__track">
                   <span style={{ width: `${Math.max(percent, 1)}%` }} />
                 </span>
+                    </>
+                  );
+                  return hrefFor && row.id !== '__other__' ? (
+                    <Link className="row-link row-link--block" href={hrefFor(row)} title="Yozuvlarni ko‘rish">
+                      {body}
+                    </Link>
+                  ) : (
+                    body
+                  );
+                })()}
               </li>
             );
           })}
@@ -535,12 +608,15 @@ export function RankList({
   previous,
   currency,
   limit = 5,
+  hrefFor,
 }: {
   title: string;
   current: readonly NamedTotal[];
   previous: readonly NamedTotal[];
   currency: string;
   limit?: number;
+  /** Qator bosilganda ochiladigan manzil (o'sha nuqtaning yozuvlari). */
+  hrefFor?: (row: NamedTotal) => string;
 }) {
   const before = new Map(previous.map((item) => [item.id, item.totalMinor]));
   const rows = [...current].sort((a, b) => b.totalMinor - a.totalMinor).slice(0, limit);
@@ -554,21 +630,39 @@ export function RankList({
         <p className="viz__empty">Ma’lumot yo‘q</p>
       ) : (
         <ul className="rank-list">
-          {rows.map((row, index) => (
-            <li key={row.id} className="rank-list__item">
-              <span className="rank-list__avatar">
-                {initials(row.name)}
-                <span className="rank-list__place">{index + 1}</span>
-              </span>
-              <span className="rank-list__name" title={row.name}>
-                {row.name}
-              </span>
-              <span className="rank-list__side">
-                <strong>{formatMinor(row.totalMinor, currency, { maxDecimals: 0 })}</strong>
-                <DeltaPill percent={growth(row.totalMinor, before.get(row.id) ?? 0)} />
-              </span>
-            </li>
-          ))}
+          {rows.map((row, index) => {
+            const inner = (
+              <>
+                <span className="rank-list__avatar">
+                  {initials(row.name)}
+                  <span className="rank-list__place">{index + 1}</span>
+                </span>
+                <span className="rank-list__name" title={row.name}>
+                  {row.name}
+                </span>
+                <span className="rank-list__side">
+                  <Reveal
+                    as="strong"
+                    short={shortMoney(row.totalMinor, currency)}
+                    full={formatMinor(row.totalMinor, currency, { maxDecimals: 0 })}
+                  />
+                  <DeltaPill percent={growth(row.totalMinor, before.get(row.id) ?? 0)} />
+                </span>
+                {hrefFor ? <Icon name="arrowUp" size={14} /> : null}
+              </>
+            );
+            return (
+              <li key={row.id} className="rank-list__item">
+                {hrefFor ? (
+                  <Link className="row-link" href={hrefFor(row)} title="Yozuvlarni ko‘rish">
+                    {inner}
+                  </Link>
+                ) : (
+                  inner
+                )}
+              </li>
+            );
+          })}
         </ul>
       )}
     </section>
@@ -597,15 +691,27 @@ export function FirmOverview({ cards, currency }: { cards: readonly FirmCard[]; 
               <div className="firm-list__text">
                 <span className="firm-list__name">{card.name}</span>
                 <strong className={`firm-list__profit${card.profitMinor < 0 ? ' firm-list__profit--neg' : ''}`}>
-                  {formatMinor(card.profitMinor, currency, { maxDecimals: 0 })}
+                  <Reveal short={shortMoney(card.profitMinor, currency)} full={formatMinor(card.profitMinor, currency, { maxDecimals: 0 })} />
                 </strong>
                 <span className="firm-list__margin">
                   marja {card.marginPercent === null ? '—' : `${card.marginPercent.toFixed(1).replace('.', ',')}%`}
                 </span>
               </div>
-              <div className="firm-list__bars" aria-hidden="true">
-                <span className="firm-list__bar tone-income" style={{ height: `${(card.incomeMinor / max) * 100}%` }} />
-                <span className="firm-list__bar tone-expense" style={{ height: `${(card.expenseMinor / max) * 100}%` }} />
+              <div className="firm-list__bars">
+                <span
+                  className="firm-list__bar tone-income"
+                  tabIndex={0}
+                  data-tip={`Kirim: ${shortMoney(card.incomeMinor, currency)}`}
+                  aria-label={`Kirim: ${formatMinor(card.incomeMinor, currency, { maxDecimals: 0 })}`}
+                  style={{ height: `${(card.incomeMinor / max) * 100}%` }}
+                />
+                <span
+                  className="firm-list__bar tone-expense"
+                  tabIndex={0}
+                  data-tip={`Chiqim: ${shortMoney(card.expenseMinor, currency)}`}
+                  aria-label={`Chiqim: ${formatMinor(card.expenseMinor, currency, { maxDecimals: 0 })}`}
+                  style={{ height: `${(card.expenseMinor / max) * 100}%` }}
+                />
               </div>
             </li>
           ))}

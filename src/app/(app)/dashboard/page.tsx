@@ -17,8 +17,8 @@ import type { PeriodPreset } from '@/shared/dates';
 import { growthPercent } from '@/shared/stats';
 import { buildInsights } from '@/shared/insights';
 import { formatMinor } from '@/shared/money';
-import type { DashboardStats, DateRange, Transaction } from '@/shared/types';
-import { InsightPanel, RecentFeed } from './panels';
+import type { DashboardStats, DateRange } from '@/shared/types';
+import { InsightPanel } from './panels';
 import { accountIconOf, categoryIconOf } from '@/components/entity-icons';
 import { BalanceCard, CashflowCard, DashboardSkeleton, shortMoney, FirmOverview, KpiCard, RankList, ShareList } from './widgets';
 
@@ -46,7 +46,6 @@ function percentText(value: number | null): string {
   return value === null ? '—' : `${value.toFixed(1).replace('.', ',')}%`;
 }
 
-const FEED_LIMIT = 8;
 
 /** Davr boshidan yig'ilib borgan sof foyda — kunlik sakrashlardan ko'ra yo'nalish aniqroq. */
 function cumulativeProfit(points: readonly { incomeMinor: number; expenseMinor: number }[]): number[] {
@@ -73,28 +72,14 @@ export default function DashboardPage() {
   const [customEnd, setCustomEnd] = useState(today);
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [range, setRange] = useState<DateRange | null>(null);
-  const [feed, setFeed] = useState<Transaction[]>([]);
-  const [feedLoading, setFeedLoading] = useState(true);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
   const load = useCallback(async () => {
     setLoading(true);
-    setFeedLoading(true);
     setError('');
     const resolved = resolvePeriod(preset, today, { start: customStart, end: customEnd });
     setRange(resolved);
-
-    // So'nggi tranzaksiyalar davrga bog'liq emas — ular «hozir nima bo'lyapti» ni
-    // ko'rsatadi, shuning uchun faqat firma bo'yicha filtrlanadi.
-    const feedPromise = call('tx.list', {
-      filter: firmId ? { firmId } : {},
-      limit: FEED_LIMIT,
-      offset: 0,
-    })
-      .then((page) => setFeed(page.items))
-      .catch(() => setFeed([]))
-      .finally(() => setFeedLoading(false));
 
     try {
       const result = await call('tx.dashboard', {
@@ -109,7 +94,6 @@ export default function DashboardPage() {
     } finally {
       setLoading(false);
     }
-    await feedPromise;
   }, [preset, firmId, customStart, customEnd, today, toast]);
 
   useEffect(() => {
@@ -121,6 +105,17 @@ export default function DashboardPage() {
   }
 
   const currency = stats?.baseCurrency || baseCurrency;
+  /** Ro'yxat qatoridan o'sha davrdagi yozuvlarga. */
+  const drill = (params: Record<string, string>): string => {
+    const query = new URLSearchParams(params);
+    if (range) {
+      query.set('start', range.start);
+      query.set('end', range.end);
+    }
+    if (firmId) query.set('firm', firmId);
+    return `/transactions?${query.toString()}`;
+  };
+
   const currentMargin = stats ? margin(stats.current.profitMinor, stats.current.incomeMinor) : null;
   const previousMargin = stats ? margin(stats.previous.profitMinor, stats.previous.incomeMinor) : null;
 
@@ -131,7 +126,7 @@ export default function DashboardPage() {
       ? buildInsights(stats, {
           today,
           range,
-          money: (minor) => formatMinor(minor, currency, { maxDecimals: 0 }),
+          money: (minor) => shortMoney(minor, currency),
         })
       : [];
 
@@ -232,7 +227,7 @@ export default function DashboardPage() {
               icon="percent"
               tone="rose"
               value={percentText(currentMargin)}
-              title={previousMargin === null ? undefined : `Oldingi davr: ${percentText(previousMargin)}`}
+              title={previousMargin === null ? undefined : `oldingi: ${percentText(previousMargin)}`}
               deltaPercent={currentMargin !== null && previousMargin !== null ? currentMargin - previousMargin : null}
               deltaUnit="p.p."
               spark={marginTrend(stats.trend)}
@@ -259,16 +254,18 @@ export default function DashboardPage() {
                 iconFor={(row) => accountIconOf(accountById(row.id))}
                 limit={4}
               />
+              <FirmOverview cards={stats.firmCards} currency={currency} />
             </div>
           </div>
 
 
-          <div className="dash-row dash-row--three">
+          <div className="dash-row dash-row--two">
             <RankList
               title="Savdo nuqtalari"
               current={stats.byPoint}
               previous={stats.previousByPoint}
               currency={currency}
+              hrefFor={(row) => drill({ kind: 'income', point: row.id })}
             />
             <ShareList
               title="Chiqim kategoriyalari"
@@ -276,11 +273,9 @@ export default function DashboardPage() {
               currency={currency}
               icon="tag"
               iconFor={(row) => categoryIconOf(categoryById(row.id))}
+              hrefFor={(row) => drill({ kind: 'expense', category: row.id })}
             />
-            <FirmOverview cards={stats.firmCards} currency={currency} />
           </div>
-
-          <RecentFeed rows={feed} loading={feedLoading} />
 
         </div>
       ) : null}
