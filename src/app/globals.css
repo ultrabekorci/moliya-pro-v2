@@ -6932,3 +6932,7 @@ button.tg-row:hover { background: rgba(127,127,127,.07); }
   .pay-field .payroll-cell { max-width: 140px; }
   .tg-row__text .pay-progress { max-width: none; }
 }
+
+/* Keng ekranda sahifa cho'zilib ketmasin: kontent o'rtada, cheklangan kenglikda. */
+.content { max-width: 1200px; margin-left: auto; margin-right: auto; }
+.settings-page { max-width: 880px; }
