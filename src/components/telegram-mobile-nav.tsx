@@ -7,7 +7,9 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useApp } from './providers';
+import { useApp, useTheme } from './providers';
+import { Icon } from './icons';
+import { UserMenu } from './app-topbar';
 
 interface MobileNavItem {
   href: string;
@@ -33,9 +35,14 @@ const MOBILE_NAV: MobileNavItem[] = [
   { href: '/settings', label: 'Profil', shortLabel: 'Profil', icon: '⚙', visible: () => true },
 ];
 
+/**
+ * Telefon (brauzer ham, Telegram mini ilova ham) uchun yuqori sarlavha:
+ * salomlashish va tashkilot, o'ngda mavzu, sozlamalar va profil menyusi.
+ * Ikkala muhitda bir xil — foydalanuvchi qayerdan ochsa ham bir xil ko'radi.
+ */
 export function TelegramMobileHeader() {
   const { user, organization } = useApp();
-  const initial = (user.displayName.trim()[0] ?? 'U').toUpperCase();
+  const { toggle } = useTheme();
   const firstName = user.displayName.trim().split(/\s+/)[0] ?? user.displayName;
 
   return (
@@ -44,8 +51,19 @@ export function TelegramMobileHeader() {
         <strong className="tg-mobile-header__title">Xayrli kun, {firstName}! 👋</strong>
         <span className="tg-mobile-header__subtitle">{organization.name}</span>
       </div>
-      <div className="tg-mobile-header__avatar" aria-hidden="true">
-        {initial}
+      <div className="tg-mobile-header__actions">
+        <button type="button" className="topbar__icon" title="Mavzuni almashtirish" onClick={toggle}>
+          <span className="theme-icon theme-icon--light">
+            <Icon name="moon" size={20} />
+          </span>
+          <span className="theme-icon theme-icon--dark">
+            <Icon name="sun" size={20} />
+          </span>
+        </button>
+        <Link className="topbar__icon" href="/settings" title="Sozlamalar">
+          <Icon name="settings" size={20} />
+        </Link>
+        <UserMenu />
       </div>
     </header>
   );

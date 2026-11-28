@@ -163,7 +163,7 @@ function CommandPalette({ onClose }: { onClose: () => void }) {
 // Profil menyusi
 // ---------------------------------------------------------------------------
 
-function UserMenu() {
+export function UserMenu() {
   const { user, organization, memberships, switchOrganization, logout } = useApp();
   const [open, setOpen] = useState(false);
   const close = useCallback(() => setOpen(false), []);
