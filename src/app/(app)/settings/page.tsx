@@ -203,12 +203,20 @@ export default function SettingsPage() {
 
   return (
     <div className="settings-page">
-      <button type="button" className="settings-page__back" onClick={() => router.push('/settings')}>
-        <span className="settings-page__back-icon">
-          <Icon name="chevron" size={18} />
+      <header className="settings-bar">
+        <button
+          type="button"
+          className="settings-bar__back"
+          aria-label="Sozlamalarga qaytish"
+          onClick={() => router.push('/settings')}
+        >
+          <Icon name="chevron" size={22} />
+        </button>
+        <span className={`settings-bar__icon settings-home__icon--${current!.tone}`}>
+          <Icon name={current!.icon} size={16} />
         </span>
-        Sozlamalar
-      </button>
+        <h1 className="settings-bar__title">{current!.label}</h1>
+      </header>
       {section === 'general' ? <GeneralSection /> : null}
       {section === 'fx' ? <FxSection /> : null}
       {section === 'import' ? <ImportSection /> : null}

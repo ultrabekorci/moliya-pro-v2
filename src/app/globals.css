@@ -6747,11 +6747,74 @@ html[data-tg-app] .auth__card {
 .settings-home__chev { color: var(--text-muted); display: inline-flex; transform: rotate(-90deg); opacity: .7; }
 
 .settings-page { width: 100%; max-width: 1100px; margin: 0 auto; display: flex; flex-direction: column; }
-.settings-page__back { align-self: flex-start; display: inline-flex; align-items: center; gap: 4px; margin-bottom: 14px; padding: 8px 14px 8px 8px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface-1); color: var(--text-primary); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
-.settings-page__back:hover { border-color: var(--accent); color: var(--accent); }
-.settings-page__back-icon { display: inline-flex; transform: rotate(90deg); }
 
 @media (max-width: 720px) {
   .settings-home { gap: 14px; }
   .settings-home__item { padding: 11px 14px; }
+}
+
+/* --- Sozlamalar bo'limi ichida: Telegram uslubidagi guruhlangan kartalar --- */
+.settings-bar { display: flex; align-items: center; justify-content: center; gap: 10px; position: relative; min-height: 52px; margin-bottom: 18px; }
+.settings-bar__back { position: absolute; left: 0; top: 50%; transform: translateY(-50%); width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; border: 1px solid var(--border); background: var(--surface-1); color: var(--text-primary); cursor: pointer; box-shadow: var(--shadow); transition: border-color .15s, color .15s; }
+.settings-bar__back svg { transform: rotate(90deg); }
+.settings-bar__back:hover { border-color: var(--accent); color: var(--accent); }
+.settings-bar__icon { width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; color: #fff; }
+.settings-bar__title { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -0.02em; }
+
+/* Bo'limning o'z sarlavhasi tepadagi panelda — takrorlanmaydi. */
+.settings-page .settings__section-title,
+.settings-page .settings__section-about { display: none; }
+.settings-page { position: relative; }
+/* Bo'lim tugmalari (masalan «+ Firma») tepadagi panelning o'ng tomonida. */
+.settings-page .settings__head { position: absolute; top: 6px; right: 0; margin: 0; min-height: 0; justify-content: flex-end; z-index: 1; }
+.settings-page .settings__head > div:first-child:not(:has(button, a, select, input)) { display: none; }
+.settings-page .settings__head:not(:has(button, a, select, input)) { display: none; }
+.settings-page { gap: 16px; }
+.settings-page > * + * { margin-top: 0; }
+.settings-page .settings__form { display: flex; flex-direction: column; gap: 16px; }
+
+.settings-page .card,
+.settings-page .panel { border-radius: 22px; border: 1px solid var(--border); background: var(--surface-1); box-shadow: none; overflow: hidden; }
+.settings-page .card + .card { margin-top: 16px; }
+.settings-page .card__header { border-bottom: 0; padding: 18px 20px 4px; }
+.settings-page .panel__head { border-bottom: 0; padding: 18px 20px 4px; }
+.settings-page .panel__title,
+.settings-page .card__title { color: var(--accent); font-size: 15px; font-weight: 600; letter-spacing: 0; }
+.settings-page .card__body { padding: 8px 20px 18px; }
+
+/* Ma'lumot qatorlari: qiymat yirik, nomi ostida kichik — orasida ingichka chiziq. */
+.settings-page .detail-list { display: flex; flex-direction: column; gap: 0; margin: 0; padding: 0; list-style: none; }
+.settings-page .detail-list > div,
+.settings-page .detail-list > li { display: flex; flex-direction: column-reverse; gap: 2px; padding: 12px 0; border-bottom: 1px solid var(--border); }
+.settings-page .detail-list > li { flex-direction: row; align-items: center; justify-content: space-between; }
+.settings-page .detail-list > :last-child { border-bottom: 0; }
+.settings-page .detail-list dt { font-size: 13px; color: var(--text-muted); font-weight: 400; }
+.settings-page .detail-list dd { margin: 0; font-size: 16px; color: var(--text-primary); }
+
+/* Maydonlar: ramkasiz, yumshoq fon. */
+.settings-page .input,
+.settings-page select,
+.settings-page textarea { background: var(--surface-2); border-color: transparent; border-radius: 12px; }
+.settings-page .input:focus,
+.settings-page select:focus,
+.settings-page textarea:focus { border-color: var(--accent); }
+.settings-page .field__label, .settings-page label > span:first-child { color: var(--text-muted); font-weight: 500; }
+
+/* Jadvallar: kartaning ichida, faqat qator chiziqlari. */
+.settings-page .card__body .table-wrap, .settings-page .panel__body .table-wrap { border: 0; border-radius: 0; margin: 0 -20px; box-shadow: none; }
+.settings-page > .table-wrap { border-radius: 22px; overflow: hidden; }
+.settings-page .table th { background: transparent; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--text-muted); }
+.settings-page .table th:first-child, .settings-page .table td:first-child { padding-left: 20px; }
+.settings-page .table th:last-child, .settings-page .table td:last-child { padding-right: 20px; }
+.settings-page .table tbody tr:hover { background: rgba(127,127,127,.06); }
+
+.settings-page .settings__savebar { border-radius: 22px; }
+
+@media (max-width: 720px) {
+  .settings-bar { margin-bottom: 14px; }
+  .settings-bar__title { font-size: 18px; }
+  .settings-bar__icon { display: none; }
+  .settings-page .card__header { padding: 16px 16px 2px; }
+  .settings-page .card__body { padding: 6px 16px 16px; }
+  .settings-page .card__body .table-wrap, .settings-page .panel__body .table-wrap { margin: 0 -16px; }
 }
