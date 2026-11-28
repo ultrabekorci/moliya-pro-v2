@@ -9,6 +9,8 @@
  */
 
 import { useCallback, useEffect, useState } from 'react';
+import { Icon } from '@/components/icons';
+import type { IconName } from '@/components/icons';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { call, errorMessage } from '@/lib/api';
 import { useApp, useToast } from '@/components/providers';
@@ -76,7 +78,12 @@ type Section =
 interface SectionItem {
   id: Section;
   label: string;
-  /** Yon menyuda nom yonida turadigan son. */
+  icon: IconName;
+  /** Ikonka foni rangi. */
+  tone: string;
+  /** Nom ostidagi qisqa izoh. */
+  hint: string;
+  /** Ro'yxatda nom yonida turadigan son. */
   count?: number;
   visible: boolean;
 }
@@ -94,116 +101,135 @@ export default function SettingsPage() {
     {
       label: 'Tashkilot',
       items: [
-        { id: 'general', label: 'Umumiy', visible: canConfig },
-        { id: 'fx', label: 'Valyuta kursi', visible: canConfig },
-        { id: 'import', label: 'Fayldan import', visible: canConfig },
+        { id: 'general', icon: 'settings', tone: 'slate', hint: 'Nomi, valyuta, xavfsizlik', label: 'Umumiy', visible: canConfig },
+        { id: 'fx', icon: 'dollar', tone: 'green', hint: 'Kurs manbai va qo‘lda kiritish', label: 'Valyuta kursi', visible: canConfig },
+        { id: 'import', icon: 'package', tone: 'orange', hint: 'Excel yoki CSV fayldan yozuvlar', label: 'Fayldan import', visible: canConfig },
       ],
     },
     {
       label: 'Ma’lumotnomalar',
       items: [
-        { id: 'firms', label: 'Firmalar', count: app.catalog.firms.length, visible: canCatalog },
-        { id: 'accounts', label: 'To‘lov turlari', count: app.catalog.accounts.length, visible: canCatalog },
-        { id: 'points', label: 'Savdo nuqtalari', count: app.catalog.points.length, visible: canCatalog },
-        { id: 'categories', label: 'Kategoriyalar', count: app.catalog.categories.length, visible: canCatalog },
+        { id: 'firms', icon: 'building', tone: 'indigo', hint: 'Firma va yuridik shaxslar', label: 'Firmalar', count: app.catalog.firms.length, visible: canCatalog },
+        { id: 'accounts', icon: 'card', tone: 'teal', hint: 'Kassa, karta, bank hisoblari', label: 'To‘lov turlari', count: app.catalog.accounts.length, visible: canCatalog },
+        { id: 'points', icon: 'store', tone: 'pink', hint: 'Do‘kon va filiallar', label: 'Savdo nuqtalari', count: app.catalog.points.length, visible: canCatalog },
+        { id: 'categories', icon: 'tag', tone: 'amber', hint: 'Kirim va chiqim turlari', label: 'Kategoriyalar', count: app.catalog.categories.length, visible: canCatalog },
       ],
     },
     {
       label: 'Oylik',
       items: [
-        { id: 'employees', label: 'Xodimlar', visible: canPayroll },
-        { id: 'deductions', label: 'Ushlab qolish turlari', visible: canPayroll },
+        { id: 'employees', icon: 'briefcase', tone: 'violet', hint: 'Xodimlar va maoshlar', label: 'Xodimlar', visible: canPayroll },
+        { id: 'deductions', icon: 'percent', tone: 'red', hint: 'Soliq, avans, jarima', label: 'Ushlab qolish turlari', visible: canPayroll },
       ],
     },
     {
       label: 'Jamoa',
       items: [
-        { id: 'members', label: 'Foydalanuvchilar', visible: canMembers },
-        { id: 'audit', label: 'Amallar tarixi', visible: canAudit },
+        { id: 'members', icon: 'users', tone: 'blue', hint: 'Jamoa a’zolari va rollar', label: 'Foydalanuvchilar', visible: canMembers },
+        { id: 'audit', icon: 'pulse', tone: 'cyan', hint: 'Kim, qachon, nima qildi', label: 'Amallar tarixi', visible: canAudit },
       ],
     },
     {
       label: 'Shaxsiy',
       items: [
         // Shaxsiy bo'limlar tashkilot huquqlariga bog'liq emas — har doim ochiq.
-        { id: 'profile', label: 'Hisobim', visible: true },
-        { id: 'providers', label: 'Kirish usullari', visible: true },
+        { id: 'profile', icon: 'user', tone: 'blue', hint: 'Ism, email, parol', label: 'Hisobim', visible: true },
+        { id: 'providers', icon: 'lock', tone: 'green', hint: 'Telegram, Google, parol', label: 'Kirish usullari', visible: true },
       ],
     },
   ];
 
   const available = groups.flatMap((group) => group.items.filter((item) => item.visible));
-  const [section, setSection] = useState<Section>(available[0]?.id ?? 'profile');
+  const router = useRouter();
 
-  // `?section=profile` — yuqori paneldagi profil menyusidan to'g'ridan-to'g'ri bo'limga.
+  // Bo'lim manzilda turadi (`?section=fx`): brauzerning «orqaga» tugmasi ham
+  // ro'yxatga qaytaradi, profil menyusidan esa to'g'ridan-to'g'ri ochiladi.
   const requested = useSearchParams().get('section');
-  /** Telefonda: bo'limlar ro'yxati yoki tanlangan bo'lim (kompyuterda ikkalasi yonma-yon). */
-  const [detail, setDetail] = useState(false);
-  useEffect(() => {
-    if (requested && available.some((item) => item.id === requested)) {
-      setSection(requested as Section);
-      setDetail(true);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [requested]);
+  const current = available.find((item) => item.id === requested) ?? null;
+  const section = current?.id ?? null;
 
-  return (
-    <div className={`settings${detail ? ' settings--detail' : ''}`}>
-      <nav className="settings__nav" aria-label="Sozlamalar bo‘limlari">
-        <div className="settings__nav-head">
-          <h1 className="settings__title">Sozlamalar</h1>
-          <span className="settings__subtitle">
-            {app.organization.name} · {ROLE_LABELS[app.role].toLowerCase()}
+  const open = (id: Section): void => {
+    router.push(`/settings?section=${id}`);
+    window.scrollTo({ top: 0 });
+  };
+
+  if (!section) {
+    return (
+      <div className="settings-home">
+        <h1 className="settings-home__title">Sozlamalar</h1>
+
+        <button type="button" className="settings-home__me" onClick={() => open('profile')}>
+          <span className="settings-home__avatar">{initialsOf(app.user.displayName)}</span>
+          <span className="settings-home__text">
+            <strong>{app.user.displayName}</strong>
+            <span>
+              {app.organization.name} · {ROLE_LABELS[app.role].toLowerCase()}
+            </span>
           </span>
-        </div>
+          <span className="settings-home__chev">
+            <Icon name="chevron" size={18} />
+          </span>
+        </button>
 
         {groups.map((group) => {
           const items = group.items.filter((item) => item.visible);
           if (items.length === 0) return null;
           return (
-            <div className="settings__group" key={group.label}>
-              <span className="settings__group-label">{group.label}</span>
-              {items.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  className={`settings__link${section === item.id ? ' settings__link--active' : ''}`}
-                  aria-current={section === item.id ? 'true' : undefined}
-                  onClick={() => {
-                    setSection(item.id);
-                    setDetail(true);
-                    window.scrollTo({ top: 0 });
-                  }}
-                >
-                  {item.label}
-                  {item.count === undefined ? null : <span className="settings__count">{item.count}</span>}
-                </button>
-              ))}
-            </div>
+            <section className="settings-home__group" key={group.label}>
+              <span className="settings-home__label">{group.label}</span>
+              <div className="settings-home__card">
+                {items.map((item) => (
+                  <button key={item.id} type="button" className="settings-home__item" onClick={() => open(item.id)}>
+                    <span className={`settings-home__icon settings-home__icon--${item.tone}`}>
+                      <Icon name={item.icon} size={20} />
+                    </span>
+                    <span className="settings-home__text">
+                      <strong>{item.label}</strong>
+                      <span>{item.hint}</span>
+                    </span>
+                    {item.count === undefined ? null : <span className="settings-home__count">{item.count}</span>}
+                    <span className="settings-home__chev">
+                      <Icon name="chevron" size={18} />
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </section>
           );
         })}
-      </nav>
-
-      <div className="settings__body">
-        <button type="button" className="settings__back" onClick={() => setDetail(false)}>
-          ← Sozlamalar
-        </button>
-        {section === 'general' ? <GeneralSection /> : null}
-        {section === 'fx' ? <FxSection /> : null}
-        {section === 'import' ? <ImportSection /> : null}
-        {section === 'firms' ? <CatalogSection kind="firm" /> : null}
-        {section === 'accounts' ? <CatalogSection kind="account" /> : null}
-        {section === 'points' ? <CatalogSection kind="point" /> : null}
-        {section === 'categories' ? <CatalogSection kind="category" /> : null}
-        {section === 'employees' ? <EmployeesSection /> : null}
-        {section === 'deductions' ? <DeductionTypesSection /> : null}
-        {section === 'members' ? <MembersTab /> : null}
-        {section === 'audit' ? <AuditTab /> : null}
-        {section === 'profile' ? <ProfileSection /> : null}
-        {section === 'providers' ? <ProvidersCard /> : null}
       </div>
+    );
+  }
+
+  return (
+    <div className="settings-page">
+      <button type="button" className="settings-page__back" onClick={() => router.push('/settings')}>
+        <span className="settings-page__back-icon">
+          <Icon name="chevron" size={18} />
+        </span>
+        Sozlamalar
+      </button>
+      {section === 'general' ? <GeneralSection /> : null}
+      {section === 'fx' ? <FxSection /> : null}
+      {section === 'import' ? <ImportSection /> : null}
+      {section === 'firms' ? <CatalogSection kind="firm" /> : null}
+      {section === 'accounts' ? <CatalogSection kind="account" /> : null}
+      {section === 'points' ? <CatalogSection kind="point" /> : null}
+      {section === 'categories' ? <CatalogSection kind="category" /> : null}
+      {section === 'employees' ? <EmployeesSection /> : null}
+      {section === 'deductions' ? <DeductionTypesSection /> : null}
+      {section === 'members' ? <MembersTab /> : null}
+      {section === 'audit' ? <AuditTab /> : null}
+      {section === 'profile' ? <ProfileSection /> : null}
+      {section === 'providers' ? <ProvidersCard /> : null}
     </div>
   );
+}
+
+function initialsOf(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  const letters = (parts[0]?.charAt(0) ?? '') + (parts.length > 1 ? (parts[parts.length - 1]?.charAt(0) ?? '') : '');
+  return letters.toUpperCase() || '?';
 }
 
 // ---------------------------------------------------------------------------
