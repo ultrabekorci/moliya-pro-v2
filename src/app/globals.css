@@ -5190,6 +5190,38 @@ input[type='radio'] {
   }
 }
 
+/* --- Sozlamalar telefonda: ro'yxat → bo'lim ------------------------------ */
+
+.settings__back {
+  display: none;
+}
+
+@media (max-width: 720px) {
+  .settings:not(.settings--detail) .settings__body {
+    display: none;
+  }
+
+  .settings--detail .settings__nav {
+    display: none;
+  }
+
+  .settings__back {
+    display: inline-flex;
+    align-self: flex-start;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 12px;
+    padding: 8px 14px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--surface-1);
+    color: var(--text-primary);
+    font: inherit;
+    font-size: 14px;
+    font-weight: 600;
+  }
+}
+
 /* --- Dashboard vidjetlari ------------------------------------------------- */
 
 .tone-teal { --tone: var(--tone-teal); }

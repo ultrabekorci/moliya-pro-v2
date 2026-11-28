@@ -198,10 +198,6 @@ export function UserMenu() {
             <Icon name="user" size={17} />
             Hisobim
           </Link>
-          <Link className="user-menu__item" role="menuitem" href="/settings" onClick={close}>
-            <Icon name="settings" size={17} />
-            Sozlamalar
-          </Link>
           <Link className="user-menu__item" role="menuitem" href="/settings?section=providers" onClick={close}>
             <Icon name="lock" size={17} />
             Kirish usullari

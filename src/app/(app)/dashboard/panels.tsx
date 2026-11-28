@@ -127,7 +127,7 @@ export function RecentFeed({ rows, loading }: { rows: readonly Transaction[]; lo
     return named?.name ?? (tx.note.trim() || '—');
   };
 
-  const KIND_ICON: Record<TransactionKind, IconName> = { income: 'arrowDown', expense: 'arrowUp', transfer: 'transactions' };
+  const KIND_ICON: Record<TransactionKind, IconName> = { income: 'arrowUp', expense: 'arrowDown', transfer: 'transactions' };
 
   return (
     <section className="card-x card-x--flush">
