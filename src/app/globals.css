@@ -7112,3 +7112,20 @@ button.tg-row:hover { background: rgba(127,127,127,.07); }
   .rep-kpi__row > :last-child { display: none; }
   .rep-kpi__icon { display: none; }
 }
+
+/* Chop etish doim yorug' mavzuda — qorong'i mavzu qog'ozda o'qilmaydi. */
+@media print {
+  :root, :root:not([data-theme='light']), :root[data-theme='dark'], html[data-tg-app] {
+    color-scheme: light;
+    --surface-0: #ffffff; --surface-1: #ffffff; --surface-2: #f1f3f8;
+    --border: #d9dde5; --border-strong: #c3c9d4;
+    --text-primary: #0f1729; --text-secondary: #4a5568; --text-muted: #6b7587;
+    --accent: #0d9488; --accent-ink: #ffffff; --accent-soft: #e6f6f4;
+    --danger: #e11d48; --success: #0d9488; --warning: #f59e0b;
+    --viz-income: #0d9488; --viz-expense: #d97706; --viz-bar: #0d9488; --viz-grid: #eceff4;
+    --tone-teal: #0d9488; --tone-amber: #d97706; --tone-blue: #3b82f6; --tone-rose: #e11d48;
+  }
+  body { color: #0f1729 !important; }
+  .reports .table thead th, .reports .table-total td, .reports .table tfoot td { background: #f1f3f8 !important; color: #0f1729 !important; }
+  .rep-kpi, .reports .card-x, .reports .panel { background: #ffffff !important; }
+}
