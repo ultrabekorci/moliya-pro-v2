@@ -430,12 +430,17 @@ export function Modal({
   children,
   footer,
   wide,
+  icon,
+  className,
 }: {
   title: string;
   onClose: () => void;
   children: ReactNode;
   footer?: ReactNode;
   wide?: boolean;
+  /** Sarlavha yonidagi ikonka. */
+  icon?: ReactNode;
+  className?: string;
 }) {
   const [mounted, setMounted] = useState(false);
 
@@ -461,8 +466,14 @@ export function Modal({
         if (event.target === event.currentTarget) onClose();
       }}
     >
-      <div className={`modal${wide ? ' modal--wide' : ''}`} role="dialog" aria-modal="true" aria-label={title}>
+      <div
+        className={`modal${wide ? ' modal--wide' : ''}${className ? ` ${className}` : ''}`}
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+      >
         <div className="modal__header">
+          {icon ? <span className="modal__icon">{icon}</span> : null}
           <h2 className="modal__title">{title}</h2>
           <IconButton label="Yopish" icon="✕" onClick={onClose} />
         </div>

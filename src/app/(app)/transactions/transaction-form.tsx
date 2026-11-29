@@ -13,6 +13,9 @@ import { useToast } from '@/components/providers';
 import { useApp } from '@/components/providers';
 import { Button, Field, FormError, Modal, Select, useFormSubmit } from '@/components/ui';
 import { minorToMajor } from '@/shared/money';
+import { Icon } from '@/components/icons';
+import type { IconName } from '@/components/icons';
+import { AccountIcon } from '@/components/entity-icons';
 import type { SaveTransactionInput } from '@/shared/api';
 import type { TransactionBatch, TransactionKind } from '@/shared/types';
 
@@ -128,18 +131,88 @@ export function TransactionForm({
     );
   }
 
-  const accountOptions = methods.map((account) => ({
-    value: account.id,
-    label: `${account.name} (${account.currency})`,
-  }));
+  /** Kassani tanlash — ro'yxat emas, bosiladigan plitkalar. */
+  const accountPicker = ({
+    value,
+    onChange,
+    exclude,
+    label,
+  }: {
+    value: string;
+    onChange: (id: string) => void;
+    exclude?: string;
+    label: string;
+  }) => (
+    <div className="field">
+      <span className="field__label">{label}</span>
+      <div className="tx-picker" role="radiogroup" aria-label={label}>
+        {methods
+          .filter((account) => account.id !== exclude)
+          .map((account) => (
+            <button
+              key={account.id}
+              type="button"
+              role="radio"
+              aria-checked={value === account.id}
+              className={`tx-pick${value === account.id ? ' tx-pick--on' : ''}`}
+              onClick={() => onChange(account.id)}
+            >
+              <span className="tx-pick__icon">
+                <AccountIcon account={account} size={18} />
+              </span>
+              <span className="tx-pick__name">{account.name}</span>
+              {account.currency !== app.baseCurrency ? <span className="tx-pick__cur">{account.currency}</span> : null}
+            </button>
+          ))}
+      </div>
+    </div>
+  );
+
+  /** Katta summa maydoni — valyuta o'ng tomonda. */
+  const bigAmount = ({ value, onChange, currency, label }: { value: string; onChange: (v: string) => void; currency: string; label: string }) => (
+    <label className="tx-amount">
+      <span className="tx-amount__label">{label}</span>
+      <span className="tx-amount__row">
+        <input
+          className="tx-amount__input"
+          inputMode="decimal"
+          placeholder="0"
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+        />
+        <span className="tx-amount__cur">{currency === 'UZS' ? 'so‘m' : currency}</span>
+      </span>
+    </label>
+  );
+
+  // Kirimda jami — valyuta bo'yicha.
+  const incomeTotals = new Map<string, number>();
+  if (kind === 'income') {
+    for (const account of incomeMethods) {
+      const raw = (entries[account.id] ?? '').replace(/\s/g, '').replace(',', '.');
+      const value = Number(raw);
+      if (raw !== '' && Number.isFinite(value)) incomeTotals.set(account.currency, (incomeTotals.get(account.currency) ?? 0) + value);
+    }
+  }
+  const totalText = [...incomeTotals]
+    .map(([currency, value]) => `${value.toLocaleString('ru-RU', { maximumFractionDigits: 2 })} ${currency === 'UZS' ? 'so‘m' : currency}`)
+    .join(' · ');
+
+  const KIND_ICON: Record<TransactionKind, IconName> = { income: 'arrowUp', expense: 'arrowDown', transfer: 'transactions' };
 
   return (
     <Modal
       title={`${KIND_LABELS[kind]}${isEdit ? ' — tahrirlash' : ''}`}
       onClose={onClose}
-      wide={kind === 'income'}
+      className={`tx-modal tx-modal--${kind}`}
+      icon={<Icon name={KIND_ICON[kind]} size={20} />}
       footer={
         <>
+          {kind === 'income' ? (
+            <span className="tx-total">
+              Jami <b>{totalText || '0'}</b>
+            </span>
+          ) : null}
           <Button onClick={onClose}>Bekor qilish</Button>
           <Button variant="primary" type="submit" form="transaction-form" busy={form.busy}>
             {isEdit ? 'Saqlash' : 'Qo‘shish'}
@@ -147,57 +220,60 @@ export function TransactionForm({
         </>
       }
     >
-      <form className="form" onSubmit={form.submit} id="transaction-form">
-        <Field label="Sana">
-          {(id) => (
-            <input
-              id={id}
-              className="input"
-              type="date"
-              value={date}
-              onChange={(event) => setDate(event.target.value)}
-              required
-            />
-          )}
-        </Field>
+      <form className="form tx-form" onSubmit={form.submit} id="transaction-form">
+        {kind === 'expense' ? (
+          bigAmount({ label: 'Summa', value: amount, onChange: setAmount, currency: accountId ? currencyOf(accountId) : app.baseCurrency })
+        ) : null}
+        {kind === 'transfer' ? (
+          bigAmount({ label: 'Chiqadigan summa', value: amount, onChange: setAmount, currency: accountId ? currencyOf(accountId) : app.baseCurrency })
+        ) : null}
 
-        {kind === 'income' ? (
-          <>
+        <div className="tx-row">
+          <Field label="Sana">
+            {(id) => (
+              <input id={id} className="input" type="date" value={date} onChange={(event) => setDate(event.target.value)} required />
+            )}
+          </Field>
+          {kind !== 'transfer' ? (
             <Field label="Savdo nuqtasi">
               {(id) => (
                 <Select
                   id={id}
                   value={pointId}
                   onChange={setPointId}
-                  placeholder="Tanlanmagan"
+                  placeholder={kind === 'income' ? 'Tanlanmagan' : 'Umumiy'}
                   options={points.map((point) => ({ value: point.id, label: point.name }))}
                 />
               )}
             </Field>
+          ) : null}
+        </div>
 
-            <div className="field">
-              <span className="field__label">Summalar</span>
-              <div className="amount-grid">
-                {incomeMethods.map((account) => (
-                  <label className="amount-grid__row" key={account.id}>
-                    <span className="amount-grid__label">
-                      <span>{account.name}</span>
-                      <span className="amount-grid__currency">{account.currency}</span>
+        {kind === 'income' ? (
+          <div className="field">
+            <span className="field__label">Summalar</span>
+            <div className="tx-lines">
+              {incomeMethods.map((account) => {
+                const filled = (entries[account.id] ?? '').trim() !== '';
+                return (
+                  <label className={`tx-line${filled ? ' tx-line--on' : ''}`} key={account.id}>
+                    <span className="tx-pick__icon">
+                      <AccountIcon account={account} size={18} />
                     </span>
+                    <span className="tx-line__name">{account.name}</span>
                     <input
-                      className="input"
+                      className="tx-line__input"
                       inputMode="decimal"
                       placeholder="0"
                       value={entries[account.id] ?? ''}
-                      onChange={(event) =>
-                        setEntries((current) => ({ ...current, [account.id]: event.target.value }))
-                      }
+                      onChange={(event) => setEntries((current) => ({ ...current, [account.id]: event.target.value }))}
                     />
+                    <span className="tx-line__cur">{account.currency === 'UZS' ? 'so‘m' : account.currency}</span>
                   </label>
-                ))}
-              </div>
+                );
+              })}
             </div>
-          </>
+          </div>
         ) : null}
 
         {kind === 'expense' ? (
@@ -213,84 +289,19 @@ export function TransactionForm({
                 />
               )}
             </Field>
-
-            <Field
-              label="Savdo nuqtasi">
-              {(id) => (
-                <Select
-                  id={id}
-                  value={pointId}
-                  onChange={setPointId}
-                  placeholder="Umumiy (firmaga bog‘lanmagan)"
-                  options={points.map((point) => ({ value: point.id, label: point.name }))}
-                />
-              )}
-            </Field>
-
-            <Field label="Kassa">
-              {(id) => (
-                <Select id={id} value={accountId} onChange={setAccountId} placeholder="Tanlang…" options={accountOptions} />
-              )}
-            </Field>
-
-            <Field label="Summa" hint={accountId ? currencyOf(accountId) : undefined}>
-              {(id) => (
-                <input
-                  id={id}
-                  className="input"
-                  inputMode="decimal"
-                  placeholder="0"
-                  value={amount}
-                  onChange={(event) => setAmount(event.target.value)}
-                />
-              )}
-            </Field>
+            {accountPicker({ label: 'Kassa', value: accountId, onChange: setAccountId })}
           </>
         ) : null}
 
         {kind === 'transfer' ? (
           <>
-            <Field label="Qayerdan">
-              {(id) => (
-                <Select id={id} value={accountId} onChange={setAccountId} placeholder="Tanlang…" options={accountOptions} />
-              )}
-            </Field>
-            <Field label="Chiqadigan summa" hint={accountId ? currencyOf(accountId) : undefined}>
-              {(id) => (
-                <input
-                  id={id}
-                  className="input"
-                  inputMode="decimal"
-                  placeholder="0"
-                  value={amount}
-                  onChange={(event) => setAmount(event.target.value)}
-                />
-              )}
-            </Field>
-            <Field label="Qayerga">
-              {(id) => (
-                <Select
-                  id={id}
-                  value={counterAccountId}
-                  onChange={setCounterAccountId}
-                  placeholder="Tanlang…"
-                  options={accountOptions}
-                />
-              )}
-            </Field>
+            {accountPicker({ label: 'Qayerdan', value: accountId, onChange: setAccountId })}
+            <div className="tx-arrow" aria-hidden="true">
+              <Icon name="arrowDown" size={18} />
+            </div>
+            {accountPicker({ label: 'Qayerga', value: counterAccountId, onChange: setCounterAccountId, exclude: accountId })}
             {!sameCurrency && counterAccountId ? (
-              <Field label="Tushadigan summa" hint={currencyOf(counterAccountId)}>
-                {(id) => (
-                  <input
-                    id={id}
-                    className="input"
-                    inputMode="decimal"
-                    placeholder="0"
-                    value={counterAmount}
-                    onChange={(event) => setCounterAmount(event.target.value)}
-                  />
-                )}
-              </Field>
+              bigAmount({ label: 'Tushadigan summa', value: counterAmount, onChange: setCounterAmount, currency: currencyOf(counterAccountId) })
             ) : null}
           </>
         ) : null}
@@ -301,6 +312,7 @@ export function TransactionForm({
               id={id}
               className="input"
               rows={2}
+              placeholder="Ixtiyoriy"
               maxLength={app.config.maxNoteLength}
               value={note}
               onChange={(event) => setNote(event.target.value)}
@@ -309,7 +321,6 @@ export function TransactionForm({
         </Field>
 
         <FormError message={form.error} />
-
       </form>
     </Modal>
   );
