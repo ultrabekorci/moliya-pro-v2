@@ -36,7 +36,16 @@ const KIND_LABELS: Record<TransactionKind, string> = {
   transfer: "O'tkazma",
 };
 
-const PAGE_SIZE = 50;
+const PAGE_SIZE = 25;
+const SIZE_KEY = 'moliya.tx.pageSize';
+
+/** Hisob nomi bo'yicha doimiy rang — bir hisob har joyda bir xil rangda. */
+function chipTone(name: string): string {
+  const tones = ['teal', 'violet', 'blue', 'amber', 'rose', 'green'];
+  let h = 0;
+  for (const ch of name.toLowerCase()) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return tones[h % tones.length]!;
+}
 
 export default function TransactionsPage() {
   const app = useApp();
@@ -53,6 +62,15 @@ export default function TransactionsPage() {
   const [start, setStart] = useState('');
   const [end, setEnd] = useState('');
   const [offset, setOffset] = useState(0);
+  const [pageSize, setPageSize] = useState(PAGE_SIZE);
+  useEffect(() => {
+    try {
+      const saved = Number(window.localStorage.getItem(SIZE_KEY));
+      if ([10, 25, 50, 100].includes(saved)) setPageSize(saved);
+    } catch {
+      // localStorage bloklangan bo'lishi mumkin.
+    }
+  }, []);
   const [page, setPage] = useState<TransactionPage | null>(null);
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState<TransactionBatch | null>(null);
@@ -120,7 +138,7 @@ export default function TransactionsPage() {
       const result = await call('tx.listGrouped', {
         filter: filter as never,
         offset,
-        limit: PAGE_SIZE,
+        limit: pageSize,
       });
       setPage(result);
     } catch (error) {
@@ -129,7 +147,7 @@ export default function TransactionsPage() {
     } finally {
       setLoading(false);
     }
-  }, [kind, debouncedSearch, start, end, offset, scope, toast]);
+  }, [kind, debouncedSearch, start, end, offset, pageSize, scope, toast]);
 
   useEffect(() => {
     void load();
@@ -189,7 +207,7 @@ export default function TransactionsPage() {
     return (
       <span className="chip-list">
         {names.map((name) => (
-          <span className="mini-chip" key={name}>
+          <span className={`mini-chip mini-chip--${chipTone(name)}`} key={name}>
             {name}
           </span>
         ))}
@@ -244,15 +262,18 @@ export default function TransactionsPage() {
                 <div className={`balance tone-${TONE_CYCLE[index % TONE_CYCLE.length]}`} key={balance.accountId}>
                   <span className="balance__top">
                     <span className="chip-icon chip-icon--sm">
-                      <AccountIcon account={balance} size={15} />
+                      <AccountIcon account={balance} size={20} />
                     </span>
                     <span className="balance__name">{balance.name}</span>
                   </span>
                   <strong
                     className={`balance__value${balance.balanceMinor < 0 ? ' balance__value--negative' : ''}`}
                   >
-                    {formatMinor(balance.balanceMinor, balance.currency, { withSymbol: true })}
+                    {balance.currency === 'UZS'
+                      ? formatMinor(balance.balanceMinor, balance.currency)
+                      : formatMinor(balance.balanceMinor, balance.currency, { withSymbol: true })}
                   </strong>
+                  {balance.currency === 'UZS' ? <span className="balance__unit">so‘m</span> : null}
                 </div>
               ))}
           </div>
@@ -388,7 +409,7 @@ export default function TransactionsPage() {
                   ...(canEdit || canDelete
                     ? [
                         {
-                          header: '',
+                          header: 'Amallar',
                           width: '96px',
                           align: 'right' as const,
                           render: (batch: TransactionBatch) => (
@@ -452,7 +473,22 @@ export default function TransactionsPage() {
             </div>
           </>
         )}
-        <Pager offset={offset} limit={PAGE_SIZE} total={page?.total ?? 0} onChange={setOffset} />
+        <Pager
+          offset={offset}
+          limit={pageSize}
+          total={page?.total ?? 0}
+          onChange={setOffset}
+          unit="ta tranzaksiya"
+          onLimitChange={(next) => {
+            setPageSize(next);
+            setOffset(0);
+            try {
+              window.localStorage.setItem(SIZE_KEY, String(next));
+            } catch {
+              // e'tiborsiz
+            }
+          }}
+        />
       </section>
 
       {creating || editing ? (

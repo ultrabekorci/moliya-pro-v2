@@ -346,27 +346,76 @@ export function Pager({
   limit,
   total,
   onChange,
+  onLimitChange,
+  unit = 'ta yozuv',
 }: {
   offset: number;
   limit: number;
   total: number;
   onChange: (offset: number) => void;
+  /** Berilsa, «Har sahifada» tanlovi chiqadi. */
+  onLimitChange?: (limit: number) => void;
+  unit?: string;
 }) {
-  if (total <= limit) return null;
-  const from = offset + 1;
-  const to = Math.min(offset + limit, total);
+  if (total === 0 || (total <= limit && !onLimitChange)) return null;
+  const pages = Math.max(1, Math.ceil(total / limit));
+  const current = Math.floor(offset / limit) + 1;
+  // 1 … 4 5 [6] 7 8 … 20
+  const shown: (number | '…')[] = [];
+  for (let n = 1; n <= pages; n += 1) {
+    if (n === 1 || n === pages || Math.abs(n - current) <= 2) shown.push(n);
+    else if (shown[shown.length - 1] !== '…') shown.push('…');
+  }
+  const go = (n: number): void => onChange((Math.min(Math.max(n, 1), pages) - 1) * limit);
 
   return (
     <div className="pager">
-      <Button disabled={offset === 0} onClick={() => onChange(Math.max(0, offset - limit))}>
-        ← Oldingi
-      </Button>
+      {onLimitChange ? (
+        <label className="pager__size">
+          <span>Har sahifada:</span>
+          <select className="input input--compact" value={limit} onChange={(event) => onLimitChange(Number(event.target.value))}>
+            {[10, 25, 50, 100].map((n) => (
+              <option key={n} value={n}>
+                {n}
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : (
+        <span />
+      )}
+      {pages > 1 ? (
+        <div className="pager__pages">
+          <button type="button" className="pager__btn" aria-label="Oldingi" disabled={current === 1} onClick={() => go(current - 1)}>
+            ‹
+          </button>
+          {shown.map((n, index) =>
+            n === '…' ? (
+              <span key={`gap-${index}`} className="pager__gap">
+                …
+              </span>
+            ) : (
+              <button
+                key={n}
+                type="button"
+                className={`pager__btn${n === current ? ' pager__btn--active' : ''}`}
+                aria-current={n === current ? 'page' : undefined}
+                onClick={() => go(n)}
+              >
+                {n}
+              </button>
+            ),
+          )}
+          <button type="button" className="pager__btn" aria-label="Keyingi" disabled={current === pages} onClick={() => go(current + 1)}>
+            ›
+          </button>
+        </div>
+      ) : (
+        <span />
+      )}
       <span className="pager__info">
-        {from}–{to} / {total}
+        <b>{total.toLocaleString('ru-RU')}</b> {unit}
       </span>
-      <Button disabled={to >= total} onClick={() => onChange(offset + limit)}>
-        Keyingi →
-      </Button>
     </div>
   );
 }

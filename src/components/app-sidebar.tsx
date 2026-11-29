@@ -153,6 +153,18 @@ function RateCard() {
   );
 }
 
+/** Yon menyuni yig'ish/ochish — holat brauzerda eslab qolinadi. */
+function toggleSidebar(): void {
+  const root = document.documentElement;
+  const next = root.dataset.sidebar === 'collapsed' ? 'open' : 'collapsed';
+  root.dataset.sidebar = next;
+  try {
+    window.localStorage.setItem('moliya.sidebar', next);
+  } catch {
+    // e'tiborsiz
+  }
+}
+
 export function AppSidebar() {
   const { allowed } = useApp();
   const pathname = usePathname();
@@ -167,6 +179,13 @@ export function AppSidebar() {
 
   return (
     <aside className="sidebar">
+      <div className="sidebar__app">
+        <span className="sidebar__app-logo" aria-hidden="true">
+          <Icon name="wallet" size={18} />
+        </span>
+        <strong className="sidebar__app-name">Moliya Pro</strong>
+        <span className="sidebar__app-tag">v2</span>
+      </div>
       <OrganizationSwitcher />
 
       <nav className="sidebar__nav">
@@ -194,6 +213,10 @@ export function AppSidebar() {
 
       <div className="sidebar__foot">
         <RateCard />
+        <button type="button" className="sidebar__collapse" onClick={toggleSidebar} title="Menyuni yig‘ish">
+          <Icon name="panel" size={18} />
+          <span className="sidebar__label">Menyuni yig‘ish</span>
+        </button>
       </div>
     </aside>
   );
