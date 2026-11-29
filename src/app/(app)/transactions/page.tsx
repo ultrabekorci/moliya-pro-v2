@@ -483,14 +483,13 @@ export default function TransactionsPage() {
                       : kind === 'expense'
                         ? (app.categoryById(batch.categoryId)?.name ?? '—')
                         : accountsOf(batch);
-                  const meta =
-                    kind === 'transfer' ? formatHuman(batch.date) : `${accountsOf(batch)} · ${formatHuman(batch.date)}`;
+                  const meta = kind === 'transfer' ? '' : accountsOf(batch);
                   return (
                     <div key={batch.batchId} className="tg-tx-card">
                       <div className="tg-tx-card__top">
                         <div className="tg-tx-card__main">
                           <span className="tg-tx-card__title">{title}</span>
-                          <span className="tg-tx-card__meta">{meta}</span>
+                          {meta ? <span className="tg-tx-card__meta">{meta}</span> : null}
                         </div>
                         <span className={`tg-tx-card__amount tg-tx-card__amount--${batch.kind}`}>
                           {amountOf(batch)}
