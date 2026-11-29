@@ -7089,3 +7089,26 @@ button.tg-row:hover { background: rgba(127,127,127,.07); }
 .slice-switch__item:hover { color: var(--text-primary); border-color: var(--border-strong); }
 .slice-switch__item--on { background: var(--accent); border-color: var(--accent); color: #fff; box-shadow: 0 6px 14px -8px var(--accent); }
 @media (max-width: 720px) { .slice-switch { flex-wrap: nowrap; overflow-x: auto; } .slice-switch__item { flex-shrink: 0; } }
+
+/* --- Hisobot PDF: sahifaga sig'sin, ortiqcha boshqaruvlar ko'rinmasin ------ */
+@media print {
+  @page { size: A4 portrait; margin: 10mm; }
+  html, body { background: #ffffff !important; }
+  .tg-mobile-header, .slice-switch, .report-legend, .reports .segmented, .pnl-table__bars, .pnl-table__bars-head, .firm-hero__back { display: none !important; }
+  .app-main, .content { max-width: none !important; width: 100% !important; margin: 0 !important; padding: 0 !important; }
+  .reports { gap: 10px !important; }
+  .reports * { box-shadow: none !important; }
+  .reports .dash-row, .reports .dash-row--main { display: block !important; }
+  .reports .dash-row > * + * { margin-top: 10px; }
+  .reports .card-x, .reports .panel { break-inside: auto; border: 1px solid #cccccc !important; background: #ffffff !important; }
+  .reports .table-wrap { overflow: visible !important; }
+  .reports .table { width: 100% !important; font-size: 10px; }
+  .reports .table th, .reports .table td { padding: 5px 6px !important; }
+  .reports .table tr { break-inside: avoid; }
+  .rep-kpis { grid-template-columns: repeat(4, 1fr) !important; gap: 6px !important; }
+  .rep-kpi { padding: 10px !important; background: #ffffff !important; border: 1px solid #cccccc !important; }
+  .rep-kpi__value { font-size: 18px !important; }
+  .rep-kpi__row { font-size: 9px; grid-template-columns: 1fr auto; }
+  .rep-kpi__row > :last-child { display: none; }
+  .rep-kpi__icon { display: none; }
+}

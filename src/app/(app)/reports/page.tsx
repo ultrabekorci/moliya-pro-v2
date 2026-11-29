@@ -105,8 +105,6 @@ export default function ReportsPage() {
   const [previousRange, setPreviousRange] = useState<DateRange | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [summary, setSummary] = useState('');
-  const [summarizing, setSummarizing] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -121,11 +119,12 @@ export default function ReportsPage() {
       const [data, ago] = await Promise.all([
         call('tx.report', { range: resolved, previousRange: previous, ...filters }),
         // O'tgan yilning shu davri — solishtirish uchun. Xato bo'lsa ustun bo'sh qoladi.
-        call('tx.dashboard', { range: yearAgo, previousRange: yearAgo, firmId: filters.firmId }).catch(() => null),
+        call('tx.report', { range: yearAgo, previousRange: yearAgo, ...filters })
+          .then((r) => r.stats)
+          .catch(() => null),
       ]);
       setResult(data);
       setLastYear(ago);
-      setSummary('');
     } catch (caught) {
       setError(errorMessage(caught));
       toast(errorMessage(caught), 'error');
@@ -156,7 +155,9 @@ export default function ReportsPage() {
 
   const periodLabel = (period: string, periods: readonly string[]): string => {
     const oneYear = new Set(periods.map((item) => item.slice(0, 4))).size <= 1;
-    return period.length === 4 || oneYear ? formatShort(period) : `${formatShort(period)} ${period.slice(2, 4)}`;
+    return period.length === 4 || oneYear
+      ? formatShort(period)
+      : `${formatShort(period)} ${period.slice(2, 4)}`;
   };
 
   /** Yozuvlar ro'yxatiga havola — hisobotdagi raqam ortidagi tranzaksiyalar. */
@@ -198,7 +199,11 @@ export default function ReportsPage() {
   // --- Excel -----------------------------------------------------------------
 
   const major = (minor: number): XlsxCell => ({ value: minorToMajor(minor, currency), format: 'money' });
-  const majorBold = (minor: number): XlsxCell => ({ value: minorToMajor(minor, currency), format: 'money', bold: true });
+  const majorBold = (minor: number): XlsxCell => ({
+    value: minorToMajor(minor, currency),
+    format: 'money',
+    bold: true,
+  });
   const bold = (text: string): XlsxCell => ({ text, bold: true });
   const pct = (value: number | null, strong = false): XlsxCell =>
     value === null ? '—' : { value: value / 100, format: 'percent', bold: strong };
@@ -209,8 +214,21 @@ export default function ReportsPage() {
     rows: [
       [bold(name), ...slice.periods.map((period) => bold(periodLabel(period, slice.periods))), bold('Jami')],
       ...slice.rows.map((row) => [row.name, ...row.values.map(major), majorBold(row.totalMinor)]),
+      [
+        bold('Jami'),
+        ...slice.periods.map((_, index) =>
+          majorBold(slice.rows.reduce((sum, row) => sum + (row.values[index] ?? 0), 0)),
+        ),
+        majorBold(slice.rows.reduce((sum, row) => sum + row.totalMinor, 0)),
+      ],
     ],
   });
+
+  const filterText = [
+    firmId ? `Firma: ${app.catalog.firms.find((f) => f.id === firmId)?.name ?? ''}` : 'Barcha firmalar',
+    pointId ? `Nuqta: ${app.catalog.points.find((p) => p.id === pointId)?.name ?? ''}` : 'Barcha nuqtalar',
+    accountId ? `Kassa: ${app.accountById(accountId)?.name ?? ''}` : 'Barcha kassalar',
+  ].join(' · ');
 
   const exportExcel = (): void => {
     if (!stats || !result) return;
@@ -221,8 +239,12 @@ export default function ReportsPage() {
         rows: [
           [bold(app.organization.name)],
           [`Davr: ${rangeText}`, `Valyuta: ${currency}`],
+          [filterText],
           [],
-          [bold('Ko‘rsatkich'), ...columns.map((column) => bold(`${column.title} (${rangeLabel(column.span)})`))],
+          [
+            bold('Ko‘rsatkich'),
+            ...columns.map((column) => bold(`${column.title} (${rangeLabel(column.span)})`)),
+          ],
           ...compareRows.map((row) => [
             row.label,
             ...columns.map((column): XlsxCell => {
@@ -240,16 +262,26 @@ export default function ReportsPage() {
         name: 'Firmalar',
         widths: [26, 16, 16, 16, 16, 16, 10],
         rows: [
-          [bold('Firma'), bold('Kirim'), bold('Bevosita chiqim'), bold('Umumiy chiqim'), bold('Jami chiqim'), bold('Foyda'), bold('Marja')],
-          ...report.columns.map((column) => [
-            column.name,
-            major(column.incomeMinor),
-            major(column.directExpenseMinor),
-            major(column.sharedExpenseMinor),
-            major(column.expenseMinor),
-            major(column.profitMinor),
-            pct(column.marginPercent),
-          ]),
+          [
+            bold('Firma'),
+            bold('Kirim'),
+            bold('Bevosita chiqim'),
+            bold('Umumiy chiqim'),
+            bold('Jami chiqim'),
+            bold('Foyda'),
+            bold('Marja'),
+          ],
+          ...report.columns
+            .filter((column) => column.incomeMinor !== 0 || column.expenseMinor !== 0)
+            .map((column) => [
+              column.name,
+              major(column.incomeMinor),
+              major(column.directExpenseMinor),
+              major(column.sharedExpenseMinor),
+              major(column.expenseMinor),
+              major(column.profitMinor),
+              pct(column.marginPercent),
+            ]),
           [
             bold('Jami'),
             majorBold(report.total.incomeMinor),
@@ -268,53 +300,64 @@ export default function ReportsPage() {
           name: `Dinamika - ${item.label}`,
           widths: [26, ...trend.periods.map(() => 14), 16],
           rows: [
-            [bold('Firma'), ...trend.periods.map((period) => bold(periodLabel(period, trend.periods))), bold('Jami')],
-            ...trend.rows.map((row) => [
-              row.name,
-              ...row[item.id].map(major),
-              majorBold(row[item.id].reduce((sum, value) => sum + value, 0)),
-            ]),
+            [
+              bold('Firma'),
+              ...trend.periods.map((period) => bold(periodLabel(period, trend.periods))),
+              bold('Jami'),
+            ],
+            ...trend.rows
+              .filter((row) => row[item.id].some((value) => value !== 0))
+              .map((row) => [
+                row.name,
+                ...row[item.id].map(major),
+                majorBold(row[item.id].reduce((sum, value) => sum + value, 0)),
+              ]),
+            [
+              bold('Jami'),
+              ...trend.total[item.id].map(majorBold),
+              majorBold(trend.total[item.id].reduce((sum, value) => sum + value, 0)),
+            ],
           ],
         });
       }
+    }
+    if (stats.trend.length > 0) {
+      sheets.push({
+        name: 'Kunlik',
+        widths: [14, 16, 16, 16],
+        rows: [
+          [bold('Kun'), bold('Kirim'), bold('Chiqim'), bold('Sof foyda')],
+          ...stats.trend.map((point) => [
+            point.key,
+            major(point.incomeMinor),
+            major(point.expenseMinor),
+            major(point.incomeMinor - point.expenseMinor),
+          ]),
+          [
+            bold('Jami'),
+            majorBold(stats.current.incomeMinor),
+            majorBold(stats.current.expenseMinor),
+            majorBold(stats.current.profitMinor),
+          ],
+        ],
+      });
     }
     sheets.push(sliceSheet('Savdo nuqtalari', result.pointTrend));
     sheets.push(sliceSheet('Chiqim kategoriyalari', result.categoryTrend));
     downloadXlsx(`hisobot-${range?.start ?? ''}-${range?.end ?? ''}.xlsx`, sheets);
   };
 
-  const askSummary = (): void => {
-    void (async () => {
-      setSummarizing(true);
-      try {
-        const resolved = resolvePeriod(preset, app.today, { start: customStart, end: customEnd });
-        const found = await call('ai.summary', {
-          range: resolved,
-          previousRange: previousPeriod(preset, resolved, app.today),
-          firmId: firmId || null,
-          pointId: pointId || null,
-          accountId: accountId || null,
-        });
-        setSummary(found.text);
-      } catch (caught) {
-        toast(errorMessage(caught), 'error');
-      } finally {
-        setSummarizing(false);
-      }
-    })();
-  };
-
   // --- Ko'rinishlar ----------------------------------------------------------
 
-  const firmColumn = firmId && report ? (report.columns.find((column) => column.id === firmId) ?? null) : null;
+  const firmColumn =
+    firmId && report ? (report.columns.find((column) => column.id === firmId) ?? null) : null;
   const firmTrendRow = firmId && trend ? (trend.rows.find((row) => row.id === firmId) ?? null) : null;
 
   const renderMatrix = (slice: SliceTrend, sliceKind: 'points' | 'categories') => {
     const previousMap = new Map(
-      (sliceKind === 'points' ? (stats?.previousByPoint ?? []) : (stats?.previousByCategory ?? [])).map((row) => [
-        row.id,
-        row.totalMinor,
-      ]),
+      (sliceKind === 'points' ? (stats?.previousByPoint ?? []) : (stats?.previousByCategory ?? [])).map(
+        (row) => [row.id, row.totalMinor],
+      ),
     );
     const grand = slice.rows.reduce((sum, row) => sum + row.totalMinor, 0);
     const peak = slice.rows.reduce((max, row) => Math.max(max, ...row.values.map(Math.abs)), 0) || 1;
@@ -360,7 +403,9 @@ export default function ReportsPage() {
                       className="align-right"
                       style={
                         value > 0
-                          ? { background: `color-mix(in srgb, ${tint} ${((value / peak) * 22).toFixed(1)}%, transparent)` }
+                          ? {
+                              background: `color-mix(in srgb, ${tint} ${((value / peak) * 22).toFixed(1)}%, transparent)`,
+                            }
                           : undefined
                       }
                     >
@@ -380,7 +425,9 @@ export default function ReportsPage() {
                 <td className="align-right">
                   <strong>{money(row.totalMinor)}</strong>
                 </td>
-                <td className="align-right">{percentText(grand > 0 ? (row.totalMinor / grand) * 100 : null)}</td>
+                <td className="align-right">
+                  {percentText(grand > 0 ? (row.totalMinor / grand) * 100 : null)}
+                </td>
                 <td className="align-right">
                   <DeltaPill
                     percent={growth(row.totalMinor, previousMap.get(row.id) ?? 0)}
@@ -421,18 +468,9 @@ export default function ReportsPage() {
       <div className="page-head">
         <div>
           <h1 className="page-head__title">Hisobotlar</h1>
-          <p className="page-head__sub">
-            {rangeText}
-            {stats ? ` · ${stats.transactionCount} tranzaksiya` : ''}
-          </p>
+          <p className="page-head__sub">{rangeText}</p>
         </div>
         <div className="page-head__right">
-          {app.aiEnabled ? (
-            <Button size="small" busy={summarizing} disabled={!stats} onClick={askSummary}>
-              <Icon name="sparkles" size={15} />
-              AI xulosa
-            </Button>
-          ) : null}
           <Button size="small" onClick={exportExcel} disabled={!stats}>
             <Icon name="arrowDown" size={15} />
             Excel
@@ -498,7 +536,9 @@ export default function ReportsPage() {
             value={accountId}
             onChange={setAccountId}
             placeholder="Barcha kassalar"
-            options={app.catalog.accounts.filter((a) => a.active).map((a) => ({ value: a.id, label: a.name }))}
+            options={app.catalog.accounts
+              .filter((a) => a.active)
+              .map((a) => ({ value: a.id, label: a.name }))}
           />
           {hasFilter ? (
             <button
@@ -521,29 +561,22 @@ export default function ReportsPage() {
 
       {!loading && stats && result ? (
         <>
-          {summary ? (
-            <section className="card-x ai-summary">
-              <div className="card-x__head">
-                <span className="chip-icon chip-icon--sm tone-teal">
-                  <Icon name="sparkles" size={16} />
-                </span>
-                <h2 className="card-x__title">AI xulosa</h2>
-              </div>
-              <p className="ai-summary__text">{summary}</p>
-            </section>
-          ) : null}
-
           {/* Davrlar solishtiruvi — har ko'rsatkich alohida kartada. */}
           <section className="rep-kpis" aria-label="Davrlar solishtiruvi">
             {compareRows.map((row, index) => {
               const now = valueOf(stats.current, row.key);
               const isMargin = row.key === 'margin';
-              const fmt = (v: number | null): string => (v === null ? '—' : isMargin ? percentText(v) : short(v));
-              const full = (v: number | null): string => (v === null ? '—' : isMargin ? percentText(v) : money(v));
+              const fmt = (v: number | null): string =>
+                v === null ? '—' : isMargin ? percentText(v) : short(v);
+              const full = (v: number | null): string =>
+                v === null ? '—' : isMargin ? percentText(v) : money(v);
               const tone = ['teal', 'rose', 'blue', 'amber'][index];
               const icon = (['arrowUp', 'arrowDown', 'trending', 'percent'] as const)[index]!;
               return (
-                <div key={row.key} className={`rep-kpi rep-kpi--${tone}${now !== null && now < 0 ? ' rep-kpi--neg' : ''}`}>
+                <div
+                  key={row.key}
+                  className={`rep-kpi rep-kpi--${tone}${now !== null && now < 0 ? ' rep-kpi--neg' : ''}`}
+                >
                   <span className="rep-kpi__top">
                     <span className="rep-kpi__label">{row.label}</span>
                     <span className="rep-kpi__icon">
@@ -559,16 +592,25 @@ export default function ReportsPage() {
                       .map((column) => {
                         const value = column.totals ? valueOf(column.totals, row.key) : null;
                         return (
-                          <span key={column.key} className="rep-kpi__row" title={column.span ? rangeLabel(column.span) : undefined}>
+                          <span
+                            key={column.key}
+                            className="rep-kpi__row"
+                            title={column.span ? rangeLabel(column.span) : undefined}
+                          >
                             <em>{column.key === 'prev' ? 'Oldingi davr' : 'O‘tgan yil'}</em>
                             <b>{fmt(value)}</b>
                             {now === null || value === null ? null : isMargin ? (
-                              <span className={`compare-table__pp${now - value >= 0 ? ' is-good' : ' is-bad'}`}>
+                              <span
+                                className={`compare-table__pp${now - value >= 0 ? ' is-good' : ' is-bad'}`}
+                              >
                                 {now - value >= 0 ? '+' : ''}
                                 {(now - value).toFixed(1).replace('.', ',')} p.p.
                               </span>
                             ) : (
-                              <DeltaPill percent={growth(now, value)} {...(row.inverse ? { inverse: true } : {})} />
+                              <DeltaPill
+                                percent={growth(now, value)}
+                                {...(row.inverse ? { inverse: true } : {})}
+                              />
                             )}
                           </span>
                         );
@@ -599,7 +641,9 @@ export default function ReportsPage() {
                   <div>
                     <span>Chiqim</span>
                     <strong>{money(firmColumn.expenseMinor)}</strong>
-                    {firmColumn.sharedExpenseMinor !== 0 ? <small>umumiydan {short(firmColumn.sharedExpenseMinor)}</small> : null}
+                    {firmColumn.sharedExpenseMinor !== 0 ? (
+                      <small>umumiydan {short(firmColumn.sharedExpenseMinor)}</small>
+                    ) : null}
                   </div>
                   <div>
                     <span>Foyda</span>
@@ -641,8 +685,14 @@ export default function ReportsPage() {
                           title={`${periodLabel(period, trend.periods)} — kirim ${money(income)}, chiqim ${money(expense)}`}
                         >
                           <div className="month-bars__pair">
-                            <span className="month-bars__bar tone-income" style={{ height: `${(income / peak) * 100}%` }} />
-                            <span className="month-bars__bar tone-expense" style={{ height: `${(expense / peak) * 100}%` }} />
+                            <span
+                              className="month-bars__bar tone-income"
+                              style={{ height: `${(income / peak) * 100}%` }}
+                            />
+                            <span
+                              className="month-bars__bar tone-expense"
+                              style={{ height: `${(expense / peak) * 100}%` }}
+                            />
                           </div>
                           <span className="month-bars__label">{periodLabel(period, trend.periods)}</span>
                           <span className="month-bars__value">{short(income - expense)}</span>
@@ -654,9 +704,21 @@ export default function ReportsPage() {
               ) : null}
 
               <div className="dash-row dash-row--three">
-                <ShareList title="Kirim manbalari" subtitle="Savdo nuqtalari" items={stats.byPoint} currency={currency} icon="store" />
+                <ShareList
+                  title="Kirim manbalari"
+                  subtitle="Savdo nuqtalari"
+                  items={stats.byPoint}
+                  currency={currency}
+                  icon="store"
+                />
                 <ShareList title="To‘lov turlari" items={stats.byAccount} currency={currency} icon="card" />
-                <ShareList title="Chiqim tarkibi" subtitle="Kategoriyalar" items={stats.byCategory} currency={currency} icon="tag" />
+                <ShareList
+                  title="Chiqim tarkibi"
+                  subtitle="Kategoriyalar"
+                  items={stats.byCategory}
+                  currency={currency}
+                  icon="tag"
+                />
               </div>
             </>
           ) : null}
@@ -671,7 +733,6 @@ export default function ReportsPage() {
               currency={currency}
             />
           ) : null}
-
 
           {/* Oylar kesimi — firmalar, nuqtalar yoki kategoriyalar, bitta kartada. */}
           <div className="slice-switch" role="tablist" aria-label="Oylar kesimi">
@@ -694,7 +755,9 @@ export default function ReportsPage() {
           {slice === 'firms' && trend ? (
             <section className="card-x card-x--flush">
               <div className="card-x__head">
-                <h2 className="card-x__title">Firmalar · {trend.grouping === 'year' ? 'yillar' : 'oylar'} kesimida</h2>
+                <h2 className="card-x__title">
+                  Firmalar · {trend.grouping === 'year' ? 'yillar' : 'oylar'} kesimida
+                </h2>
                 <div className="segmented report-legend" role="tablist" aria-label="Ko‘rsatkich">
                   {TREND_METRICS.map((item) => (
                     <button
@@ -756,7 +819,9 @@ export default function ReportsPage() {
                                       ? undefined
                                       : {
                                           background: `color-mix(in srgb, ${
-                                            metric === 'expenseMinor' || value < 0 ? 'var(--viz-expense)' : 'var(--viz-income)'
+                                            metric === 'expenseMinor' || value < 0
+                                              ? 'var(--viz-expense)'
+                                              : 'var(--viz-income)'
                                           } ${((Math.abs(value) / peak) * 22).toFixed(1)}%, transparent)`,
                                         }
                                   }
@@ -777,7 +842,9 @@ export default function ReportsPage() {
                             {short(value)}
                           </td>
                         ))}
-                        <td className="align-right">{money(trend.total[metric].reduce((sum, value) => sum + value, 0))}</td>
+                        <td className="align-right">
+                          {money(trend.total[metric].reduce((sum, value) => sum + value, 0))}
+                        </td>
                       </tr>
                     </tbody>
                   </table>
@@ -812,7 +879,10 @@ export default function ReportsPage() {
             </div>
             <div className="panel__body">
               <CompareChart
-                current={stats.trend.map((point) => ({ key: point.key, valueMinor: point.incomeMinor - point.expenseMinor }))}
+                current={stats.trend.map((point) => ({
+                  key: point.key,
+                  valueMinor: point.incomeMinor - point.expenseMinor,
+                }))}
                 previous={(result.previousTrend ?? []).map((point) => ({
                   key: point.key,
                   valueMinor: point.incomeMinor - point.expenseMinor,
@@ -885,17 +955,25 @@ function FirmTable({
                   </td>
                   <td className="pnl-table__bars">
                     {column.incomeMinor > 0 ? (
-                      <span className="pnl-bar pnl-bar--income" style={{ width: `${(column.incomeMinor / peak) * 100}%` }} />
+                      <span
+                        className="pnl-bar pnl-bar--income"
+                        style={{ width: `${(column.incomeMinor / peak) * 100}%` }}
+                      />
                     ) : null}
                     {column.expenseMinor > 0 ? (
-                      <span className="pnl-bar pnl-bar--expense" style={{ width: `${(column.expenseMinor / peak) * 100}%` }} />
+                      <span
+                        className="pnl-bar pnl-bar--expense"
+                        style={{ width: `${(column.expenseMinor / peak) * 100}%` }}
+                      />
                     ) : null}
                   </td>
                   <td className="align-right">{money(column.incomeMinor)}</td>
                   <td className="align-right">
                     <span className="pnl-table__expense">
                       {money(column.expenseMinor)}
-                      {column.sharedExpenseMinor !== 0 ? <small>umumiydan {short(column.sharedExpenseMinor)}</small> : null}
+                      {column.sharedExpenseMinor !== 0 ? (
+                        <small>umumiydan {short(column.sharedExpenseMinor)}</small>
+                      ) : null}
                     </span>
                   </td>
                   <td className="align-right">
@@ -904,7 +982,9 @@ function FirmTable({
                     </strong>
                   </td>
                   <td className="align-right">
-                    <span className={`margin-pill${(column.marginPercent ?? 0) < 0 ? ' margin-pill--bad' : ''}`}>
+                    <span
+                      className={`margin-pill${(column.marginPercent ?? 0) < 0 ? ' margin-pill--bad' : ''}`}
+                    >
                       {percentText(column.marginPercent)}
                     </span>
                   </td>
@@ -928,17 +1008,34 @@ function FirmTable({
         </div>
       </section>
       <div className="dash-col">
-        <ShareList title="Kirim tarkibi" subtitle="To‘lov turlari bo‘yicha" items={incomeMix} currency={currency} icon="card" />
+        <ShareList
+          title="Kirim tarkibi"
+          subtitle="To‘lov turlari bo‘yicha"
+          items={incomeMix}
+          currency={currency}
+          icon="card"
+        />
         <section className="card-x">
           <div className="card-x__head">
             <h2 className="card-x__title">Chiqim tarkibi</h2>
           </div>
           <ul className="share-list">
             {[
-              { id: 'direct', name: 'Firmaga bog‘langan', value: report.total.directExpenseMinor, tone: 'amber' },
-              { id: 'shared', name: 'Umumiy (taqsimlangan)', value: report.total.sharedExpenseMinor, tone: 'blue' },
+              {
+                id: 'direct',
+                name: 'Firmaga bog‘langan',
+                value: report.total.directExpenseMinor,
+                tone: 'amber',
+              },
+              {
+                id: 'shared',
+                name: 'Umumiy (taqsimlangan)',
+                value: report.total.sharedExpenseMinor,
+                tone: 'blue',
+              },
             ].map((row) => {
-              const percent = report.total.expenseMinor > 0 ? (row.value / report.total.expenseMinor) * 100 : 0;
+              const percent =
+                report.total.expenseMinor > 0 ? (row.value / report.total.expenseMinor) * 100 : 0;
               return (
                 <li key={row.id} className={`share-list__item tone-${row.tone}`}>
                   <div className="share-list__row">
