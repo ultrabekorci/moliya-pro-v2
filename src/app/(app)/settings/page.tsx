@@ -12,7 +12,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Icon } from '@/components/icons';
 import type { IconName } from '@/components/icons';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { call, errorMessage } from '@/lib/api';
+import { call, errorMessage, saveConfirmingSimilar } from '@/lib/api';
 import { useApp, useToast } from '@/components/providers';
 import {
   Badge,
@@ -644,14 +644,17 @@ function EmployeeEditor({
   const [sortOrder, setSortOrder] = useState(String(employee?.sortOrder ?? 0));
 
   const form = useFormSubmit(async () => {
-    await call('payroll.saveEmployee', {
-      id: employee?.id ?? null,
-      name,
-      kind,
-      baseSalaryMinor: kind === 'fixed' && salary.trim() !== '' ? parseAmountToMinor(salary, app.baseCurrency) : 0,
-      active,
-      sortOrder: Number(sortOrder) || 0,
-    });
+    await saveConfirmingSimilar((allowSimilar) =>
+      call('payroll.saveEmployee', {
+        id: employee?.id ?? null,
+        name,
+        kind,
+        baseSalaryMinor: kind === 'fixed' && salary.trim() !== '' ? parseAmountToMinor(salary, app.baseCurrency) : 0,
+        active,
+        sortOrder: Number(sortOrder) || 0,
+        allowSimilar,
+      }),
+    );
     toast('Saqlandi', 'success');
     await onSaved();
   });
@@ -850,12 +853,15 @@ function DeductionTypeEditor({
   const [sortOrder, setSortOrder] = useState(String(type?.sortOrder ?? 0));
 
   const form = useFormSubmit(async () => {
-    await call('payroll.saveDeductionType', {
-      id: type?.id ?? null,
-      name,
-      active,
-      sortOrder: Number(sortOrder) || 0,
-    });
+    await saveConfirmingSimilar((allowSimilar) =>
+      call('payroll.saveDeductionType', {
+        id: type?.id ?? null,
+        name,
+        active,
+        sortOrder: Number(sortOrder) || 0,
+        allowSimilar,
+      }),
+    );
     toast('Saqlandi', 'success');
     await onSaved();
   });

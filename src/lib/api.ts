@@ -55,3 +55,22 @@ export function errorMessage(error: unknown): string {
 export function errorField(error: unknown): string | null {
   return error instanceof AppError && error.field ? error.field : null;
 }
+
+/**
+ * Saqlash: server «o'xshash nom bor» desa, foydalanuvchidan so'raydi va
+ * rozi bo'lsa `allowSimilar: true` bilan qayta yuboradi.
+ */
+export async function saveConfirmingSimilar<T>(send: (allowSimilar: boolean) => Promise<T>): Promise<T> {
+  try {
+    return await send(false);
+  } catch (error) {
+    if (
+      error instanceof AppError &&
+      error.field === 'similarName' &&
+      window.confirm(`${error.message}\n\nBaribir saqlansinmi?`)
+    ) {
+      return send(true);
+    }
+    throw error;
+  }
+}

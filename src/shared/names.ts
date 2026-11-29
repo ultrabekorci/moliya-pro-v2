@@ -1,3 +1,5 @@
+import { validationError } from './api';
+
 /**
  * Nomlarni solishtirish: bir xil yoki juda o'xshash nomlar (katta-kichik harf,
  * apostrof turi, ortiqcha bo'shliq, oxiridagi raqam, bitta harf xatosi)
@@ -57,4 +59,30 @@ export function findNameMatch(name: string, existing: readonly string[]): NameMa
     if (target.length >= 6 && norm.length >= 6 && editDistance(target, norm, 1) <= 1) similar = other;
   }
   return similar ? { kind: 'similar', name: similar } : null;
+}
+
+/**
+ * Nom tekshiruvi: bir xil — rad etiladi, o'xshash — `allowSimilar`siz rad
+ * etiladi (`field: 'similarName'`, mijoz tasdiq so'rab qayta yuboradi).
+ * Tahrirlashda nom o'zgarmagan bo'lsa o'xshashlik qayta so'ralmaydi.
+ */
+export function assertNameAllowed(
+  name: string,
+  rows: readonly { id: string; name: string }[],
+  currentId: string | null,
+  label: string,
+  allowSimilar: boolean,
+): void {
+  const others = rows.filter((row) => row.id !== currentId).map((row) => row.name);
+  const match = findNameMatch(name, others);
+  if (!match) return;
+  if (match.kind === 'same')
+    throw validationError(`Bunday ${label} allaqachon mavjud: «${match.name}»`, 'name');
+  if (allowSimilar) return;
+  const own = rows.find((row) => row.id === currentId);
+  if (own && normalizeName(own.name) === normalizeName(name)) return;
+  throw validationError(
+    `O‘xshash ${label} bor: «${match.name}». Dublikat emasligiga ishonchingiz komilmi?`,
+    'similarName',
+  );
 }
