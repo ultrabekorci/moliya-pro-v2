@@ -7081,3 +7081,11 @@ button.tg-row:hover { background: rgba(127,127,127,.07); }
   .rep-kpi__row > :last-child { grid-column: 1 / -1; justify-self: start; }
 }
 @media print { .rep-kpis { grid-template-columns: repeat(4, 1fr); } .rep-kpi { break-inside: avoid; } }
+
+/* Hisobot: oylar kesimi tanlovi */
+.slice-switch { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: -6px; }
+.slice-switch__label { font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--text-muted); margin-right: 8px; }
+.slice-switch__item { display: inline-flex; align-items: center; gap: 7px; padding: 8px 14px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface-1); color: var(--text-secondary); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.slice-switch__item:hover { color: var(--text-primary); border-color: var(--border-strong); }
+.slice-switch__item--on { background: var(--accent); border-color: var(--accent); color: #fff; box-shadow: 0 6px 14px -8px var(--accent); }
+@media (max-width: 720px) { .slice-switch { flex-wrap: nowrap; overflow-x: auto; } .slice-switch__item { flex-shrink: 0; } }
