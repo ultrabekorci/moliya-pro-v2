@@ -108,6 +108,7 @@ const GUARDS: Record<ApiMethod, Guard> = {
   'tx.save': ORG,
   'tx.delete': ORG,
   'tx.balances': ORG,
+  'tx.balanceHistory': ORG,
   'tx.accountLedger': ORG,
   'tx.dashboard': perm('dashboard', 'view'),
   'tx.report': perm('dashboard', 'view'),
@@ -837,6 +838,20 @@ async function handleOrgScoped<M extends ApiMethod>(
     case 'tx.balances':
       requireBalancesPermission(membership);
       return (await transactions.balances(organizationId, params as ApiParams<'tx.balances'>)) as ApiResult<M>;
+
+    case 'tx.balanceHistory': {
+      requireBalancesPermission(membership);
+      const { dates } = params as ApiParams<'tx.balanceHistory'>;
+      if (!Array.isArray(dates) || dates.length > 31 || dates.some((d) => !/^\d{4}-\d{2}-\d{2}$/.test(String(d)))) {
+        throw new AppError('VALIDATION', 'Sanalar noto‘g‘ri');
+      }
+      // Ketma-ket — bitta ulanishda, ulanishlar soni oshib ketmasin.
+      const out: Record<string, number[]> = {};
+      for (const asOf of dates) {
+        for (const b of await transactions.balances(organizationId, { asOf })) (out[b.accountId] ??= []).push(b.balanceMinor);
+      }
+      return out as ApiResult<M>;
+    }
 
     case 'tx.accountLedger':
       // Varaqa davr boshidagi va kunlik qoldiqlarni ham beradi.
