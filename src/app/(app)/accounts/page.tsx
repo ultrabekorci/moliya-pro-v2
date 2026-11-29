@@ -252,7 +252,7 @@ export default function AccountsPage() {
                     <p className="panel__empty">Bu davrda harakat bo‘lmagan</p>
                   ) : (
                     <div className="table-wrap">
-                      <table className="table">
+                      <table className="table moves-table">
                         <thead>
                           <tr>
                             <th>Sana</th>
