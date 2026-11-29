@@ -276,7 +276,7 @@ export default function TransactionsPage() {
 
       <section className="panel">
         <div className="panel__head">
-          <h2 className="panel__title">Hisoblar qoldig‘i</h2>
+          <h2 className="panel__title">Kassa qoldig‘i</h2>
           <span className="panel__hint">Sana:</span>
           <input
             className="input input--compact"
@@ -291,7 +291,7 @@ export default function TransactionsPage() {
           />
         </div>
         {app.balances.filter((balance) => balance.showInBalance).length === 0 ? (
-          <EmptyState title="Hisoblar yo‘q" />
+          <EmptyState title="Kassa yo‘q" />
         ) : (
           <div className="balance-strip">
             {app.balances
@@ -438,7 +438,7 @@ export default function TransactionsPage() {
                       : { header: 'Yo‘nalish', render: (batch) => withAvatar(batch, accountsOf(batch)) },
                   ...(kind === 'transfer'
                     ? []
-                    : [{ header: 'Hisob', render: (batch: TransactionBatch) => accountChips(batch) }]),
+                    : [{ header: 'Kassa', render: (batch: TransactionBatch) => accountChips(batch) }]),
                   {
                     header: 'Summa',
                     align: 'right' as const,

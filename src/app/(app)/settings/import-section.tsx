@@ -27,7 +27,7 @@ const REFERENCE_LABELS: Record<ReferenceKind, string> = {
   deductionType: 'Ushlab qolish turi',
   firm: 'Firma',
   point: 'Savdo nuqtasi',
-  account: 'Hisob',
+  account: 'Kassa',
   category: 'Kategoriya',
 };
 

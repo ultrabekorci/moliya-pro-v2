@@ -110,7 +110,7 @@ export default function SettingsPage() {
       label: 'Ma’lumotnomalar',
       items: [
         { id: 'firms', icon: 'building', tone: 'indigo', hint: 'Firma va yuridik shaxslar', label: 'Firmalar', count: app.catalog.firms.length, visible: canCatalog },
-        { id: 'accounts', icon: 'card', tone: 'teal', hint: 'Kassa, karta, bank hisoblari', label: 'To‘lov turlari', count: app.catalog.accounts.length, visible: canCatalog },
+        { id: 'accounts', icon: 'card', tone: 'teal', hint: 'Naqd, karta, bank kassalari', label: 'To‘lov turlari', count: app.catalog.accounts.length, visible: canCatalog },
         { id: 'points', icon: 'store', tone: 'pink', hint: 'Do‘kon va filiallar', label: 'Savdo nuqtalari', count: app.catalog.points.length, visible: canCatalog },
         { id: 'categories', icon: 'tag', tone: 'amber', hint: 'Kirim va chiqim turlari', label: 'Kategoriyalar', count: app.catalog.categories.length, visible: canCatalog },
       ],
@@ -346,7 +346,7 @@ function CatalogSection({ kind }: { kind: CatalogKind }) {
           <DataTable<Account>
             rows={app.catalog.accounts}
             rowKey={(account) => account.id}
-            empty={<EmptyState title="Hisoblar yo‘q" />}
+            empty={<EmptyState title="Kassa yo‘q" />}
             columns={[
               {
                 header: 'Nom',

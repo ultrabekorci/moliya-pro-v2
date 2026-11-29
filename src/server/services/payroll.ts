@@ -602,7 +602,7 @@ export async function pay(organizationId: string, input: PayInput, actor: Actor)
       .where(and(eq(accounts.id, accountId), eq(accounts.organizationId, organizationId)))
       .limit(1);
     account = found[0] ?? null;
-    if (!account) throw validationError('Bunday hisob yo‘q', 'accountId');
+    if (!account) throw validationError('Bunday kassa yo‘q', 'accountId');
   }
 
   let categoryId: string | null = null;

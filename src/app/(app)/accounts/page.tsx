@@ -96,7 +96,7 @@ export default function AccountsPage() {
 
   if (rows.length === 0) {
     return (
-      <EmptyState title="Hisoblar yo‘q" />
+      <EmptyState title="Kassa yo‘q" />
     );
   }
 
@@ -118,14 +118,14 @@ export default function AccountsPage() {
       <aside className="ledger__list">
         <div className="ledger__list-head">
           <div className="ledger__list-top">
-            <h1 className="ledger__title">Hisoblar</h1>
+            <h1 className="ledger__title">Kassa</h1>
             {canEdit ? (
               <Button size="small" variant="primary" onClick={() => setEditor({ kind: 'account', account: null })}>
-                + Hisob
+                + Kassa
               </Button>
             ) : null}
           </div>
-          <span className="ledger__total-label">Jami · balansdagi hisoblar</span>
+          <span className="ledger__total-label">Jami · balansdagi kassalar</span>
           <strong className="ledger__total">{formatMinor(totalMinor, app.baseCurrency, { maxDecimals: 0 })}</strong>
         </div>
 
@@ -161,7 +161,7 @@ export default function AccountsPage() {
 
       <section className="ledger__detail">
         {!account ? (
-          <EmptyState title="Hisob tanlanmagan" />
+          <EmptyState title="Kassa tanlanmagan" />
         ) : (
           <>
             <div className="ledger__head">
@@ -313,7 +313,7 @@ export default function AccountsPage() {
 
       {deactivating && account ? (
         <ConfirmDialog
-          title={account.active ? 'Hisobni nofaol qilish' : 'Hisobni faollashtirish'}
+          title={account.active ? 'Kassani nofaol qilish' : 'Kassani faollashtirish'}
           message={
             account.active
               ? `«${account.name}» yangi tranzaksiyalarda tanlanmaydi. Eskilari va qoldiq o‘z joyida qoladi.`

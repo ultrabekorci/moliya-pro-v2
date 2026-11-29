@@ -258,7 +258,7 @@ export async function pay(
   let account: typeof accounts.$inferSelect | null = null;
   if (input.postExpense) {
     account = foundAccounts[0] ?? null;
-    if (!account) throw validationError('Bunday hisob yo‘q', 'accountId');
+    if (!account) throw validationError('Bunday kassa yo‘q', 'accountId');
     if (account.currency.toUpperCase() !== debt.currency.toUpperCase()) {
       throw validationError(
         `Qarz ${debt.currency} da — ${account.currency} hisobidan o‘tkazish uchun avval konvertatsiya qiling`,

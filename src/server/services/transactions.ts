@@ -114,7 +114,7 @@ interface Chosen {
 
 async function requireAccount(organizationId: string, accountId: unknown, field: string): Promise<Chosen> {
   const id = optionalId(accountId, field);
-  if (!id) throw validationError('Hisobni tanlang', field);
+  if (!id) throw validationError('Kassani tanlang', field);
   // Tanlangan hisob va (kanal bo'lsa) pul tushadigan hisob BITTA so'rovda.
   const rows = await db
     .select()
@@ -129,14 +129,14 @@ async function requireAccount(organizationId: string, accountId: unknown, field:
       ),
     );
   const account = rows.find((row) => row.id === id);
-  if (!account) throw validationError('Bunday hisob yo‘q', field);
+  if (!account) throw validationError('Bunday kassa yo‘q', field);
 
   if (!account.settlesIntoId) {
     return { settled: account, channelId: null, chosenName: account.name };
   }
 
   const settled = rows.find((row) => row.id === account.settlesIntoId);
-  if (!settled) throw validationError(`«${account.name}» qaysi hisobga tushishi sozlanmagan`, field);
+  if (!settled) throw validationError(`«${account.name}» qaysi kassaga tushishi sozlanmagan`, field);
 
   return { settled, channelId: account.id, chosenName: account.name };
 }
@@ -835,7 +835,7 @@ export async function accountLedger(
   const catalog = await getCatalog(organizationId);
   const accountId = requireId(query.accountId, 'hisob');
   const account = catalog.accounts.find((item) => item.id === accountId);
-  if (!account) throw new AppError('NOT_FOUND', 'Hisob topilmadi');
+  if (!account) throw new AppError('NOT_FOUND', 'Kassa topilmadi');
 
   const start = requireIsoDate(query.range?.start, 'boshlanish sanasi');
   const end = requireIsoDate(query.range?.end, 'tugash sanasi');

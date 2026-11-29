@@ -28,7 +28,7 @@ const MOBILE_NAV: MobileNavItem[] = [
     icon: '⇄',
     visible: (a) => a('income', 'view') || a('expense', 'view') || a('transfer', 'view'),
   },
-  { href: '/accounts', label: 'Hisoblar', shortLabel: 'Hisob', icon: '▭', visible: (a) => a('catalog', 'view') },
+  { href: '/accounts', label: 'Kassa', shortLabel: 'Kassa', icon: '▭', visible: (a) => a('catalog', 'view') },
   { href: '/reports', label: 'Hisobot', shortLabel: 'Hisobot', icon: '▦', visible: (a) => a('dashboard', 'view') },
   { href: '/payroll', label: 'Oylik', shortLabel: 'Oylik', icon: '◐', visible: (a) => a('payroll', 'view') },
   { href: '/debts', label: 'Qarzlar', shortLabel: 'Qarz', icon: '♡', visible: (a) => a('debt', 'view') },

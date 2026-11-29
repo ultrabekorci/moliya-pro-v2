@@ -32,7 +32,7 @@ export const NAV: NavItem[] = [
     label: 'Tranzaksiyalar',
     visible: (allowed) => allowed('income', 'view') || allowed('expense', 'view') || allowed('transfer', 'view'),
   },
-  { href: '/accounts', group: 'Asosiy', icon: 'wallet', label: 'Hisoblar', visible: (allowed) => allowed('catalog', 'view') },
+  { href: '/accounts', group: 'Asosiy', icon: 'wallet', label: 'Kassa', visible: (allowed) => allowed('catalog', 'view') },
   { href: '/reports', group: 'Tahlil', icon: 'chart', label: 'Hisobotlar', visible: (allowed) => allowed('dashboard', 'view') },
   { href: '/payroll', group: 'Boshqaruv', icon: 'users', label: 'Oylik', visible: (allowed) => allowed('payroll', 'view') },
   { href: '/debts', group: 'Boshqaruv', icon: 'landmark', label: 'Qarzlar', visible: (allowed) => allowed('debt', 'view') },
