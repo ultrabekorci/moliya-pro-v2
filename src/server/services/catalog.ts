@@ -6,12 +6,12 @@
  * ham tashkilot doirasida: ikki xil tashkilotda bir xil "Naqd" bo'lishi mumkin.
  */
 
-import { and, eq, isNotNull, isNull, ne, or, sql } from 'drizzle-orm';
+import { and, eq, isNotNull, isNull, or, sql } from 'drizzle-orm';
 import { db } from '@/db';
 import { accounts, categories, firms, points, transactions } from '@/db/schema';
 import type { AccountRow, CategoryRow, FirmRow, PointRow } from '@/db/schema';
 import { AppError, validationError } from '@/shared/api';
-import { findNameMatch, normalizeName } from '@/shared/names';
+import { assertNameAllowed } from '@/shared/names';
 import type { AccountInput, CategoryInput, FirmInput, PointInput } from '@/shared/api';
 import type { Account, Catalog, Category, ExpenseAllocation, Firm, Point } from '@/shared/types';
 import type { AccountUsage } from '@/shared/types';
@@ -132,29 +132,8 @@ async function assertNameFree(
   const rows = await db
     .select({ id: table.id, name: table.name })
     .from(table)
-    .where(
-      currentId
-        ? and(eq(table.organizationId, organizationId), ne(table.id, currentId))
-        : eq(table.organizationId, organizationId),
-    );
-  const match = findNameMatch(
-    name,
-    rows.map((row) => row.name),
-  );
-  if (!match) return;
-  if (match.kind === 'same')
-    throw validationError(`Bunday ${label} allaqachon mavjud: «${match.name}»`, 'name');
-  // Tahrirlashda nom o'zgarmagan bo'lsa — eski holatni qayta so'ramaymiz.
-  if (!allowSimilar && currentId) {
-    const [own] = await db.select({ name: table.name }).from(table).where(eq(table.id, currentId)).limit(1);
-    if (own && normalizeName(own.name) === normalizeName(name)) return;
-  }
-  if (!allowSimilar) {
-    throw validationError(
-      `O‘xshash ${label} bor: «${match.name}». Dublikat emasligiga ishonchingiz komilmi?`,
-      'similarName',
-    );
-  }
+    .where(eq(table.organizationId, organizationId));
+  assertNameAllowed(name, rows, currentId, label, allowSimilar);
 }
 
 /**

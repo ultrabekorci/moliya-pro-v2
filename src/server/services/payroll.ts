@@ -30,6 +30,7 @@ import type {
   PayrollRow,
 } from '@/db/schema';
 import { AppError, validationError } from '@/shared/api';
+import { assertNameAllowed } from '@/shared/names';
 import type {
   DeductionType,
   Employee,
@@ -105,9 +106,15 @@ export async function saveEmployee(
     active?: boolean;
     sortOrder?: number;
     note?: string;
+    allowSimilar?: boolean;
   },
 ): Promise<Employee> {
   const name = requireString(input.name, 'nom', { min: 1, max: NAME_MAX });
+  const staff = await db
+    .select({ id: employees.id, name: employees.name })
+    .from(employees)
+    .where(eq(employees.organizationId, organizationId));
+  assertNameAllowed(name, staff, input.id ?? null, 'xodim', input.allowSimilar === true);
   const kind = requireEnum<EmployeeKind>(input.kind, EMPLOYEE_KINDS, 'turi');
   // Foizli xodimda stavka yo'q — summa har oy qo'lda kiritiladi.
   const baseSalaryMinor = kind === 'fixed' ? requireAmount(input.baseSalaryMinor ?? 0, 'stavka') : 0;
@@ -163,9 +170,14 @@ export async function listDeductionTypes(organizationId: string): Promise<Deduct
 
 export async function saveDeductionType(
   organizationId: string,
-  input: { id?: string | null; name: string; active?: boolean; sortOrder?: number },
+  input: { id?: string | null; name: string; active?: boolean; sortOrder?: number; allowSimilar?: boolean },
 ): Promise<DeductionType> {
   const name = requireString(input.name, 'nom', { min: 1, max: NAME_MAX });
+  const types = await db
+    .select({ id: deductionTypes.id, name: deductionTypes.name })
+    .from(deductionTypes)
+    .where(eq(deductionTypes.organizationId, organizationId));
+  assertNameAllowed(name, types, input.id ?? null, 'ushlab qolish turi', input.allowSimilar === true);
   const active = input.active !== false;
   const sortOrder = requireInt(input.sortOrder ?? 0, 'tartib', 0, 100_000);
   const values = { name, active, sortOrder, updatedAt: new Date() };

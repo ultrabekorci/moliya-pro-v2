@@ -11,6 +11,7 @@
  */
 
 import { randomUUID } from 'node:crypto';
+import { normalizeName } from '@/shared/names';
 import { and, asc, eq } from 'drizzle-orm';
 import { db, transactional } from '@/db';
 import {
@@ -60,7 +61,11 @@ const USAGE_HINT: Record<AccountUsage, string> = {
 /** Yo'lakdagi chegara bilan mos: base64 taxminan uchdan bir qism qo'shadi. */
 const MAX_BYTES = 3 * 1024 * 1024;
 
-const key = (name: string): string => name.trim().toLowerCase();
+/**
+ * Nomlarni solishtirish kaliti — katalogdagi validator bilan bir xil:
+ * fayldagi «BRILOG oʻyinchoq» mavjud «Brilog o'yinchoq» ga bog'lanadi, dublikat ochilmaydi.
+ */
+const key = (name: string): string => normalizeName(name) || name.trim().toLowerCase();
 
 function decode(input: ImportFileInput): Buffer {
   const data = Buffer.from(input.fileBase64, 'base64');

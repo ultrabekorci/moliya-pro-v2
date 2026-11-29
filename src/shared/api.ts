@@ -243,6 +243,7 @@ export interface EmployeeInput {
   active?: boolean;
   sortOrder?: number;
   note?: string;
+  allowSimilar?: boolean;
 }
 
 export interface DeductionTypeInput {
@@ -250,6 +251,7 @@ export interface DeductionTypeInput {
   name: string;
   active?: boolean;
   sortOrder?: number;
+  allowSimilar?: boolean;
 }
 
 export interface PayrollLineInput {
