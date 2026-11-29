@@ -55,7 +55,6 @@ export function CatalogEditor({ state, onClose }: { state: EditorState; onClose:
   // Standart holda hech narsa tanlanmaydi — firma ixtiyoriy.
   const [firmId, setFirmId] = useState(state.point?.firmId ?? '');
   const [excludeFromRevenue, setExcludeFromRevenue] = useState(state.point?.excludeFromRevenue ?? false);
-  const [categoryKind, setCategoryKind] = useState<Category['kind']>(state.category?.kind ?? 'expense');
   const [categoryIcon, setCategoryIcon] = useState<string>(state.category?.icon ?? '');
 
   // Kanal faqat MUSTAQIL hisobga ulanadi va valyutasi bir xil bo'ladi —
@@ -120,7 +119,6 @@ export function CatalogEditor({ state, onClose }: { state: EditorState; onClose:
         id,
         name,
         active,
-        kind: categoryKind,
         icon: categoryIcon || null,
         ...allow,
       });
@@ -234,23 +232,6 @@ export function CatalogEditor({ state, onClose }: { state: EditorState; onClose:
               onChange={setExcludeFromRevenue}
             />
           </>
-        ) : null}
-
-        {state.kind === 'category' ? (
-          <Field label="Turi">
-            {(id) => (
-              <Select
-                id={id}
-                value={categoryKind}
-                onChange={(value) => setCategoryKind(value as Category['kind'])}
-                options={[
-                  { value: 'expense', label: 'Chiqim' },
-                  { value: 'income', label: 'Kirim' },
-                  { value: 'both', label: 'Ikkalasi' },
-                ]}
-              />
-            )}
-          </Field>
         ) : null}
 
         {state.kind === 'category' ? (

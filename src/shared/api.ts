@@ -221,7 +221,8 @@ export interface PointInput extends CatalogItemInput {
 }
 
 export interface CategoryInput extends CatalogItemInput {
-  kind: 'income' | 'expense' | 'both';
+  /** Eski mijozlar uchun qabul qilinadi, lekin e'tiborsiz: hamma kategoriya — chiqim. */
+  kind?: 'income' | 'expense' | 'both';
   icon?: string | null;
 }
 
