@@ -115,6 +115,8 @@ export interface TelegramWebAppInput {
   initData: string;
   /** Taklif havolasi orqali kelgan bo'lsa. `initData` dagi `start_param` ham bo'ladi. */
   inviteToken?: string | null;
+  /** Telegram hech bir akkauntga ulanmagan bo'lsa — yangisini ochish (foydalanuvchi tanlovi). */
+  allowCreate?: boolean;
 }
 
 export interface SignUpInput {

@@ -7176,3 +7176,5 @@ button.tg-row:hover { background: rgba(127,127,127,.07); }
   .pnl-table .table-total { background: var(--surface-2); }
 }
 @media (max-width: 720px) { .pnl-table td { white-space: nowrap; } .pnl-table__expense { align-items: flex-start !important; text-align: left; } }
+.tg-gate__text { margin: 0 0 6px; font-size: 14px; line-height: 1.5; color: var(--text-secondary); text-align: center; }
+.tg-gate__text strong { color: var(--text-primary); }
