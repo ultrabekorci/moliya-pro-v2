@@ -7145,3 +7145,34 @@ button.tg-row:hover { background: rgba(127,127,127,.07); }
   .pnl-table__bars, .pnl-table__bars-head { display: none; }
   .settings__savebar { bottom: calc(96px + env(safe-area-inset-bottom, 0px)) !important; }
 }
+
+/* Telefonda jadvallar kartochkaga: kassa harakatlari va firmalar (hisobot). */
+@media (max-width: 720px) {
+  .moves-table, .moves-table tbody, .pnl-table, .pnl-table tbody { display: block; width: 100%; }
+  .moves-table thead, .pnl-table thead { display: none; }
+  .table-wrap:has(.moves-table), .table-wrap:has(.pnl-table) { overflow: visible; }
+
+  .moves-table tr { display: grid; grid-template-columns: 1fr auto; grid-template-areas: "kind amt" "desc desc" "date bal"; gap: 4px 12px; padding: 12px 16px; border-bottom: 1px solid var(--border); }
+  .moves-table td { display: block; padding: 0 !important; border: 0 !important; }
+  .moves-table td:nth-child(1) { grid-area: date; font-size: 12px; }
+  .moves-table td:nth-child(2) { grid-area: kind; }
+  .moves-table td:nth-child(3) { grid-area: desc; font-size: 14px; }
+  .moves-table td:nth-child(4) { grid-area: amt; font-size: 16px; font-weight: 700; }
+  .moves-table td:nth-child(5) { grid-area: bal; font-size: 12px; }
+  .moves-table td:nth-child(5)::before { content: 'qoldiq '; }
+
+  .pnl-table tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 8px; padding: 12px 14px; border-bottom: 1px solid var(--border); }
+  .pnl-table td { display: flex; flex-direction: column; align-items: flex-start; text-align: left !important; padding: 0 !important; border: 0 !important; font-size: 13px; min-width: 0; }
+  .pnl-table td:first-child { grid-column: 1 / -1; font-size: 15px; font-weight: 600; margin-bottom: 4px; }
+  .pnl-table td:nth-child(2) { display: none; }
+  .pnl-table td:nth-child(n+3)::before { font-size: 11px; color: var(--text-muted); font-weight: 500; margin-bottom: 2px; }
+  .pnl-table td:nth-child(3)::before { content: 'Kirim'; }
+  .pnl-table td:nth-child(4)::before { content: 'Chiqim'; }
+  .pnl-table td:nth-child(5)::before { content: 'Foyda'; }
+  .pnl-table td:nth-child(6)::before { content: 'Marja'; }
+  .pnl-table td:nth-child(n+3) { word-break: break-word; }
+  .pnl-table .pnl-table__idle td { grid-column: 1 / -1; font-size: 12px; font-weight: 400; }
+  .pnl-table .pnl-table__idle td::before { content: none; }
+  .pnl-table .table-total { background: var(--surface-2); }
+}
+@media (max-width: 720px) { .pnl-table td { white-space: nowrap; } .pnl-table__expense { align-items: flex-start !important; text-align: left; } }
