@@ -167,7 +167,7 @@ export function totalInBase(balances: readonly AccountBalance[]): MinorUnits {
  */
 export function validateTransferShape(tx: Pick<Transaction, 'kind' | 'accountId' | 'counterAccountId'>): string | null {
   if (tx.kind !== 'transfer') return null;
-  if (!tx.counterAccountId) return "O'tkazma uchun ikkinchi hisob ko'rsatilmagan";
+  if (!tx.counterAccountId) return "O'tkazma uchun ikkinchi kassa ko'rsatilmagan";
   if (tx.accountId === tx.counterAccountId) return 'Bir xil hisoblar orasida o‘tkazma qilib bo‘lmaydi';
   return null;
 }

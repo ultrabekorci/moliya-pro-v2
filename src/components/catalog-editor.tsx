@@ -66,7 +66,7 @@ export function CatalogEditor({ state, onClose }: { state: EditorState; onClose:
 
   const titles: Record<CatalogKind, string> = {
     firm: existing ? 'Firmani tahrirlash' : 'Yangi firma',
-    account: existing ? 'Hisobni tahrirlash' : 'Yangi hisob',
+    account: existing ? 'Kassani tahrirlash' : 'Yangi kassa',
     point: existing ? 'Savdo nuqtasini tahrirlash' : 'Yangi savdo nuqtasi',
     category: existing ? 'Kategoriyani tahrirlash' : 'Yangi kategoriya',
   };
@@ -158,7 +158,7 @@ export function CatalogEditor({ state, onClose }: { state: EditorState; onClose:
                   id={id}
                   value={settlesIntoId}
                   onChange={setSettlesIntoId}
-                  placeholder="Mustaqil hisob (puli o‘zida turadi)"
+                  placeholder="Mustaqil kassa (puli o‘zida turadi)"
                   options={settleTargets.map((account) => ({ value: account.id, label: account.name }))}
                 />
               )}

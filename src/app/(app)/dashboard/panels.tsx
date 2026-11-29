@@ -61,7 +61,7 @@ export function BalanceHero({
           <span className="hero__label">Umumiy qoldiq · hozir</span>
           <strong className="hero__value">{formatMinor(total, baseCurrency, { maxDecimals: 0 })}</strong>
           <span className="hero__meta">
-            {visible.length} hisob · {currencies.size} valyuta{meta ? ` · ${meta}` : ''}
+            {visible.length} kassa · {currencies.size} valyuta{meta ? ` · ${meta}` : ''}
           </span>
         </div>
 
@@ -150,7 +150,7 @@ export function RecentFeed({ rows, loading }: { rows: readonly Transaction[]; lo
               <tr>
                 <th>Tranzaksiya</th>
                 <th>Tur</th>
-                <th>Hisob</th>
+                <th>Kassa</th>
                 <th>Sana</th>
                 <th className="align-right">Summa</th>
               </tr>

@@ -516,7 +516,7 @@ export default function ReportsPage() {
             compact
             value={accountId}
             onChange={setAccountId}
-            placeholder="Barcha hisoblar"
+            placeholder="Barcha kassalar"
             options={app.catalog.accounts.filter((a) => a.active).map((a) => ({ value: a.id, label: a.name }))}
           />
           {hasFilter ? (

@@ -164,11 +164,11 @@ export function PaymentForm({
         {post ? (
           usableAccounts.length === 0 ? (
             <p className="field__hint">
-              {debt.currency} valyutasidagi faol hisob yo‘q — kassaga yozib bo‘lmaydi.
+              {debt.currency} valyutasidagi faol kassa yo‘q — kassaga yozib bo‘lmaydi.
             </p>
           ) : (
             <div className="form form--grid">
-              <Field label={income ? 'Qaysi hisobga' : 'Qaysi hisobdan'}>
+              <Field label={income ? 'Qaysi kassaga' : 'Qaysi kassadan'}>
                 {(id) => (
                   <Select
                     id={id}

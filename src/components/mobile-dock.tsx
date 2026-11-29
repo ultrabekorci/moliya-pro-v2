@@ -25,7 +25,7 @@ const PRIMARY = ['/dashboard', '/transactions', '/accounts'];
 const SHORT: Record<string, string> = {
   '/dashboard': 'Asosiy',
   '/transactions': 'Yozuvlar',
-  '/accounts': 'Hisoblar',
+  '/accounts': 'Kassa',
   '/reports': 'Hisobot',
   '/payroll': 'Oylik',
   '/debts': 'Qarzlar',

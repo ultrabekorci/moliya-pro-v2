@@ -203,7 +203,7 @@ export function planTransactions(sheets: readonly Sheet[], timeZone = 'UTC'): Tx
     if (arrow || (marked && accountName !== '')) {
       const [fromName = '', toName = ''] = accountName.split(/->|\u2192/).map((part) => part.trim());
       if (fromName === '' || toName === '') {
-        plan.skipped.push(`${rowNumber}-qator: o‘tkazmaning ikkinchi hisobi ko‘rsatilmagan`);
+        plan.skipped.push(`${rowNumber}-qator: o‘tkazmaning ikkinchi kassasi ko‘rsatilmagan`);
         continue;
       }
       if (outAmount <= 0 || inAmount <= 0) {

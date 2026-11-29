@@ -242,7 +242,7 @@ async function resolveSettlesInto(
   const targetId = optionalId(raw, 'settlesIntoId');
   if (!targetId) return null;
   if (selfId && targetId === selfId) {
-    throw validationError('Hisob o‘z-o‘ziga tushmaydi', 'settlesIntoId');
+    throw validationError('Kassa o‘z-o‘ziga tushmaydi', 'settlesIntoId');
   }
 
   const rows = await db
@@ -251,11 +251,11 @@ async function resolveSettlesInto(
     .where(and(eq(accounts.id, targetId), eq(accounts.organizationId, organizationId)))
     .limit(1);
   const target = rows[0];
-  if (!target) throw validationError('Bunday hisob yo‘q', 'settlesIntoId');
+  if (!target) throw validationError('Bunday kassa yo‘q', 'settlesIntoId');
 
   if (target.settlesIntoId) {
     throw validationError(
-      `«${target.name}» ning o‘zi boshqa hisobga tushadi — zanjir qilib bo‘lmaydi. Oxirgi hisobni tanlang.`,
+      `«${target.name}» ning o‘zi boshqa kassaga tushadi — zanjir qilib bo‘lmaydi. Oxirgi kassani tanlang.`,
       'settlesIntoId',
     );
   }
@@ -276,7 +276,7 @@ async function resolveSettlesInto(
     const first = dependants[0];
     if (first) {
       throw validationError(
-        `Bu hisobga «${first.name}» tushadi — avval o‘shani boshqa hisobga yo‘naltiring.`,
+        `Bu kassaga «${first.name}» tushadi — avval o‘shani boshqa kassaga yo‘naltiring.`,
         'settlesIntoId',
       );
     }

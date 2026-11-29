@@ -120,9 +120,9 @@ export function TransactionForm({
 
   if (methods.length === 0) {
     return (
-      <Modal title="Hisoblar yo‘q" onClose={onClose}>
+      <Modal title="Kassa yo‘q" onClose={onClose}>
         <p className="modal__message">
-          Avval Sozlamalar → Hisoblar bo‘limida kamida bitta hisob (Naqd, Plastik…) yarating.
+          Avval Sozlamalar → To‘lov turlari bo‘limida kamida bitta kassa (Naqd, Plastik…) yarating.
         </p>
       </Modal>
     );
@@ -227,7 +227,7 @@ export function TransactionForm({
               )}
             </Field>
 
-            <Field label="Hisob">
+            <Field label="Kassa">
               {(id) => (
                 <Select id={id} value={accountId} onChange={setAccountId} placeholder="Tanlang…" options={accountOptions} />
               )}

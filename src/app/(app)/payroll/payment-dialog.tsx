@@ -118,13 +118,13 @@ export function PaymentDialog({
 
         {payable.length === 0 ? (
           <p className="field__hint">
-            {currency} valyutasidagi faol hisob yo‘q — chiqim tranzaksiyasi yaratib bo‘lmaydi.
+            {currency} valyutasidagi faol kassa yo‘q — chiqim tranzaksiyasi yaratib bo‘lmaydi.
           </p>
         ) : null}
 
         {postExpense ? (
           <>
-            <Field label="Hisob">
+            <Field label="Kassa">
               {(id) => (
                 <Select
                   id={id}
