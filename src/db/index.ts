@@ -76,7 +76,7 @@ function instance(): Database {
       // bajarilardi — sahifa har bir so'rov uchun bazagacha borib-kelishni
       // kutardi. Bir nechta ulanish ularni haqiqatan parallel qiladi.
       // Supabase/Neon pooler (transaction mode) bunga mo'ljallangan.
-      max: Number(process.env.DB_POOL_MAX) || 5,
+      max: Number(process.env.DB_POOL_MAX) || 3,
       idle_timeout: 20,
       connect_timeout: 15,
       prepare: false,

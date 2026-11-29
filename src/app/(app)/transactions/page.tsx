@@ -104,13 +104,11 @@ export default function TransactionsPage() {
   useEffect(() => {
     let alive = true;
     const dates = Array.from({ length: SPARK_POINTS }, (_, i) => addDays(sparkEnd, -(SPARK_POINTS - 1 - i) * SPARK_STEP));
-    void Promise.all(dates.map((asOf) => call('tx.balances', { asOf }).catch(() => [])))
-      .then((rows) => {
-        if (!alive) return;
-        const out: Record<string, number[]> = {};
-        rows.forEach((list) => list.forEach((b) => (out[b.accountId] ??= []).push(b.balanceMinor)));
-        setHistory(out);
-      });
+    void call('tx.balanceHistory', { dates })
+      .then((out) => {
+        if (alive) setHistory(out);
+      })
+      .catch(() => undefined);
     return () => {
       alive = false;
     };

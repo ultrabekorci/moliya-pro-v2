@@ -543,6 +543,8 @@ export interface ApiContract {
   'tx.save': { params: SaveTransactionInput; result: { batchId: string } };
   'tx.delete': { params: DeleteInput; result: { ok: true } };
   'tx.balances': { params: BalanceQuery; result: AccountBalance[] };
+  /** Bir nechta sana uchun qoldiqlar bitta so'rovda (kichik grafiklar). */
+  'tx.balanceHistory': { params: { dates: IsoDate[] }; result: Record<string, number[]> };
   'tx.accountLedger': { params: AccountLedgerQuery; result: AccountLedger };
   'tx.dashboard': { params: DashboardQuery; result: DashboardStats };
   'tx.report': { params: ReportQuery; result: ReportResult };
