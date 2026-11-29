@@ -29,7 +29,8 @@ import type { SliceTrend } from '@/shared/stats';
 import type { DashboardStats, DateRange, NamedTotal } from '@/shared/types';
 import { DeltaPill, ShareList } from '../dashboard/widgets';
 
-type ReportKind = 'pnl' | 'trend' | 'points' | 'categories';
+/** Oylar kesimidagi jadval nimani ko'rsatadi. */
+type SliceKind = 'firms' | 'points' | 'categories';
 type TrendMetric = 'incomeMinor' | 'expenseMinor' | 'profitMinor';
 
 const TREND_METRICS: { id: TrendMetric; label: string }[] = [
@@ -38,9 +39,8 @@ const TREND_METRICS: { id: TrendMetric; label: string }[] = [
   { id: 'profitMinor', label: 'Foyda' },
 ];
 
-const REPORT_TYPES: { id: ReportKind; name: string; icon: IconName }[] = [
-  { id: 'pnl', name: 'Foyda va zarar', icon: 'trending' },
-  { id: 'trend', name: 'Firmalar dinamikasi', icon: 'chart' },
+const SLICES: { id: SliceKind; name: string; icon: IconName }[] = [
+  { id: 'firms', name: 'Firmalar', icon: 'building' },
   { id: 'points', name: 'Savdo nuqtalari', icon: 'store' },
   { id: 'categories', name: 'Chiqim kategoriyalari', icon: 'tag' },
 ];
@@ -91,7 +91,7 @@ export default function ReportsPage() {
   const app = useApp();
   const { toast } = useToast();
 
-  const [kind, setKind] = useState<ReportKind>('pnl');
+  const [slice, setSlice] = useState<SliceKind>('firms');
   const [metric, setMetric] = useState<TrendMetric>('profitMinor');
   const [preset, setPreset] = useState<PeriodPreset>('this_month');
   const [customStart, setCustomStart] = useState(app.today);
@@ -147,7 +147,6 @@ export default function ReportsPage() {
   const stats = result?.stats ?? null;
   const report = result?.firmReport ?? null;
   const trend = result?.trendReport ?? null;
-  const type = REPORT_TYPES.find((item) => item.id === kind) ?? REPORT_TYPES[0]!;
   const money = (minor: number): string => formatMinor(minor, currency, { maxDecimals: 0 });
   const short = (minor: number): string => compact(minor, currency);
   const rangeLabel = (value: DateRange | null): string =>
@@ -413,7 +412,7 @@ export default function ReportsPage() {
       <div className="print-header">
         <strong>{app.organization.name}</strong>
         <span>
-          {type.name}
+          Moliyaviy hisobot
           {firmColumn ? ` · ${firmColumn.name}` : ''} · {rangeText} · {currency}
         </span>
         <span>Tayyorlangan: {formatHuman(app.today)}</span>
@@ -443,24 +442,6 @@ export default function ReportsPage() {
             PDF
           </Button>
         </div>
-      </div>
-
-      <div className="report-tabs" role="tablist" aria-label="Hisobot turi">
-        {REPORT_TYPES.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            role="tab"
-            aria-selected={kind === item.id}
-            className={`report-tab${kind === item.id ? ' report-tab--active' : ''}`}
-            onClick={() => setKind(item.id)}
-          >
-            <span className="report-tab__icon">
-              <Icon name={item.icon} size={18} />
-            </span>
-            {item.name}
-          </button>
-        ))}
       </div>
 
       <div className="report-filters">
@@ -597,7 +578,7 @@ export default function ReportsPage() {
               );
             })}
           </section>
-          {kind === 'pnl' && report && firmColumn ? (
+          {report && firmColumn ? (
             <>
               <section className="firm-hero">
                 <button type="button" className="firm-hero__back" onClick={() => setFirmId('')}>
@@ -680,7 +661,7 @@ export default function ReportsPage() {
             </>
           ) : null}
 
-          {kind === 'pnl' && report && !firmColumn ? (
+          {report && !firmColumn ? (
             <FirmTable
               report={report}
               money={money}
@@ -691,10 +672,29 @@ export default function ReportsPage() {
             />
           ) : null}
 
-          {kind === 'trend' && trend ? (
+
+          {/* Oylar kesimi — firmalar, nuqtalar yoki kategoriyalar, bitta kartada. */}
+          <div className="slice-switch" role="tablist" aria-label="Oylar kesimi">
+            <span className="slice-switch__label">Oylar kesimida</span>
+            {SLICES.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                role="tab"
+                aria-selected={slice === item.id}
+                className={`slice-switch__item${slice === item.id ? ' slice-switch__item--on' : ''}`}
+                onClick={() => setSlice(item.id)}
+              >
+                <Icon name={item.icon} size={16} />
+                {item.name}
+              </button>
+            ))}
+          </div>
+
+          {slice === 'firms' && trend ? (
             <section className="card-x card-x--flush">
               <div className="card-x__head">
-                <h2 className="card-x__title">{trend.grouping === 'year' ? 'Yillar' : 'Oylar'} bo‘yicha firmalar</h2>
+                <h2 className="card-x__title">Firmalar · {trend.grouping === 'year' ? 'yillar' : 'oylar'} kesimida</h2>
                 <div className="segmented report-legend" role="tablist" aria-label="Ko‘rsatkich">
                   {TREND_METRICS.map((item) => (
                     <button
@@ -740,7 +740,7 @@ export default function ReportsPage() {
                                   className="matrix-table__name"
                                   onClick={() => {
                                     setFirmId(row.id);
-                                    setKind('pnl');
+                                    window.scrollTo({ top: 0, behavior: 'smooth' });
                                   }}
                                 >
                                   {row.name}
@@ -786,7 +786,7 @@ export default function ReportsPage() {
             </section>
           ) : null}
 
-          {kind === 'points' ? (
+          {slice === 'points' ? (
             <section className="card-x card-x--flush">
               <div className="card-x__head">
                 <h2 className="card-x__title">Savdo nuqtalari · oylar kesimida</h2>
@@ -796,7 +796,7 @@ export default function ReportsPage() {
             </section>
           ) : null}
 
-          {kind === 'categories' ? (
+          {slice === 'categories' ? (
             <section className="card-x card-x--flush">
               <div className="card-x__head">
                 <h2 className="card-x__title">Chiqim kategoriyalari · oylar kesimida</h2>
