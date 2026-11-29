@@ -199,6 +199,8 @@ export interface CatalogItemInput {
   name: string;
   active?: boolean;
   sortOrder?: number;
+  /** Foydalanuvchi o'xshash nom borligini ko'rib, baribir saqlashni tanladi. */
+  allowSimilar?: boolean;
 }
 
 export interface FirmInput extends CatalogItemInput {
