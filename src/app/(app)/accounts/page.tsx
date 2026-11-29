@@ -125,7 +125,7 @@ export default function AccountsPage() {
               </Button>
             ) : null}
           </div>
-          <span className="ledger__total-label">Jami · balansdagi kassalar</span>
+          <span className="ledger__total-label">Jami</span>
           <strong className="ledger__total">{formatMinor(totalMinor, app.baseCurrency, { maxDecimals: 0 })}</strong>
         </div>
 
@@ -144,10 +144,7 @@ export default function AccountsPage() {
                 <span className="ledger__badge">{badgeOf(row.name)}</span>
                 <span className="ledger__row-text">
                   <strong className={`ledger__row-name${active ? '' : ' ledger__row-name--muted'}`}>{row.name}</strong>
-                  <span className="ledger__row-meta">
-                    {row.currency} · {row.showInBalance ? 'balansda' : 'balansda emas'}
-                    {active ? '' : ' · nofaol'}
-                  </span>
+                  {active ? null : <span className="ledger__row-meta">nofaol</span>}
                 </span>
                 <span className={`ledger__row-value${row.balanceMinor < 0 ? ' ledger__row-value--negative' : ''}`}>
                   {formatMinor(row.balanceMinor, row.currency, { withSymbol: true })}
@@ -169,13 +166,7 @@ export default function AccountsPage() {
                 <div className="ledger__head-title">
                   <h2 className="ledger__name">{account.name}</h2>
                   <Badge ok={account.active}>{account.active ? 'Faol' : 'Nofaol'}</Badge>
-                  {account.showInBalance ? <span className="badge badge--muted">Balansda</span> : null}
                 </div>
-                <p className="ledger__meta">
-                  {account.currency}
-                  {ledger?.firstDate ? ` · birinchi harakat ${formatHuman(ledger.firstDate)}` : ''}
-                  {ledger ? ` · ${ledger.entryCount} tranzaksiya` : ''}
-                </p>
               </div>
 
               <div className="ledger__head-actions">
