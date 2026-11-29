@@ -7,7 +7,7 @@
  * ruxsatga qarab ko'rsatiladi; haqiqiy tekshiruv esa serverda.
  */
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { call, errorMessage } from '@/lib/api';
 import { useApp, useToast } from '@/components/providers';
@@ -159,7 +159,12 @@ export default function TransactionsPage() {
     return () => window.clearTimeout(timer);
   }, [search]);
 
+  // Faqat eng oxirgi so'rov javobi ekranga chiqadi: filtr tez almashganda
+  // (masalan, dashboarddan havola bilan kelganda) eski javob kech kelib,
+  // yangisining ustiga yozib qo'ymasin.
+  const requestSeq = useRef(0);
   const load = useCallback(async () => {
+    const seq = ++requestSeq.current;
     setLoading(true);
     try {
       const filter: Record<string, unknown> = { kinds: [kind] };
@@ -176,12 +181,14 @@ export default function TransactionsPage() {
         offset,
         limit: pageSize,
       });
+      if (seq !== requestSeq.current) return;
       setPage(result);
     } catch (error) {
+      if (seq !== requestSeq.current) return;
       toast(errorMessage(error), 'error');
       setPage(null);
     } finally {
-      setLoading(false);
+      if (seq === requestSeq.current) setLoading(false);
     }
   }, [kind, debouncedSearch, start, end, offset, pageSize, scope, toast]);
 

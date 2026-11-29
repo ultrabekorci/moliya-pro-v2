@@ -8,7 +8,7 @@
  * Firma tanlovi katalogdan keladi — hech qanday firma nomi kodda yozilmagan.
  */
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { call, errorMessage } from '@/lib/api';
 import { useApp, useToast } from '@/components/providers';
@@ -84,7 +84,9 @@ export default function DashboardPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
+  const requestSeq = useRef(0);
   const load = useCallback(async () => {
+    const seq = ++requestSeq.current;
     setLoading(true);
     setError('');
     const resolved = resolvePeriod(preset, today, { start: customStart, end: customEnd });
@@ -96,12 +98,14 @@ export default function DashboardPage() {
         previousRange: previousPeriod(preset, resolved, today),
         firmId: firmId || null,
       });
+      if (seq !== requestSeq.current) return; // eski davr javobi kech keldi
       setStats(result);
     } catch (caught) {
+      if (seq !== requestSeq.current) return;
       setError(errorMessage(caught));
       toast(errorMessage(caught), 'error');
     } finally {
-      setLoading(false);
+      if (seq === requestSeq.current) setLoading(false);
     }
   }, [preset, firmId, customStart, customEnd, today, toast]);
 
