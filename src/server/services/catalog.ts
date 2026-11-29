@@ -15,7 +15,7 @@ import { assertNameAllowed } from '@/shared/names';
 import type { AccountInput, CategoryInput, FirmInput, PointInput } from '@/shared/api';
 import type { Account, Catalog, Category, ExpenseAllocation, Firm, Point } from '@/shared/types';
 import type { AccountUsage } from '@/shared/types';
-import { ACCOUNT_USAGES, CATEGORY_KINDS, EXPENSE_ALLOCATIONS } from '@/shared/types';
+import { ACCOUNT_USAGES, EXPENSE_ALLOCATIONS } from '@/shared/types';
 import {
   LIMITS,
   optionalId,
@@ -488,7 +488,8 @@ export async function deletePoint(organizationId: string, id: string): Promise<{
 
 export async function saveCategory(organizationId: string, input: CategoryInput): Promise<{ id: string }> {
   const name = requireString(input.name, 'nom', { min: LIMITS.nameMin, max: LIMITS.nameMax });
-  const kind = requireEnum(input.kind, CATEGORY_KINDS, 'kind');
+  // Kategoriya faqat chiqimda tanlanadi — tur endi so'ralmaydi.
+  const kind = 'expense' as const;
   const id = input.id ? requireId(input.id, 'id') : null;
   // Faqat ma'lum ikonka nomi saqlanadi; bo'sh — avtomatik.
   const icon =
@@ -585,12 +586,11 @@ export async function seedDefaults(organizationId: string, baseCurrency: string)
   ]);
 
   await db.insert(categories).values([
-    { organizationId, name: 'Savdo tushumi', kind: 'income', sortOrder: 10 },
     { organizationId, name: 'Ish haqi', kind: 'expense', sortOrder: 20 },
     { organizationId, name: 'Ijara', kind: 'expense', sortOrder: 30 },
     { organizationId, name: 'Tovar xaridi', kind: 'expense', sortOrder: 40 },
     { organizationId, name: 'Kommunal', kind: 'expense', sortOrder: 50 },
-    { organizationId, name: 'Boshqa', kind: 'both', sortOrder: 60 },
+    { organizationId, name: 'Boshqa', kind: 'expense', sortOrder: 60 },
   ]);
 
   if (firm) {

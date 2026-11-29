@@ -854,7 +854,7 @@ async function applyTransactions(
         continue;
       }
       const row = (
-        await tx.insert(categories).values({ organizationId, name, kind: 'both' }).returning()
+        await tx.insert(categories).values({ organizationId, name, kind: 'expense' }).returning()
       )[0];
       if (row) {
         index.category.set(key(row.name), row);

@@ -251,12 +251,6 @@ const DELETE_METHOD = {
   category: 'catalog.deleteCategory',
 } as const;
 
-const CATEGORY_KIND_LABELS: Record<Category['kind'], string> = {
-  income: 'Kirim',
-  expense: 'Chiqim',
-  both: 'Ikkalasi',
-};
-
 const SECTION_TEXT: Record<CatalogKind, { title: string; add: string }> = {
   firm: {
     title: 'Firmalar',
@@ -426,7 +420,6 @@ function CatalogSection({ kind }: { kind: CatalogKind }) {
                   </span>
                 ),
               },
-              { header: 'Turi', width: '130px', render: (category) => CATEGORY_KIND_LABELS[category.kind] },
               status<Category>(),
               {
                 header: '',
