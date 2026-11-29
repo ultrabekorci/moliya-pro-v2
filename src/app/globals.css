@@ -7044,3 +7044,40 @@ button.tg-row:hover { background: rgba(127,127,127,.07); }
   .tx-modal .modal__footer { padding: 12px 16px; flex-wrap: wrap; }
   .tx-total { width: 100%; }
 }
+
+/* --- Hisobotlar: yangi ko'rinish ------------------------------------------ */
+.report-tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; padding: 6px; border: 1px solid var(--border); border-radius: 18px; background: var(--surface-1); }
+.report-tab { border: 0 !important; border-radius: 13px !important; background: transparent !important; padding: 10px 12px !important; justify-content: flex-start; gap: 10px; font-weight: 600; color: var(--text-secondary); box-shadow: none !important; }
+.report-tab:hover { background: var(--surface-2) !important; color: var(--text-primary); }
+.report-tab--active { background: var(--accent-soft) !important; color: var(--accent) !important; }
+.report-tab .report-tab__icon { width: 32px; height: 32px; border-radius: 10px; }
+.report-tab--active .report-tab__icon { background: var(--accent) !important; color: #fff !important; }
+
+.report-filters { border-radius: 18px; padding: 10px 12px; }
+.report-filters .input, .report-filters select { background: var(--surface-2); border-color: transparent; border-radius: 11px; }
+
+.rep-kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+.rep-kpi { --tone: var(--tone-teal); position: relative; overflow: hidden; display: flex; flex-direction: column; gap: 6px; padding: 18px; border-radius: 20px; border: 1px solid color-mix(in srgb, var(--tone) 26%, var(--border));
+  background: radial-gradient(140% 120% at 100% 0%, color-mix(in srgb, var(--tone) 22%, transparent), transparent 62%), var(--surface-1); }
+.rep-kpi--rose { --tone: var(--tone-rose); }
+.rep-kpi--blue { --tone: var(--tone-blue); }
+.rep-kpi--amber { --tone: var(--tone-amber); }
+.rep-kpi__top { display: flex; align-items: center; justify-content: space-between; }
+.rep-kpi__label { font-size: 14px; font-weight: 600; color: var(--text-secondary); }
+.rep-kpi__icon { width: 36px; height: 36px; border-radius: 11px; display: grid; place-items: center; color: var(--tone); background: color-mix(in srgb, var(--tone) 15%, var(--surface-1)); border: 1px solid color-mix(in srgb, var(--tone) 28%, transparent); }
+.rep-kpi__value { font-size: 30px; font-weight: 700; letter-spacing: -0.03em; line-height: 1.1; margin: 4px 0 8px; font-variant-numeric: tabular-nums; }
+.rep-kpi--neg .rep-kpi__value { color: var(--danger); }
+.rep-kpi__rows { display: flex; flex-direction: column; gap: 6px; padding-top: 10px; border-top: 1px dashed var(--border); }
+.rep-kpi__row { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 8px; font-size: 13px; }
+.rep-kpi__row em { font-style: normal; color: var(--text-muted); }
+.rep-kpi__row b { font-weight: 600; font-variant-numeric: tabular-nums; }
+
+@media (max-width: 1100px) { .rep-kpis { grid-template-columns: repeat(2, 1fr); } .report-tabs { grid-template-columns: repeat(2, 1fr); } }
+@media (max-width: 720px) {
+  .rep-kpis { gap: 10px; }
+  .rep-kpi { padding: 14px; }
+  .rep-kpi__value { font-size: 22px; }
+  .rep-kpi__row { grid-template-columns: 1fr auto; }
+  .rep-kpi__row > :last-child { grid-column: 1 / -1; justify-self: start; }
+}
+@media print { .rep-kpis { grid-template-columns: repeat(4, 1fr); } .rep-kpi { break-inside: avoid; } }
