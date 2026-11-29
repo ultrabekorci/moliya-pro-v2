@@ -17,6 +17,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { call, errorMessage } from '@/lib/api';
+import { AppError } from '@/shared/api';
 import { isTelegramLaunch, loadTelegramWebApp, startParam } from '@/lib/telegram';
 import type { TelegramWebApp } from '@/lib/telegram';
 import { Button, FormError, Spinner } from '@/components/ui';
@@ -110,7 +111,18 @@ export function TelegramMiniApp() {
   return null;
 }
 
-type Phase = 'web' | 'signing-in' | 'failed';
+type Phase = 'web' | 'signing-in' | 'failed' | 'unlinked' | 'logged-out';
+
+/** Telegram ichida «Chiqish» bosilgan — keyingi ochilishda avtomatik kirilmaydi. */
+export const TG_LOGGED_OUT_KEY = 'moliya.tgLoggedOut';
+
+function loggedOut(): boolean {
+  try {
+    return window.sessionStorage.getItem(TG_LOGGED_OUT_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
 
 /**
  * Kirish sahifalarining Telegram ichidagi ko'rinishi.
@@ -138,10 +150,10 @@ export function TelegramMiniAppGate({
   // Birinchi chizishdayoq hal qilinadi — Telegram ichida kirish formasi
   // ko'rinib, keyin almashib ketmaydi.
   useIsomorphicLayoutEffect(() => {
-    if (enabled && isTelegramLaunch()) setPhase('signing-in');
+    if (enabled && isTelegramLaunch()) setPhase(loggedOut() ? 'logged-out' : 'signing-in');
   }, [enabled]);
 
-  const signIn = useCallback(async () => {
+  const signIn = useCallback(async (allowCreate = false) => {
     setError('');
     setPhase('signing-in');
 
@@ -156,10 +168,20 @@ export function TelegramMiniAppGate({
       const session = await call('auth.telegramWebApp', {
         initData: app.initData,
         inviteToken: inviteToken ?? startParam(app),
+        ...(allowCreate ? { allowCreate: true } : {}),
       });
+      try {
+        window.sessionStorage.removeItem(TG_LOGGED_OUT_KEY);
+      } catch {
+        // e'tiborsiz
+      }
       router.replace(session.organization ? '/dashboard' : '/organization/setup');
       router.refresh();
     } catch (cause) {
+      if (cause instanceof AppError && cause.field === 'telegramNotLinked') {
+        setPhase('unlinked');
+        return;
+      }
       setError(errorMessage(cause));
       setPhase('failed');
     }
@@ -177,6 +199,39 @@ export function TelegramMiniAppGate({
     return (
       <div className="tg-gate">
         <Spinner variant="spin" label="Telegram hisobingiz orqali kirilmoqda…" />
+      </div>
+    );
+  }
+
+  if (phase === 'logged-out') {
+    return (
+      <div className="tg-gate">
+        <p className="tg-gate__text">Siz hisobdan chiqdingiz.</p>
+        <Button variant="primary" block onClick={() => void signIn()}>
+          Telegram orqali kirish
+        </Button>
+        <button type="button" className="tg-gate__swap" onClick={() => setPhase('web')}>
+          Boshqa usul bilan kirish
+        </button>
+      </div>
+    );
+  }
+
+  if (phase === 'unlinked') {
+    return (
+      <div className="tg-gate">
+        <p className="tg-gate__text">
+          <strong>Bu Telegram hisobi hali akkauntga ulanmagan.</strong>
+          <br />
+          Akkauntingiz bo‘lsa — email yoki Google bilan kiring, so‘ng Sozlamalar → Kirish usullari → «Telegramni
+          ulash». Shundan keyin Telegram ichida avtomatik kirasiz.
+        </p>
+        <Button variant="primary" block onClick={() => setPhase('web')}>
+          Mavjud akkaunt bilan kirish
+        </Button>
+        <button type="button" className="tg-gate__swap" onClick={() => void signIn(true)}>
+          Yangi akkaunt ochish
+        </button>
       </div>
     );
   }

@@ -411,9 +411,11 @@ async function onboard(user: UserRow, inviteToken: string | null | undefined): P
  */
 export async function completeExternalSignIn(
   profile: Parameters<typeof accounts.findOrCreateFromProfile>[0],
-  options: { inviteToken?: string | null; userAgent?: string; miniApp?: boolean } = {},
+  options: { inviteToken?: string | null; userAgent?: string; miniApp?: boolean; allowCreate?: boolean } = {},
 ): Promise<SessionInfo> {
-  const user = await accounts.findOrCreateFromProfile(profile);
+  const user = await accounts.findOrCreateFromProfile(profile, {
+    ...(options.allowCreate === undefined ? {} : { allowCreate: options.allowCreate }),
+  });
 
   let organizationId = await orgs.firstActiveOrganizationId(user.id);
   if (options.inviteToken) {
@@ -570,10 +572,13 @@ async function handle<M extends ApiMethod>(
       const explicit = typeof input.inviteToken === 'string' && input.inviteToken !== '' ? input.inviteToken : null;
 
       void purgeExpiredSessions().catch(() => undefined);
+      const invite = explicit ?? startParam;
       return (await completeExternalSignIn(profile, {
-        inviteToken: explicit ?? startParam,
+        inviteToken: invite,
         userAgent,
         miniApp: true,
+        // Taklif bilan kelgan yoki «Yangi akkaunt ochish»ni bosgan bo'lsa — yaratiladi.
+        allowCreate: input.allowCreate === true || Boolean(invite),
       })) as ApiResult<M>;
     }
 

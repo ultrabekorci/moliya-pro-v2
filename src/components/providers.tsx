@@ -222,6 +222,14 @@ export function AppProvider({
   );
 
   const logout = useCallback(async () => {
+    // Telegram ichida chiqilgan bo'lsa — login sahifasi qayta avtomatik kirmasin.
+    if (document.documentElement.dataset.tgApp) {
+      try {
+        window.sessionStorage.setItem('moliya.tgLoggedOut', '1');
+      } catch {
+        // e'tiborsiz
+      }
+    }
     try {
       await call('auth.logout', {});
     } catch {

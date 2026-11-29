@@ -14,7 +14,7 @@
 
 import { and, eq, sql } from 'drizzle-orm';
 import { db } from '@/db';
-import { identities, users } from '@/db/schema';
+import { identities, organizationMembers, organizations, transactions, users } from '@/db/schema';
 import type { IdentityRow, UserRow } from '@/db/schema';
 import { AppError, validationError } from '@/shared/api';
 import type { AuthProvider, PublicUser } from '@/shared/types';
@@ -242,7 +242,10 @@ export function safeAvatarUrl(value: string | null | undefined): string | null {
  *  2. Yo'q bo'lsa — TASDIQLANGAN email bo'yicha mavjud hisobga bog'laymiz.
  *  3. U ham bo'lmasa — yangi hisob.
  */
-export async function findOrCreateFromProfile(profile: ExternalProfile): Promise<UserRow> {
+export async function findOrCreateFromProfile(
+  profile: ExternalProfile,
+  options: { allowCreate?: boolean } = {},
+): Promise<UserRow> {
   const linked = await db
     .select({ user: users })
     .from(identities)
@@ -290,6 +293,12 @@ export async function findOrCreateFromProfile(profile: ExternalProfile): Promise
     }
   }
 
+  if (options.allowCreate === false) {
+    // Telegram ichida: ulanmagan hisob uchun jimgina yangi akkaunt ochilmaydi —
+    // odam avval mavjud akkauntiga ulashi yoki ataylab yangisini tanlashi kerak.
+    throw new AppError('NOT_FOUND', 'Bu Telegram hisobi hali hech bir akkauntga ulanmagan', 'telegramNotLinked');
+  }
+
   const created = await db
     .insert(users)
     .values({
@@ -329,7 +338,26 @@ export async function linkProvider(user: UserRow, profile: ExternalProfile): Pro
   const found = existing[0];
   if (found) {
     if (found.userId === user.id) return; // Allaqachon ulangan — hech narsa qilmaymiz.
-    throw new AppError('CONFLICT', 'Bu Telegram hisobi boshqa foydalanuvchiga bog‘langan');
+    // Telegram ichida avtomatik ochilib qolgan BO'SH akkaunt bo'lsa — usulni
+    // shu akkauntga ko'chiramiz, bo'sh akkaunt va uning tashkilotini olib tashlaymiz.
+    const emptyOrgs = await emptyAccountOrgs(found.userId);
+    if (emptyOrgs) {
+      await db.update(identities).set({ userId: user.id }).where(eq(identities.id, found.id));
+      await destroyAllSessionsFor(found.userId);
+      try {
+        for (const organizationId of emptyOrgs) {
+          await db.delete(organizations).where(eq(organizations.id, organizationId));
+        }
+        await db.delete(users).where(eq(users.id, found.userId));
+      } catch {
+        // Tozalab bo'lmasa ham zarari yo'q — bo'sh akkauntga endi kirib bo'lmaydi.
+      }
+      return;
+    }
+    throw new AppError(
+      'CONFLICT',
+      'Bu Telegram hisobi boshqa akkauntga ulangan va unda ma’lumotlar bor. Avval o‘sha akkauntga kirib, Telegramni uzing.',
+    );
   }
 
   const mine = await db
@@ -372,4 +400,35 @@ export async function unlinkProvider(user: UserRow, provider: AuthProvider): Pro
 
 export async function touchLastLogin(userId: string): Promise<void> {
   await db.update(users).set({ lastLoginAt: new Date() }).where(eq(users.id, userId));
+}
+
+/**
+ * Akkaunt «bo'sh»mi: parolsiz, yagona kirish usuli shu, tashkilotlarida
+ * boshqa a'zo ham, bitta yozuv ham yo'q. Bo'sh bo'lsa — uning tashkilotlari
+ * ro'yxati qaytadi (o'chirish uchun), aks holda `null`.
+ */
+async function emptyAccountOrgs(otherId: string): Promise<string[] | null> {
+  const other = await findById(otherId);
+  if (!other || other.passwordHash) return null;
+
+  const methods = await db.select({ id: identities.id }).from(identities).where(eq(identities.userId, otherId));
+  if (methods.length > 1) return null;
+
+  const own = await db
+    .select({ organizationId: organizationMembers.organizationId })
+    .from(organizationMembers)
+    .where(eq(organizationMembers.userId, otherId));
+  for (const { organizationId } of own) {
+    const [members] = await db
+      .select({ n: sql<number>`count(*)::int` })
+      .from(organizationMembers)
+      .where(eq(organizationMembers.organizationId, organizationId));
+    if ((members?.n ?? 0) > 1) return null;
+    const [records] = await db
+      .select({ n: sql<number>`count(*)::int` })
+      .from(transactions)
+      .where(eq(transactions.organizationId, organizationId));
+    if ((records?.n ?? 0) > 0) return null;
+  }
+  return own.map((row) => row.organizationId);
 }
