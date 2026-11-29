@@ -5155,14 +5155,14 @@ input[type='radio'] {
   }
 
   .tg-tx-cards {
-    display: flex;
+    display: flex !important;
     flex-direction: column;
     gap: 10px;
     padding: 12px;
   }
 
   .tg-tx-card__actions {
-    display: flex;
+    display: flex !important;
     margin-left: auto;
     gap: 6px;
   }
@@ -7128,4 +7128,20 @@ button.tg-row:hover { background: rgba(127,127,127,.07); }
   body { color: #0f1729 !important; }
   .reports .table thead th, .reports .table-total td, .reports .table tfoot td { background: #f1f3f8 !important; color: #0f1729 !important; }
   .rep-kpi, .reports .card-x, .reports .panel { background: #ffffff !important; }
+}
+
+/* --- Telefon: umumiy tuzatishlar ------------------------------------------- */
+@media (max-width: 720px) {
+  .balance-strip { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 10px; padding: 10px 12px 14px; }
+  .balance { padding: 12px; min-height: 0; border-radius: 16px; }
+  .balance__value { font-size: 17px; }
+  .balance .chip-icon { width: 30px; height: 30px; }
+  .balance__spark { width: 52px; height: 20px; top: 10px; right: 10px; }
+  .balance__top { margin-bottom: 4px; }
+  .balance__name { font-size: 13px; }
+  .report-filters__selects { display: grid !important; grid-template-columns: 1fr; width: 100%; gap: 8px; }
+  .report-filters__selects .input, .report-filters__selects select { width: 100%; }
+  .report-filters { flex-direction: column; align-items: stretch; }
+  .pnl-table__bars, .pnl-table__bars-head { display: none; }
+  .settings__savebar { bottom: calc(96px + env(safe-area-inset-bottom, 0px)) !important; }
 }
