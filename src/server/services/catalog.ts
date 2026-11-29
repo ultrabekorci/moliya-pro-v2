@@ -6,7 +6,7 @@
  * ham tashkilot doirasida: ikki xil tashkilotda bir xil "Naqd" bo'lishi mumkin.
  */
 
-import { and, eq, ne, or, sql } from 'drizzle-orm';
+import { and, eq, isNotNull, isNull, ne, or, sql } from 'drizzle-orm';
 import { db } from '@/db';
 import { accounts, categories, firms, points, transactions } from '@/db/schema';
 import type { AccountRow, CategoryRow, FirmRow, PointRow } from '@/db/schema';
@@ -162,6 +162,30 @@ async function isUsed(organizationId: string, condition: ReturnType<typeof eq>):
   return rows.length > 0;
 }
 
+/**
+ * Faqat amaldagi (o'chirilmagan) yozuvlarda ishlatilganmi. O'chirilgan
+ * yozuvlar tarix uchun saqlanadi, lekin katalog bandini band qilib turmasligi
+ * kerak — aks holda dublikatni tozalab bo'lmaydi.
+ */
+async function isUsedLive(organizationId: string, condition: ReturnType<typeof eq>): Promise<boolean> {
+  const rows = await db
+    .select({ id: transactions.id })
+    .from(transactions)
+    .where(and(eq(transactions.organizationId, organizationId), isNull(transactions.deletedAt), condition))
+    .limit(1);
+  return rows.length > 0;
+}
+
+/** O'chirilgan yozuvlardagi havolani bo'shatadi, keyin bandni o'chiradi. */
+type NullableRef = typeof transactions.firmId | typeof transactions.pointId | typeof transactions.categoryId;
+async function detachDeleted(organizationId: string, column: NullableRef, id: string): Promise<void> {
+  const field = column === transactions.firmId ? 'firmId' : column === transactions.pointId ? 'pointId' : 'categoryId';
+  await db
+    .update(transactions)
+    .set({ [field]: null })
+    .where(and(eq(transactions.organizationId, organizationId), isNotNull(transactions.deletedAt), eq(column, id)));
+}
+
 // ---------------------------------------------------------------------------
 // Firmalar
 // ---------------------------------------------------------------------------
@@ -217,8 +241,9 @@ export async function deleteFirm(organizationId: string, id: string): Promise<{ 
       'Avval bu firmaga tegishli savdo nuqtalarini o‘chiring yoki boshqa firmaga o‘tkazing',
     );
   }
-  if (await isUsed(organizationId, eq(transactions.firmId, id))) throw usageError('firma');
+  if (await isUsedLive(organizationId, eq(transactions.firmId, id))) throw usageError('firma');
 
+  await detachDeleted(organizationId, transactions.firmId, id);
   await db.delete(firms).where(and(eq(firms.id, id), eq(firms.organizationId, organizationId)));
   return { name: current.name };
 }
@@ -429,7 +454,8 @@ export async function savePoint(organizationId: string, input: PointInput): Prom
 
 export async function deletePoint(organizationId: string, id: string): Promise<{ name: string }> {
   const current = await requireOwned(points, organizationId, id, 'Savdo nuqtasi');
-  if (await isUsed(organizationId, eq(transactions.pointId, id))) throw usageError('savdo nuqtasi');
+  if (await isUsedLive(organizationId, eq(transactions.pointId, id))) throw usageError('savdo nuqtasi');
+  await detachDeleted(organizationId, transactions.pointId, id);
   await db.delete(points).where(and(eq(points.id, id), eq(points.organizationId, organizationId)));
   return { name: current.name };
 }
@@ -481,7 +507,18 @@ export async function saveCategory(organizationId: string, input: CategoryInput)
 
 export async function deleteCategory(organizationId: string, id: string): Promise<{ name: string }> {
   const current = await requireOwned(categories, organizationId, id, 'Kategoriya');
-  if (await isUsed(organizationId, eq(transactions.categoryId, id))) throw usageError('kategoriya');
+  const [{ used = 0 } = {}] = await db
+    .select({ used: sql<number>`count(*)::int` })
+    .from(transactions)
+    .where(and(eq(transactions.organizationId, organizationId), isNull(transactions.deletedAt), eq(transactions.categoryId, id)));
+  if (used > 0) {
+    throw new AppError(
+      'CONFLICT',
+      `«${current.name}» kategoriyasi ${used} ta yozuvda ishlatilgan (Kirim va Chiqim bo‘limlarini tekshiring). ` +
+        'Ularni boshqa kategoriyaga o‘tkazing yoki kategoriyani "nofaol" qilib qo‘ying.',
+    );
+  }
+  await detachDeleted(organizationId, transactions.categoryId, id);
   await db.delete(categories).where(and(eq(categories.id, id), eq(categories.organizationId, organizationId)));
   return { name: current.name };
 }
