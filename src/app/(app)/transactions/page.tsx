@@ -21,7 +21,7 @@ import {
   Spinner,
 } from '@/components/ui';
 import { TransactionForm } from './transaction-form';
-import { formatHuman } from '@/shared/dates';
+import { addDays, formatHuman } from '@/shared/dates';
 import { formatMinor } from '@/shared/money';
 import type { TransactionBatch, TransactionKind, TransactionPage } from '@/shared/types';
 import { Icon } from '@/components/icons';
@@ -38,6 +38,28 @@ const KIND_LABELS: Record<TransactionKind, string> = {
 
 const PAGE_SIZE = 25;
 const SIZE_KEY = 'moliya.tx.pageSize';
+/** Kichik grafik uchun nuqtalar: oxirgi 30 kun, har 3 kunda bitta. */
+const SPARK_POINTS = 11;
+const SPARK_STEP = 3;
+
+/** Hisob qoldig'ining kichik chizig'i. */
+function Sparkline({ values }: { values: number[] }) {
+  if (values.length < 2) return null;
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  if (max === min) return null; // o'zgarmagan qoldiqqa chiziq kerak emas
+  const span = max - min;
+  const w = 96;
+  const h = 34;
+  const pts = values.map((v, i) => [(i / (values.length - 1)) * w, h - 3 - ((v - min) / span) * (h - 6)] as const);
+  const line = pts.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
+  return (
+    <svg className="balance__spark" viewBox={`0 0 ${w} ${h}`} width={w} height={h} aria-hidden="true">
+      <path d={`${line} L${w},${h} L0,${h} Z`} className="balance__spark-fill" />
+      <path d={line} className="balance__spark-line" />
+    </svg>
+  );
+}
 
 /** Hisob nomi bo'yicha doimiy rang — bir hisob har joyda bir xil rangda. */
 function chipTone(name: string): string {
@@ -77,6 +99,22 @@ export default function TransactionsPage() {
   const [creating, setCreating] = useState(false);
   const [removing, setRemoving] = useState<TransactionBatch | null>(null);
   const [balanceDate, setBalanceDate] = useState(app.today);
+  const [history, setHistory] = useState<Record<string, number[]>>({});
+  const sparkEnd = balanceDate || app.today;
+  useEffect(() => {
+    let alive = true;
+    const dates = Array.from({ length: SPARK_POINTS }, (_, i) => addDays(sparkEnd, -(SPARK_POINTS - 1 - i) * SPARK_STEP));
+    void Promise.all(dates.map((asOf) => call('tx.balances', { asOf }).catch(() => [])))
+      .then((rows) => {
+        if (!alive) return;
+        const out: Record<string, number[]> = {};
+        rows.forEach((list) => list.forEach((b) => (out[b.accountId] ??= []).push(b.balanceMinor)));
+        setHistory(out);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [sparkEnd]);
   /** Hisobotdan kelgan qo'shimcha filtr: firma / nuqta / kategoriya. */
   const [scope, setScope] = useState<{ firmId?: string; pointId?: string; categoryId?: string } | null>(null);
 
@@ -266,6 +304,7 @@ export default function TransactionsPage() {
                     </span>
                     <span className="balance__name">{balance.name}</span>
                   </span>
+                  <Sparkline values={history[balance.accountId] ?? []} />
                   <strong
                     className={`balance__value${balance.balanceMinor < 0 ? ' balance__value--negative' : ''}`}
                   >

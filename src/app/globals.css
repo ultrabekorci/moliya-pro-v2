@@ -5016,21 +5016,14 @@ input[type='radio'] {
 
 .reveal--open {
   text-decoration: none;
-  color: var(--accent);
 }
 
 .balance-card .reveal--open {
   color: #ffffff;
 }
 
-/* To'liq summa uzun — KPI kartasida sig'ishi uchun kichrayadi. */
-.kpi__value.reveal--open {
-  font-size: 20px;
-}
-
-.balance-card__value.reveal--open {
-  font-size: 30px !important;
-}
+/* To'liq summa ham o'sha o'lchamda qoladi — faqat matn almashadi. */
+.reveal--open { white-space: nowrap; }
 
 .firm-list__bar:focus {
   outline: none;
@@ -6990,3 +6983,7 @@ button.tg-row:hover { background: rgba(127,127,127,.07); }
   .balance__value { font-size: 18px; }
   .balance .chip-icon { width: 34px; height: 34px; }
 }
+.balance__spark { position: absolute; top: 16px; right: 16px; overflow: visible; }
+.balance__spark-line { fill: none; stroke: var(--tone, var(--accent)); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.balance__spark-fill { fill: color-mix(in srgb, var(--tone, var(--accent)) 16%, transparent); stroke: none; }
+@media (max-width: 720px) { .balance__spark { width: 64px; height: 24px; top: 12px; right: 12px; } }
