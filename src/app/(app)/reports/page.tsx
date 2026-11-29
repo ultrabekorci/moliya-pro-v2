@@ -552,66 +552,51 @@ export default function ReportsPage() {
             </section>
           ) : null}
 
-          {/* Davrlar solishtiruvi — dashboarddagi kartalar o'rniga. */}
-          <section className="card-x card-x--flush">
-            <div className="card-x__head">
-              <h2 className="card-x__title">Davrlar solishtiruvi</h2>
-              {firmColumn ? <span className="count-pill">{firmColumn.name}</span> : null}
-            </div>
-            <div className="table-wrap">
-              <table className="table compare-table">
-                <thead>
-                  <tr>
-                    <th>Ko‘rsatkich</th>
-                    {columns.map((column) => (
-                      <th key={column.key} className="align-right">
-                        <span className="compare-table__title">{column.title}</span>
-                        <span className="compare-table__range">{rangeLabel(column.span)}</span>
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {compareRows.map((row) => {
-                    const now = valueOf(stats.current, row.key);
-                    return (
-                      <tr key={row.key} className={row.key === 'profitMinor' ? 'compare-table__strong' : undefined}>
-                        <td>{row.label}</td>
-                        {columns.map((column) => {
-                          if (!column.totals) {
-                            return (
-                              <td key={column.key} className="align-right">
-                                —
-                              </td>
-                            );
-                          }
-                          const value = valueOf(column.totals, row.key);
-                          const text = value === null ? '—' : row.key === 'margin' ? percentText(value) : money(value);
-                          const isMargin = row.key === 'margin';
-                          return (
-                            <td key={column.key} className="align-right">
-                              <span className="compare-table__cell">
-                                <span>{text}</span>
-                                {column.key === 'now' || now === null || value === null ? null : isMargin ? (
-                                  <span className={`compare-table__pp${now - value >= 0 ? ' is-good' : ' is-bad'}`}>
-                                    {now - value >= 0 ? '+' : ''}
-                                    {(now - value).toFixed(1).replace('.', ',')} p.p.
-                                  </span>
-                                ) : (
-                                  <DeltaPill percent={growth(now, value)} {...(row.inverse ? { inverse: true } : {})} />
-                                )}
+          {/* Davrlar solishtiruvi — har ko'rsatkich alohida kartada. */}
+          <section className="rep-kpis" aria-label="Davrlar solishtiruvi">
+            {compareRows.map((row, index) => {
+              const now = valueOf(stats.current, row.key);
+              const isMargin = row.key === 'margin';
+              const fmt = (v: number | null): string => (v === null ? '—' : isMargin ? percentText(v) : short(v));
+              const full = (v: number | null): string => (v === null ? '—' : isMargin ? percentText(v) : money(v));
+              const tone = ['teal', 'rose', 'blue', 'amber'][index];
+              const icon = (['arrowUp', 'arrowDown', 'trending', 'percent'] as const)[index]!;
+              return (
+                <div key={row.key} className={`rep-kpi rep-kpi--${tone}${now !== null && now < 0 ? ' rep-kpi--neg' : ''}`}>
+                  <span className="rep-kpi__top">
+                    <span className="rep-kpi__label">{row.label}</span>
+                    <span className="rep-kpi__icon">
+                      <Icon name={icon} size={18} />
+                    </span>
+                  </span>
+                  <strong className="rep-kpi__value" title={full(now)}>
+                    {fmt(now)}
+                  </strong>
+                  <span className="rep-kpi__rows">
+                    {columns
+                      .filter((column) => column.key !== 'now')
+                      .map((column) => {
+                        const value = column.totals ? valueOf(column.totals, row.key) : null;
+                        return (
+                          <span key={column.key} className="rep-kpi__row" title={column.span ? rangeLabel(column.span) : undefined}>
+                            <em>{column.key === 'prev' ? 'Oldingi davr' : 'O‘tgan yil'}</em>
+                            <b>{fmt(value)}</b>
+                            {now === null || value === null ? null : isMargin ? (
+                              <span className={`compare-table__pp${now - value >= 0 ? ' is-good' : ' is-bad'}`}>
+                                {now - value >= 0 ? '+' : ''}
+                                {(now - value).toFixed(1).replace('.', ',')} p.p.
                               </span>
-                            </td>
-                          );
-                        })}
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+                            ) : (
+                              <DeltaPill percent={growth(now, value)} {...(row.inverse ? { inverse: true } : {})} />
+                            )}
+                          </span>
+                        );
+                      })}
+                  </span>
+                </div>
+              );
+            })}
           </section>
-
           {kind === 'pnl' && report && firmColumn ? (
             <>
               <section className="firm-hero">
