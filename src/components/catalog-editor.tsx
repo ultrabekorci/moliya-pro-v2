@@ -8,6 +8,7 @@
 
 import { useState } from 'react';
 import { call } from '@/lib/api';
+import { AppError } from '@/shared/api';
 import { useApp, useToast } from '@/components/providers';
 import { Button, Checkbox, Field, FormError, Modal, Select, useFormSubmit } from '@/components/ui';
 import { ACCOUNT_USAGES, EXPENSE_ALLOCATIONS } from '@/shared/types';
@@ -44,7 +45,9 @@ export function CatalogEditor({ state, onClose }: { state: EditorState; onClose:
   const existing = state.firm ?? state.account ?? state.point ?? state.category ?? null;
   const [name, setName] = useState(existing?.name ?? '');
   const [active, setActive] = useState(existing?.active ?? true);
-  const [allocation, setAllocation] = useState<ExpenseAllocation>(state.firm?.expenseAllocation ?? 'proRataIncome');
+  const [allocation, setAllocation] = useState<ExpenseAllocation>(
+    state.firm?.expenseAllocation ?? 'proRataIncome',
+  );
   const [currency, setCurrency] = useState(state.account?.currency ?? app.baseCurrency);
   const [showInBalance, setShowInBalance] = useState(state.account?.showInBalance ?? true);
   const [settlesIntoId, setSettlesIntoId] = useState(state.account?.settlesIntoId ?? '');
@@ -71,10 +74,34 @@ export function CatalogEditor({ state, onClose }: { state: EditorState; onClose:
     category: existing ? 'Kategoriyani tahrirlash' : 'Yangi kategoriya',
   };
 
+  const [allowSimilar, setAllowSimilar] = useState(false);
   const form = useFormSubmit(async () => {
     const id = existing?.id ?? null;
+    try {
+      await save(id);
+    } catch (error) {
+      // O'xshash nom — foydalanuvchidan so'raymiz, rozi bo'lsa qayta yuboramiz.
+      if (
+        !allowSimilar &&
+        error instanceof AppError &&
+        error.field === 'similarName' &&
+        window.confirm(`${error.message}\n\nBaribir saqlansinmi?`)
+      ) {
+        setAllowSimilar(true);
+        await save(id, true);
+      } else {
+        throw error;
+      }
+    }
+    toast('Saqlandi', 'success');
+    await app.refreshCatalog();
+    onClose();
+  });
+
+  async function save(id: string | null, similarOk = allowSimilar): Promise<void> {
+    const allow = similarOk ? { allowSimilar: true } : {};
     if (state.kind === 'firm') {
-      await call('catalog.saveFirm', { id, name, active, expenseAllocation: allocation });
+      await call('catalog.saveFirm', { id, name, active, expenseAllocation: allocation, ...allow });
     } else if (state.kind === 'account') {
       await call('catalog.saveAccount', {
         id,
@@ -84,16 +111,21 @@ export function CatalogEditor({ state, onClose }: { state: EditorState; onClose:
         showInBalance,
         settlesIntoId: settlesIntoId || null,
         usage,
+        ...allow,
       });
     } else if (state.kind === 'point') {
-      await call('catalog.savePoint', { id, name, active, firmId, excludeFromRevenue });
+      await call('catalog.savePoint', { id, name, active, firmId, excludeFromRevenue, ...allow });
     } else {
-      await call('catalog.saveCategory', { id, name, active, kind: categoryKind, icon: categoryIcon || null });
+      await call('catalog.saveCategory', {
+        id,
+        name,
+        active,
+        kind: categoryKind,
+        icon: categoryIcon || null,
+        ...allow,
+      });
     }
-    toast('Saqlandi', 'success');
-    await app.refreshCatalog();
-    onClose();
-  });
+  }
 
   return (
     <Modal
@@ -109,9 +141,7 @@ export function CatalogEditor({ state, onClose }: { state: EditorState; onClose:
       }
     >
       <form className="form" id="catalog-form" onSubmit={form.submit}>
-        <Field
-          label="Nom"
-        >
+        <Field label="Nom">
           {(id) => (
             <input
               id={id}
@@ -151,8 +181,7 @@ export function CatalogEditor({ state, onClose }: { state: EditorState; onClose:
                 />
               )}
             </Field>
-            <Field
-              label="Qayerga tushadi">
+            <Field label="Qayerga tushadi">
               {(id) => (
                 <Select
                   id={id}
@@ -177,15 +206,18 @@ export function CatalogEditor({ state, onClose }: { state: EditorState; onClose:
 
             {/* Kanalning o'z qoldig'i yo'q — pul maqsad hisobida turadi. */}
             {settlesIntoId === '' ? (
-              <Checkbox label="Balans panelida ko‘rsatilsin" checked={showInBalance} onChange={setShowInBalance} />
+              <Checkbox
+                label="Balans panelida ko‘rsatilsin"
+                checked={showInBalance}
+                onChange={setShowInBalance}
+              />
             ) : null}
           </>
         ) : null}
 
         {state.kind === 'point' ? (
           <>
-            <Field
-              label="Firma">
+            <Field label="Firma">
               {(id) => (
                 <Select
                   id={id}

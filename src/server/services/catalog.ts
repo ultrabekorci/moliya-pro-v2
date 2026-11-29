@@ -11,11 +11,20 @@ import { db } from '@/db';
 import { accounts, categories, firms, points, transactions } from '@/db/schema';
 import type { AccountRow, CategoryRow, FirmRow, PointRow } from '@/db/schema';
 import { AppError, validationError } from '@/shared/api';
+import { findNameMatch, normalizeName } from '@/shared/names';
 import type { AccountInput, CategoryInput, FirmInput, PointInput } from '@/shared/api';
 import type { Account, Catalog, Category, ExpenseAllocation, Firm, Point } from '@/shared/types';
 import type { AccountUsage } from '@/shared/types';
 import { ACCOUNT_USAGES, CATEGORY_KINDS, EXPENSE_ALLOCATIONS } from '@/shared/types';
-import { LIMITS, optionalId, requireBoolean, requireCurrency, requireEnum, requireId, requireString } from '@/shared/validation';
+import {
+  LIMITS,
+  optionalId,
+  requireBoolean,
+  requireCurrency,
+  requireEnum,
+  requireId,
+  requireString,
+} from '@/shared/validation';
 
 // ---------------------------------------------------------------------------
 // O'qish
@@ -68,13 +77,21 @@ function toCategory(row: CategoryRow): Category {
 
 export async function getCatalog(organizationId: string): Promise<Catalog> {
   const [firmRows, accountRows, pointRows, categoryRows] = await Promise.all([
-    db.select().from(firms).where(eq(firms.organizationId, organizationId)).orderBy(firms.sortOrder, firms.name),
+    db
+      .select()
+      .from(firms)
+      .where(eq(firms.organizationId, organizationId))
+      .orderBy(firms.sortOrder, firms.name),
     db
       .select()
       .from(accounts)
       .where(eq(accounts.organizationId, organizationId))
       .orderBy(accounts.sortOrder, accounts.name),
-    db.select().from(points).where(eq(points.organizationId, organizationId)).orderBy(points.sortOrder, points.name),
+    db
+      .select()
+      .from(points)
+      .where(eq(points.organizationId, organizationId))
+      .orderBy(points.sortOrder, points.name),
     db
       .select()
       .from(categories)
@@ -110,17 +127,34 @@ async function assertNameFree(
   name: string,
   currentId: string | null,
   label: string,
+  allowSimilar = false,
 ): Promise<void> {
-  const sameName = and(
-    eq(table.organizationId, organizationId),
-    sql`lower(${table.name}) = lower(${name})`,
-  );
   const rows = await db
-    .select({ id: table.id })
+    .select({ id: table.id, name: table.name })
     .from(table)
-    .where(currentId ? and(sameName, ne(table.id, currentId)) : sameName)
-    .limit(1);
-  if (rows.length > 0) throw validationError(`Bunday ${label} allaqachon mavjud: «${name}»`, 'name');
+    .where(
+      currentId
+        ? and(eq(table.organizationId, organizationId), ne(table.id, currentId))
+        : eq(table.organizationId, organizationId),
+    );
+  const match = findNameMatch(
+    name,
+    rows.map((row) => row.name),
+  );
+  if (!match) return;
+  if (match.kind === 'same')
+    throw validationError(`Bunday ${label} allaqachon mavjud: «${match.name}»`, 'name');
+  // Tahrirlashda nom o'zgarmagan bo'lsa — eski holatni qayta so'ramaymiz.
+  if (!allowSimilar && currentId) {
+    const [own] = await db.select({ name: table.name }).from(table).where(eq(table.id, currentId)).limit(1);
+    if (own && normalizeName(own.name) === normalizeName(name)) return;
+  }
+  if (!allowSimilar) {
+    throw validationError(
+      `O‘xshash ${label} bor: «${match.name}». Dublikat emasligiga ishonchingiz komilmi?`,
+      'similarName',
+    );
+  }
 }
 
 /**
@@ -179,11 +213,14 @@ async function isUsedLive(organizationId: string, condition: ReturnType<typeof e
 /** O'chirilgan yozuvlardagi havolani bo'shatadi, keyin bandni o'chiradi. */
 type NullableRef = typeof transactions.firmId | typeof transactions.pointId | typeof transactions.categoryId;
 async function detachDeleted(organizationId: string, column: NullableRef, id: string): Promise<void> {
-  const field = column === transactions.firmId ? 'firmId' : column === transactions.pointId ? 'pointId' : 'categoryId';
+  const field =
+    column === transactions.firmId ? 'firmId' : column === transactions.pointId ? 'pointId' : 'categoryId';
   await db
     .update(transactions)
     .set({ [field]: null })
-    .where(and(eq(transactions.organizationId, organizationId), isNotNull(transactions.deletedAt), eq(column, id)));
+    .where(
+      and(eq(transactions.organizationId, organizationId), isNotNull(transactions.deletedAt), eq(column, id)),
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -197,7 +234,7 @@ export async function saveFirm(organizationId: string, input: FirmInput): Promis
     : 'proRataIncome';
   const id = input.id ? requireId(input.id, 'id') : null;
 
-  await assertNameFree(firms, organizationId, name, id, 'firma');
+  await assertNameFree(firms, organizationId, name, id, 'firma', input.allowSimilar === true);
 
   if (id) {
     await requireOwned(firms, organizationId, id, 'Firma');
@@ -221,7 +258,8 @@ export async function saveFirm(organizationId: string, input: FirmInput): Promis
       name,
       expenseAllocation,
       active: requireBoolean(input.active, true),
-      sortOrder: typeof input.sortOrder === 'number' ? input.sortOrder : await nextSortOrder(firms, organizationId),
+      sortOrder:
+        typeof input.sortOrder === 'number' ? input.sortOrder : await nextSortOrder(firms, organizationId),
     })
     .returning({ id: firms.id });
   return { id: rows[0]!.id };
@@ -326,7 +364,7 @@ export async function saveAccount(organizationId: string, input: AccountInput): 
   );
   const usage = requireEnum(input.usage ?? current?.usage ?? 'both', ACCOUNT_USAGES, 'usage');
 
-  await assertNameFree(accounts, organizationId, name, id, 'hisob');
+  await assertNameFree(accounts, organizationId, name, id, 'kassa', input.allowSimilar === true);
 
   if (id && current) {
     // Valyutani o'zgartirish mavjud qoldiqni ma'nosiz qilib qo'yadi.
@@ -369,7 +407,8 @@ export async function saveAccount(organizationId: string, input: AccountInput): 
       showInBalance: requireBoolean(input.showInBalance, true),
       settlesIntoId,
       usage,
-      sortOrder: typeof input.sortOrder === 'number' ? input.sortOrder : await nextSortOrder(accounts, organizationId),
+      sortOrder:
+        typeof input.sortOrder === 'number' ? input.sortOrder : await nextSortOrder(accounts, organizationId),
     })
     .returning({ id: accounts.id });
   return { id: rows[0]!.id };
@@ -386,7 +425,10 @@ export async function deleteAccount(organizationId: string, id: string): Promise
     .limit(1);
   const first = dependants[0];
   if (first) {
-    throw validationError(`Bu hisobga «${first.name}» tushadi — avval o‘shani o‘chiring yoki yo‘naltiring.`, 'id');
+    throw validationError(
+      `Bu hisobga «${first.name}» tushadi — avval o‘shani o‘chiring yoki yo‘naltiring.`,
+      'id',
+    );
   }
 
   const used = await isUsed(
@@ -420,7 +462,7 @@ export async function savePoint(organizationId: string, input: PointInput): Prom
     if (firm.length === 0) throw validationError('Bunday firma yo‘q', 'firmId');
   }
 
-  await assertNameFree(points, organizationId, name, id, 'savdo nuqtasi');
+  await assertNameFree(points, organizationId, name, id, 'savdo nuqtasi', input.allowSimilar === true);
 
   if (id) {
     await requireOwned(points, organizationId, id, 'Savdo nuqtasi');
@@ -446,7 +488,8 @@ export async function savePoint(organizationId: string, input: PointInput): Prom
       firmId,
       active: requireBoolean(input.active, true),
       excludeFromRevenue: requireBoolean(input.excludeFromRevenue, false),
-      sortOrder: typeof input.sortOrder === 'number' ? input.sortOrder : await nextSortOrder(points, organizationId),
+      sortOrder:
+        typeof input.sortOrder === 'number' ? input.sortOrder : await nextSortOrder(points, organizationId),
     })
     .returning({ id: points.id });
   return { id: rows[0]!.id };
@@ -470,9 +513,13 @@ export async function saveCategory(organizationId: string, input: CategoryInput)
   const id = input.id ? requireId(input.id, 'id') : null;
   // Faqat ma'lum ikonka nomi saqlanadi; bo'sh — avtomatik.
   const icon =
-    typeof input.icon === 'string' && /^[a-z]{2,20}$/.test(input.icon) ? input.icon : input.icon === undefined ? undefined : null;
+    typeof input.icon === 'string' && /^[a-z]{2,20}$/.test(input.icon)
+      ? input.icon
+      : input.icon === undefined
+        ? undefined
+        : null;
 
-  await assertNameFree(categories, organizationId, name, id, 'kategoriya');
+  await assertNameFree(categories, organizationId, name, id, 'kategoriya', input.allowSimilar === true);
 
   if (id) {
     await requireOwned(categories, organizationId, id, 'Kategoriya');
@@ -499,7 +546,9 @@ export async function saveCategory(organizationId: string, input: CategoryInput)
       icon: icon ?? null,
       active: requireBoolean(input.active, true),
       sortOrder:
-        typeof input.sortOrder === 'number' ? input.sortOrder : await nextSortOrder(categories, organizationId),
+        typeof input.sortOrder === 'number'
+          ? input.sortOrder
+          : await nextSortOrder(categories, organizationId),
     })
     .returning({ id: categories.id });
   return { id: rows[0]!.id };
@@ -510,7 +559,13 @@ export async function deleteCategory(organizationId: string, id: string): Promis
   const [{ used = 0 } = {}] = await db
     .select({ used: sql<number>`count(*)::int` })
     .from(transactions)
-    .where(and(eq(transactions.organizationId, organizationId), isNull(transactions.deletedAt), eq(transactions.categoryId, id)));
+    .where(
+      and(
+        eq(transactions.organizationId, organizationId),
+        isNull(transactions.deletedAt),
+        eq(transactions.categoryId, id),
+      ),
+    );
   if (used > 0) {
     throw new AppError(
       'CONFLICT',
@@ -519,7 +574,9 @@ export async function deleteCategory(organizationId: string, id: string): Promis
     );
   }
   await detachDeleted(organizationId, transactions.categoryId, id);
-  await db.delete(categories).where(and(eq(categories.id, id), eq(categories.organizationId, organizationId)));
+  await db
+    .delete(categories)
+    .where(and(eq(categories.id, id), eq(categories.organizationId, organizationId)));
   return { name: current.name };
 }
 
